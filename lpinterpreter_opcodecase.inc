@@ -9,23 +9,12 @@
 
 case opCodeP(Code)^ of
   ocNone: Break;
-  ocIsScriptMethod: DoIsScriptMethod();
-  ocGetExceptionMessage: DoGetExceptionMessage();
-  ocGetExceptionLocation: DoGetExceptionLocation();
-  ocGetCallerLocation: DoGetCallerLocation();
-  ocGetCallerAddress: DoGetCallerAddress();
-  ocGetScriptMethodName: DoGetScriptMethodName();
-  ocDumpCallStack: DoDumpCallStack();
-  ocInitStackLen: DoInitStackLen();
-  ocInitStack: DoInitStack();
-  ocGrowStack: DoGrowStack();
+  ocGetInterpreterInfo: DoGetInterpreterInfo();
   ocExpandVar: DoExpandVar();
   ocExpandVarAndInit: DoExpandVarAndInit();
   ocGrowVar: DoGrowVar();
   ocGrowVarAndInit: DoGrowVarAndInit();
   ocPopVar: DoPopVar();
-  ocPopStackToVar: DoPopStackToVar();
-  ocPopVarToStack: DoPopVarToStack();
   ocJmpVar: DoJmpVar();
   ocJmpSafe: DoJmpSafe();
   ocJmpSafeR: DoJmpSafeR();

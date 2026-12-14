@@ -132,8 +132,11 @@ var
   LapeDelayedFlags: lpString = '{$ASSERTIONS ON}{$BOOLEVAL ON}{$CONSTADDRESS ON}{$RANGECHECKS ON}{$AUTOINVOKE OFF}{$LOOSESEMICOLON OFF}{$EXTENDEDSYNTAX OFF}{$HINTS OFF}' + LineEnding;
 
   _LapeToString_Enum: lpString =
-    'function _EnumToString(s: ^const string; Index, Lo, Hi: SizeInt): string;'          + LineEnding +
+    'function _EnumToString(constref Arr: string; Index, Lo, Hi: SizeInt): string;'       + LineEnding +
+    'var'                                                                                + LineEnding +
+    '  s: ^const string;'                                                                + LineEnding +
     'begin'                                                                              + LineEnding +
+    '  s := @Arr;'                                                                       + LineEnding +
     '  if (Index >= Lo) and (Index <= Hi) then'                                          + LineEnding +
     '    Result := s[Index-Lo]^'                                                         + LineEnding +
     '  else '                                                                            + LineEnding +
@@ -143,8 +146,8 @@ var
     'end;';
 
   _LapeToString_Set: lpString =
-    'function _%sSetToString(ASet: ConstPointer;'                                        + LineEnding +
-    '  AToString: private function(constref AEnum): string;'                              + LineEnding +
+    'function _%sSetToString(constref ASet: UInt8;'                                      + LineEnding +
+    '  AToString: private function(p: ConstPointer): string;'                            + LineEnding +
     '  Lo, Hi: SizeInt): string;'                                                        + LineEnding +
     'type'                                                                               + LineEnding +
     '  TEnum = (se0, se1 = %d);'                                                         + LineEnding +
@@ -155,22 +158,24 @@ var
     'begin'                                                                              + LineEnding +
     '  Result := '#39#39';'                                                              + LineEnding +
     '  for e := TEnum(Lo) to TEnum(Hi) do'                                               + LineEnding +
-    '    if (e in PSet(ASet)^) then'                                                     + LineEnding +
+    '    if (e in PSet(@ASet)^) then'                                                   + LineEnding +
     '    begin'                                                                          + LineEnding +
     '      if (Result <> '#39#39') then'                                                 + LineEnding +
     '        Result := Result + '#39', '#39';'                                           + LineEnding +
-    '      Result := Result + AToString(e);'                                             + LineEnding +
+    '      Result := Result + AToString(@e);'                                            + LineEnding +
     '    end;'                                                                           + LineEnding +
     '  Result := '#39'['#39'+Result+'#39']'#39';'                                        + LineEnding +
     'end;';
 
   _LapeToString_Array: lpString =
-    'function _ArrayToString(Arr: Pointer;'                                              + LineEnding +
+    'function _ArrayToString(constref AArr: UInt8;'                                           + LineEnding +
     '  AToString: private function(p: ConstPointer): string;'                            + LineEnding +
     '  Len, Size: SizeInt): string;'                                                     + LineEnding +
     'var'                                                                                + LineEnding +
     '  i: SizeInt;'                                                                      + LineEnding +
+    '  Arr: ConstPointer;'                                                               + LineEnding +
     'begin'                                                                              + LineEnding +
+    '  Arr := @AArr;'                                                                    + LineEnding +
     '  Result := '#39#39';'                                                              + LineEnding +
     '  for i := 1 to Len do'                                                             + LineEnding +
     '  begin'                                                                            + LineEnding +
@@ -199,8 +204,8 @@ var
 
   _LapeSetLength: lpString =
     'procedure _ArraySetLength(var p: Pointer; NewLen, ElSize: SizeInt;'                 + LineEnding +
-    '  Dispose: private procedure(p: Pointer);'                                          + LineEnding +
-    '  Copy: private procedure(Src: ConstPointer; Dst: Pointer));'                       + LineEnding +
+    '  Dispose: private procedure(var p);     '                                          + LineEnding +
+    '  Copy: private procedure(constref Src; var Dst));'                       + LineEnding +
     'const'                                                                              + LineEnding +
     '  HeaderSize = SizeOf(PtrInt) + SizeOf(SizeInt);'                                   + LineEnding +
     'var'                                                                                + LineEnding +
@@ -241,7 +246,7 @@ var
     '    begin'                                                                          + LineEnding +
     '      Inc(p, HeaderSize);'                                                          + LineEnding +
     '      for i := NewLen * ElSize to (OldLen - 1) * ElSize with ElSize do'             + LineEnding +
-    '        Dispose(p[i]);'                                                             + LineEnding +
+    '        Dispose(p[i]^);'                                                            + LineEnding +
     '      Dec(p, HeaderSize);'                                                          + LineEnding +
     '    end;'                                                                           + LineEnding +
     ''                                                                                   + LineEnding +
@@ -275,7 +280,7 @@ var
     '      if (Pointer(Copy) = nil) then'                                                + LineEnding +
     '        Move(p^, NewP^, i * ElSize)'                                                + LineEnding +
     '      else for i := (i - 1) * ElSize downto 0 with ElSize do'                       + LineEnding +
-    '        Copy(p[i], NewP[i]);'                                                       + LineEnding +
+    '        Copy(p[i]^, NewP[i]^);'                                                     + LineEnding +
     '    end;'                                                                           + LineEnding +
     ''                                                                                   + LineEnding +
     '    p := NewP;'                                                                     + LineEnding +
@@ -346,7 +351,7 @@ var
     'procedure _ArrayCopy(p: ConstPointer;'                                              + LineEnding +
     '  Start: SizeInt = 0; Count: SizeInt = High(SizeInt);'                              + LineEnding +
     '  Len, ElSize: SizeInt;'                                                            + LineEnding +
-    '  Copy: private procedure(Src: ConstPointer; Dst: Pointer);'                        + LineEnding +
+    '  Copy: private procedure(constref Src; var Dst);'                        + LineEnding +
     '  out Result: Pointer);'                                                            + LineEnding +
     'var'                                                                                + LineEnding +
     '  i: SizeInt;'                                                                      + LineEnding +
@@ -367,15 +372,15 @@ var
     '    Move(p^, Result^, Count * ElSize)'                                              + LineEnding +
     '  else'                                                                             + LineEnding +
     '    for i := 0 to (Count - 1) * ElSize with ElSize do'                              + LineEnding +
-    '      Copy(p[i], Result[i]);'                                                       + LineEnding +
+    '      Copy(p[i]^, Result[i]^);'                                                     + LineEnding +
     'end;';
 
   _LapeDelete: lpString =
     'procedure _ArrayDelete(var p: Pointer;'                                             + LineEnding +
     '  Start: SizeInt; Count: SizeInt = High(SizeInt);'                                  + LineEnding +
     '  ElSize: SizeInt;'                                                                 + LineEnding +
-    '  Dispose: private procedure(p: Pointer);'                                          + LineEnding +
-    '  Copy: private procedure(Src: ConstPointer; Dst: Pointer));'                       + LineEnding +
+    '  Dispose: private procedure(var p);     '                                          + LineEnding +
+    '  Copy: private procedure(constref Src; var Dst));'                       + LineEnding +
     'type'                                                                               + LineEnding +
     '  PSizeInt = ^SizeInt;'                                                             + LineEnding +
     'var'                                                                                + LineEnding +
@@ -397,7 +402,7 @@ var
     ''                                                                                   + LineEnding +
     '  if (Pointer(Dispose) <> nil) then'                                                + LineEnding +
     '    for i := 0 to (Count - 1) * ElSize with ElSize do'                              + LineEnding +
-    '      Dispose(p[i]);'                                                               + LineEnding +
+    '      Dispose(p[i]^);'                                                              + LineEnding +
     ''                                                                                   + LineEnding +
     '  if (Start + Count < Len) then'                                                    + LineEnding +
     '    Move(p[Count * ElSize]^, p^, (Len - Start - Count) * ElSize);'                  + LineEnding +
@@ -409,8 +414,8 @@ var
   _LapeInsert: lpString =
     'procedure _ArrayInsert(Src: ConstPointer; var Dst: Pointer;'                        + LineEnding +
     '  Start: SizeInt = 0; Count: SizeInt = 0; LenSrc, ElSize: SizeInt;'                 + LineEnding +
-    '  Dispose: private procedure(p: Pointer);'                                          + LineEnding +
-    '  Copy: private procedure(Src: ConstPointer; Dst: Pointer));'                       + LineEnding +
+    '  Dispose: private procedure(var p);     '                                          + LineEnding +
+    '  Copy: private procedure(constref Src; var Dst));'                       + LineEnding +
     'type'                                                                               + LineEnding +
     '  PSizeInt = ^SizeInt;'                                                             + LineEnding +
     'var'                                                                                + LineEnding +
@@ -438,7 +443,7 @@ var
     '  begin'                                                                            + LineEnding +
     '    if (Count > LenSrc) and (Pointer(Dispose) <> nil) then'                         + LineEnding +
     '      for i := LenSrc * ElSize to (Count - 1) * ElSize with ElSize do'              + LineEnding +
-    '        Dispose(Dst[i]);'                                                           + LineEnding +
+    '        Dispose(Dst[i]^);'                                                          + LineEnding +
     ''                                                                                   + LineEnding +
     '    Move('                                                                          + LineEnding +
     '      Dst[Count * ElSize]^,'                                                        + LineEnding +
@@ -454,7 +459,7 @@ var
     '    if (Pointer(Copy) = nil) then'                                                  + LineEnding +
     '      Move(Src^, Dst^, LenSrc * ElSize)'                                            + LineEnding +
     '    else for i := 0 to (LenSrc - 1) * ElSize with ElSize do'                        + LineEnding +
-    '      Copy(Src[i], Dst[i]);'                                                        + LineEnding +
+    '      Copy(Src[i]^, Dst[i]^);'                                                      + LineEnding +
     ''                                                                                   + LineEnding +
     '  Dec(Dst, Start * ElSize);'                                                        + LineEnding +
     '  _ArraySetLength(Dst, LenDst + LenSrc - Count, ElSize, nil, nil);'                 + LineEnding +
@@ -463,7 +468,7 @@ var
   _LapeArraySlice: lpString =
     'procedure _ArraySlice(p: Pointer; ElSize, Len: SizeInt;'                         + LineEnding +
     '                      Start, Stop, Step: SizeInt;'                               + LineEnding +
-    '                      Copy: private procedure(Src: ConstPointer; Dst: Pointer);' + LineEnding +
+    '                      Copy: private procedure(constref Src; var Dst);' + LineEnding +
     '                      out Result: Pointer);'                                     + LineEnding +
     'var'                                                                             + LineEnding +
     '  i, PtrInc: SizeInt;'                                                           + LineEnding +

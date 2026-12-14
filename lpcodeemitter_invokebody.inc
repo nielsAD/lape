@@ -7,18 +7,19 @@
 }
 {%MainUnit lpcodeemitter.pas}
 
-function TLapeCodeEmitterBase._IncCall_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._IncCall_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocIncCall_Var, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Var));
   with POC_Invoke_Var(@FCode[Offset])^ do begin
     _VarStackOffset(AVOffset, @VOffset);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Var));
 end;
 
-function TLapeCodeEmitterBase._IncCall_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._IncCall_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocIncCall_PVar, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_PVar));
@@ -26,69 +27,48 @@ begin
     _VarStackOffset(AVOffset, @VOffset);
     _PointerOffset(APOffset, @POffset);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_PVar));
 end;
 
-function TLapeCodeEmitterBase._IncCall_Ptr(APtr: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._IncCall_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocIncCall_Ptr, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr));
   with POC_Invoke_Ptr(@FCode[Offset])^ do begin
     _Pointer(APtr, @Ptr);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Ptr));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   o: Integer;
 begin
-  o := _IncCall_Var(AVOffset, AParamSize, Offset, Pos);
+  o := _IncCall_Var(AVOffset, AParamSize, AAOffset, Offset, Pos);
   Result := _op(ocInvokeImported_Var, o, Pos);
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   o: Integer;
 begin
-  o := _IncCall_PVar(AVOffset, APOffset, AParamSize, Offset, Pos);
+  o := _IncCall_PVar(AVOffset, APOffset, AParamSize, AAOffset, Offset, Pos);
   Result := _op(ocInvokeImported_PVar, o, Pos);
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Ptr(APtr: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   o: Integer;
 begin
-  o := _IncCall_Ptr(APtr, AParamSize, Offset, Pos);
+  o := _IncCall_Ptr(APtr, AParamSize, AAOffset, Offset, Pos);
   Result := _op(ocInvokeImported_Ptr, o, Pos);
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Var_Stk(AVOffsetS: TVarStackOffset; AParamSize: TParamSize; AStackInc: TStackInc; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_Var_Stk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_Var_Stk));
-  with POC_Invoke_Var_Stk(@FCode[Offset])^ do begin
-    _VarStackOffset(AVOffsetS, @VOffsetS);
-    _ParamSize(AParamSize, @ParamSize);
-    _StackInc(AStackInc, @StackInc);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_Var_Stk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_Var_PStk(AVOffsetS: TVarStackOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_Var_PStk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_Var_PStk));
-  with POC_Invoke_Var_PStk(@FCode[Offset])^ do begin
-    _VarStackOffset(AVOffsetS, @VOffsetS);
-    _ParamSize(AParamSize, @ParamSize);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_Var_PStk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_Var_Var(AVOffsetS, AVOffsetD: TVarStackOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Var_Var(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Var_Var, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Var_Var));
@@ -96,24 +76,26 @@ begin
     _VarStackOffset(AVOffsetS, @VOffsetS);
     _VarStackOffset(AVOffsetD, @VOffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Var_Var));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Var_PVar(AVOffsetS, AVOffsetD: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Var_PVar(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Var_PVar, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Var_PVar));
   with POC_Invoke_Var_PVar(@FCode[Offset])^ do begin
     _VarStackOffset(AVOffsetS, @VOffsetS);
     _VarStackOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffset, @POffset);
+    _PointerOffset(APOffsetD, @POffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Var_PVar));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Var_Ptr, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Var_Ptr));
@@ -121,64 +103,41 @@ begin
     _VarStackOffset(AVOffsetS, @VOffsetS);
     _Pointer(APtrD, @PtrD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Var_Ptr));
 end;
 
-
-function TLapeCodeEmitterBase._InvokeImported_PVar_Stk(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; AStackInc: TStackInc; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_PVar_Stk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_PVar_Stk));
-  with POC_Invoke_PVar_Stk(@FCode[Offset])^ do begin
-    _VarStackOffset(AVOffsetS, @VOffsetS);
-    _PointerOffset(APOffsetS, @POffsetS);
-    _ParamSize(AParamSize, @ParamSize);
-    _StackInc(AStackInc, @StackInc);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_PVar_Stk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_PVar_PStk(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_PVar_PStk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_PVar_PStk));
-  with POC_Invoke_PVar_PStk(@FCode[Offset])^ do begin
-    _VarStackOffset(AVOffsetS, @VOffsetS);
-    _PointerOffset(APOffsetS, @POffsetS);
-    _ParamSize(AParamSize, @ParamSize);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_PVar_PStk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_PVar_Var(AVOffsetS, AVOffsetD: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_PVar_Var(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_PVar_Var, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_PVar_Var));
   with POC_Invoke_PVar_Var(@FCode[Offset])^ do begin
     _VarStackOffset(AVOffsetS, @VOffsetS);
-    _VarStackOffset(AVOffsetD, @VOffsetD);
     _PointerOffset(APOffsetS, @POffsetS);
+    _VarStackOffset(AVOffsetD, @VOffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_PVar_Var));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_PVar_PVar(AVOffsetS, AVOffsetD: TVarStackOffset; APOffsetS, APOffsetD: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_PVar_PVar(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_PVar_PVar, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_PVar_PVar));
   with POC_Invoke_PVar_PVar(@FCode[Offset])^ do begin
     _VarStackOffset(AVOffsetS, @VOffsetS);
-    _VarStackOffset(AVOffsetD, @VOffsetD);
     _PointerOffset(APOffsetS, @POffsetS);
+    _VarStackOffset(AVOffsetD, @VOffsetD);
     _PointerOffset(APOffsetD, @POffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_PVar_PVar));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_PVar_Ptr, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_PVar_Ptr));
@@ -187,35 +146,12 @@ begin
     _PointerOffset(APOffsetS, @POffsetS);
     _Pointer(APtrD, @PtrD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_PVar_Ptr));
 end;
 
-
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Stk(APtrS: Pointer; AParamSize: TParamSize; AStackInc: TStackInc; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_Ptr_Stk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr_Stk));
-  with POC_Invoke_Ptr_Stk(@FCode[Offset])^ do begin
-    _Pointer(APtrS, @PtrS);
-    _ParamSize(AParamSize, @ParamSize);
-    _StackInc(AStackInc, @StackInc);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_Ptr_Stk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_Ptr_PStk(APtrS: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInvokeImported_Ptr_PStk, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr_PStk));
-  with POC_Invoke_Ptr_PStk(@FCode[Offset])^ do begin
-    _Pointer(APtrS, @PtrS);
-    _ParamSize(AParamSize, @ParamSize);
-  end;
-  Inc(Offset, SizeOf(TOC_Invoke_Ptr_PStk));
-end;
-
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Ptr_Var, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr_Var));
@@ -223,24 +159,26 @@ begin
     _Pointer(APtrS, @PtrS);
     _VarStackOffset(AVOffsetD, @VOffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Ptr_Var));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Ptr_PVar, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr_PVar));
   with POC_Invoke_Ptr_PVar(@FCode[Offset])^ do begin
     _Pointer(APtrS, @PtrS);
     _VarStackOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffset, @POffset);
+    _PointerOffset(APOffsetD, @POffsetD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Ptr_PVar));
 end;
 
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Ptr(APtrS, APtrD: Pointer; AParamSize: TParamSize; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocInvokeImported_Ptr_Ptr, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_Invoke_Ptr_Ptr));
@@ -248,55 +186,39 @@ begin
     _Pointer(APtrS, @PtrS);
     _Pointer(APtrD, @PtrD);
     _ParamSize(AParamSize, @ParamSize);
+    _VarStackOffset(AAOffset, @AOffset);
   end;
   Inc(Offset, SizeOf(TOC_Invoke_Ptr_Ptr));
 end;
 
 
-function TLapeCodeEmitterBase._IncCall_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IncCall_Var(AVOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._IncCall_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IncCall_PVar(AVOffset, APOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._IncCall_Ptr(APtr: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IncCall_Ptr(APtr, AParamSize, o, Pos); end;
-
-function TLapeCodeEmitterBase._InvokeImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var(AVOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar(AVOffset, APOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Ptr(APtr: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr(APtr, AParamSize, o, Pos); end;
-
-function TLapeCodeEmitterBase._InvokeImported_Var_Stk(AVOffsetS: TVarStackOffset; AParamSize: TParamSize; AStackInc: TStackInc; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var_Stk(AVOffsetS, AParamSize, AStackInc, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Var_PStk(AVOffsetS: TVarStackOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var_PStk(AVOffsetS, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Var_Var(AVOffsetS, AVOffsetD: TVarStackOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var_Var(AVOffsetS, AVOffsetD, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Var_PVar(AVOffsetS, AVOffsetD: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var_PVar(AVOffsetS, AVOffsetD, APOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Var_Ptr(AVOffsetS, APtrD, AParamSize, o, Pos); end;
-
-function TLapeCodeEmitterBase._InvokeImported_PVar_Stk(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; AStackInc: TStackInc; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_Stk(AVOffsetS, APOffsetS, AParamSize, AStackInc, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_PVar_PStk(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_PStk(AVOffsetS, APOffsetS, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_PVar_Var(AVOffsetS, AVOffsetD: TVarStackOffset; APOffsetS: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_Var(AVOffsetS, AVOffsetD, APOffsetS, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_PVar_PVar(AVOffsetS, AVOffsetD: TVarStackOffset; APOffsetS, APOffsetD: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_PVar(AVOffsetS, AVOffsetD, APOffsetS, APOffsetD, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_Ptr(AVOffsetS, APOffsetS, APtrD, AParamSize, o, Pos); end;
-
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Stk(APtrS: Pointer; AParamSize: TParamSize; AStackInc: TStackInc; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_Stk(APtrS, AParamSize, AStackInc, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Ptr_PStk(APtrS: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_PStk(APtrS, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_Var(APtrS, AVOffsetD, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_PVar(APtrS, AVOffsetD, APOffset, AParamSize, o, Pos); end;
-function TLapeCodeEmitterBase._InvokeImported_Ptr_Ptr(APtrS, APtrD: Pointer; AParamSize: TParamSize; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_Ptr(APtrS, APtrD, AParamSize, o, Pos); end;
-
+function TLapeCodeEmitterBase._IncCall_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _IncCall_Var(AVOffset, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._IncCall_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _IncCall_PVar(AVOffset, APOffset, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._IncCall_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _IncCall_Ptr(APtr, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Var(AVOffset, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_PVar(AVOffset, APOffset, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr(APtr, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Var_Var(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Var_Var(AVOffsetS, AVOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Var_PVar(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Var_PVar(AVOffsetS, AVOffsetD, APOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Var_Ptr(AVOffsetS, APtrD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_PVar_Var(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_Var(AVOffsetS, APOffsetS, AVOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_PVar_PVar(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_PVar(AVOffsetS, APOffsetS, AVOffsetD, APOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_PVar_Ptr(AVOffsetS, APOffsetS, APtrD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_Var(APtrS, AVOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_PVar(APtrS, AVOffsetD, APOffsetD, AParamSize, AAOffset, o, Pos); end;
+function TLapeCodeEmitterBase._InvokeImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InvokeImported_Ptr_Ptr(APtrS, APtrD, AParamSize, AAOffset, o, Pos); end;

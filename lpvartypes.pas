@@ -72,7 +72,6 @@ type
     case MemPos: EMemoryPos of
       mpVar: (StackVar: TLapeStackVar);
       mpMem: (GlobalVar: TLapeGlobalVar);
-      mpStack: (ForceVariable: Boolean);
   end;
 
   PResVar = ^TResVar;
@@ -99,12 +98,9 @@ type
     procedure DecOffset(Offset: Integer);
     procedure setOffset(Offset: Integer);
 
-    procedure setReadable(AReadable: Boolean; ChangeStack: Boolean); overload;
-    procedure setReadable(AReadable: Boolean); overload;
-    procedure setWriteable(AWriteable: Boolean; ChangeStack: Boolean); overload;
-    procedure setWriteable(AWriteable: Boolean); overload;
-    procedure setConstant(AConst: Boolean; ChangeStack: Boolean); overload;
-    procedure setConstant(AConst: Boolean); overload;
+    procedure setReadable(AReadable: Boolean);
+    procedure setWriteable(AWriteable: Boolean);
+    procedure setConstant(AConst: Boolean);
 
     procedure setReadWrite(AReadable, AWriteable: Boolean);
     procedure CopyFlags(Other: TResVar);
@@ -508,8 +504,6 @@ type
   protected
     FVarStack: TLapeVarStack;
     FWithStack: TLapeWithDeclarationList;
-    FOldStackPos: Integer;
-    FOldMaxStack: Integer;
     FReuseVars: Boolean;
 
     function getVar(Index: Integer): TLapeStackVar; virtual;
@@ -558,8 +552,6 @@ type
     property TotalNoParamSize: SizeInt read getTotalNoParamSize;
     property NeedInitialization: Boolean read getInitialization;
     property NeedFinalization: Boolean read getFinalization;
-    property OldStackPos: Integer read FOldStackPos;
-    property OldMaxStack: Integer read FOldMaxStack;
     property ReuseVars: Boolean read FReuseVars write FReuseVars;
   end;
 
@@ -582,13 +574,13 @@ type
 
   TLapeCodeEmitter = class(TLapeCodeEmitterBase)
   public
-    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer; overload;
+    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer; overload;
+    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
 
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer; overload; virtual;
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer; overload; virtual;
@@ -650,7 +642,6 @@ type
     procedure VarToDefault(AVar: TResVar; Pos: PDocPos = nil); overload; virtual;
     procedure FinalizeVar(AVar: TResVar; var Offset: Integer; Pos: PDocPos = nil); overload; virtual;
     procedure FinalizeVar(AVar: TResVar; Pos: PDocPos = nil); overload; virtual;
-    function PopVarToStack(AVar: TResVar; var Offset: Integer; Pos: PDocPos = nil): TResVar; virtual;
 
     function IncStackInfo(AStackInfo: TLapeStackInfo; var Offset: Integer; Flags: EStackFlagsSet; Pos: PDocPos = nil): TLapeStackInfo; overload; virtual;
     function IncStackInfo(var Offset: Integer; Flags: EStackFlagsSet; Pos: PDocPos = nil): TLapeStackInfo; overload; virtual;
@@ -674,8 +665,9 @@ type
     procedure getDestVar(var Dest, Res: TResVar; Op: EOperator); virtual;
     function getTempVar(VarType: ELapeBaseType; Lock: Integer = 1): TLapeStackTempVar; overload; virtual;
     function getTempVar(VarType: TLapeType; Lock: Integer = 1): TLapeStackTempVar; overload; virtual;
-    function getTempStackVar(VarType: ELapeBaseType): TResVar; overload; virtual;
-    function getTempStackVar(VarType: TLapeType): TResVar; overload; virtual;
+    function getArgsVar(Count: Integer): TResVar; virtual;
+    function getValueArgsVar(Size: Integer): TResVar; virtual;
+    procedure setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
 
     function getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
     function getPointerType(PType: TLapeType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
@@ -731,7 +723,6 @@ const
 
   NullResVar:  TResVar = (VarType: nil; VarPos: (isPointer: False; Offset: 0; MemPos: mpNone;  GlobalVar: nil));
   VarResVar:   TResVar = (VarType: nil; VarPos: (isPointer: False; Offset: 0; MemPos: mpVar;   StackVar : nil));
-  StackResVar: TResVar = (VarType: nil; VarPos: (isPointer: False; Offset: 0; MemPos: mpStack; ForceVariable: False));
 
   NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil);
   NullWithDecl: TLapeWithDeclRec = (WithVar: nil; WithType: nil);
@@ -992,16 +983,13 @@ begin
     Result := VarPos.GlobalVar.Readable
   else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
     Result := VarPos.StackVar.Readable
-  else if (VarPos.MemPos = mpStack) then
-    Result := not VarPos.ForceVariable
   else
     Result := True;
 end;
 
 function TResVar.getWriteable: Boolean;
 begin
-  Result := ((VarPos.MemPos = mpStack) and (VarPos.isPointer or VarPos.ForceVariable)) or
-    ((VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) and VarPos.GlobalVar.Writeable) or
+  Result := ((VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) and VarPos.GlobalVar.Writeable) or
     ((VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) and VarPos.StackVar.Writeable);
 end;
 
@@ -1087,9 +1075,7 @@ begin
   if VarPos.isPointer or ((VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil)) then
     Inc(VarPos.Offset, Offset)
   else if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
-    Inc(PtrInt(VarPos.GlobalVar.FPtr), Offset)
-  else if (VarPos.MemPos = mpStack) then
-    Dec(VarPos.Offset, Offset);
+    Inc(PtrInt(VarPos.GlobalVar.FPtr), Offset);
 end;
 
 procedure TResVar.DecOffset(Offset: Integer);
@@ -1103,45 +1089,26 @@ begin
   IncOffset(Offset);
 end;
 
-procedure TResVar.setReadable(AReadable: Boolean; ChangeStack: Boolean);
+procedure TResVar.setReadable(AReadable: Boolean);
 begin
   if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
     VarPos.GlobalVar.Readable := AReadable
   else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
-    VarPos.StackVar.Readable := AReadable
-  else if ChangeStack and (VarPos.MemPos = mpStack) then
-    VarPos.ForceVariable := not AReadable;
-end;
-
-procedure TResVar.setReadable(AReadable: Boolean);
-begin
-  setReadable(AReadable, True);
-end;
-
-procedure TResVar.setWriteable(AWriteable: Boolean; ChangeStack: Boolean);
-begin
-  if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
-    VarPos.GlobalVar.Writeable := AWriteable
-  else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
-    VarPos.StackVar.Writeable := AWriteable
-  else if ChangeStack and (VarPos.MemPos = mpStack) then
-    VarPos.ForceVariable := AWriteable;
+    VarPos.StackVar.Readable := AReadable;
 end;
 
 procedure TResVar.setWriteable(AWriteable: Boolean);
 begin
-  setWriteable(AWriteable, True);
-end;
-
-procedure TResVar.setConstant(AConst: Boolean; ChangeStack: Boolean);
-begin
-  setReadable(AConst, ChangeStack);
-  setWriteable(not AConst, ChangeStack);
+  if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
+    VarPos.GlobalVar.Writeable := AWriteable
+  else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
+    VarPos.StackVar.Writeable := AWriteable;
 end;
 
 procedure TResVar.setConstant(AConst: Boolean);
 begin
-  setConstant(AConst, True);
+  setReadable(AConst);
+  setWriteable(not AConst);
 end;
 
 procedure TResVar.setReadWrite(AReadable, AWriteable: Boolean);
@@ -2523,7 +2490,7 @@ begin
 
       IndexVar.Spill(1);
     end;
-    Result.setConstant(wasConstant, False);
+    Result.setConstant(wasConstant);
   end
   else
   begin
@@ -3462,8 +3429,6 @@ begin
       else
         Res := _ResVar.New(FCompiler.getTempVar(Result.VarType));
 
-      Assert(Left.VarPos.MemPos <> mpStack);
-
       FCompiler.Emitter._Eval(getEvalProc(op_Index, ltUnknown, ltPointer), Res, Result, Left, Offset, Pos);
       Res.VarType := Result.VarType;
       Result := Res;
@@ -3744,7 +3709,7 @@ begin
 end;
 
 type
-  EMyMemoryPos = (mmpNone, mmpPtr, mmpVar, mmpStk, mmpPVar, mmpPStk);
+  EMyMemoryPos = (mmpNone, mmpPtr, mmpVar, mmpPVar);
 function getMemoryPos(AVar: TVarPos): EMyMemoryPos; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   Result := mmpNone;
@@ -3759,109 +3724,104 @@ begin
         Result := mmpPVar
       else
         Result := mmpVar;
-    mpStack:
-      if AVar.isPointer then
-        Result := mmpPStk
-      else
-        Result := mmpStk;
   end;
 end;
 
-function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer;
-var
-  e: Boolean;
+function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(ACodePos.HasType());
-  e := False;
 
   case getMemoryPos(ACodePos.VarPos) of
-    mmpVar: Result := _IncCall_Var(ACodePos.VarPos.StackVar.Offset + ACodePos.VarPos.Offset, AParamSize, Offset, Pos);
-    mmpPVar: Result := _IncCall_PVar(ACodePos.VarPos.StackVar.Offset, ACodePos.VarPos.Offset, AParamSize, Offset, Pos);
-    mmpPtr: Result := _IncCall_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, Offset, Pos);
-    else e := True;
+    mmpVar: Result := _IncCall_Var(ACodePos.VarPos.StackVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPVar: Result := _IncCall_PVar(ACodePos.VarPos.StackVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPtr: Result := _IncCall_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+    else
+      LapeException(lpeInvalidEvaluation);
   end;
-
-  if e then
-    LapeException(lpeInvalidEvaluation);
 end;
 
-function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _IncCall(ACodePos, AParamSize, Offset, Pos);
+  Result := _IncCall(ACodePos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer;
-var
-  e: Boolean;
+function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(AMemPos.HasType());
-  e := False;
 
   case getMemoryPos(AMemPos.VarPos) of
-    mmpVar: Result := _InvokeImported_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, Offset, Pos);
-    mmpPVar: Result := _InvokeImported_PVar(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, Offset, Pos);
-    mmpPtr: Result := _InvokeImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, Offset, Pos);
-    else e := True;
+    mmpVar: Result := _InvokeImported_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPVar: Result := _InvokeImported_PVar(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPtr: Result := _InvokeImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+    else
+      LapeException(lpeInvalidEvaluation);
   end;
-
-  if e then
-    LapeException(lpeInvalidEvaluation);
 end;
 
-function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _InvokeImportedProc(AMemPos, AParamSize, Offset, Pos);
+  Result := _InvokeImportedProc(AMemPos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   e: Boolean;
+  MVOffset, RVOffset: TVarStackOffset;
+  MPOffset, RPOffset: TPointerOffset;
+  MPtr, RPtr: Pointer;
 begin
   Assert(AMemPos.HasType());
   Assert(AResPos.HasType());
   e := False;
 
-  case getMemoryPos(AMemPos.VarPos) of
-    mmpVar: case getMemoryPos(AResPos.VarPos) of
-      mmpStk: Result := _InvokeImported_Var_Stk(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, AResPos.VarType.Size, Offset, Pos);
-      mmpVar: Result := _InvokeImported_Var_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AResPos.VarPos.StackVar.Offset + AResPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_Var_PVar(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AResPos.VarPos.StackVar.Offset, AResPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPtr: Result := _InvokeImported_Var_Ptr(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AResPos.VarPos.GlobalVar.Ptr, AParamSize, Offset, Pos);
+  with AMemPos.VarPos do
+    case getMemoryPos(AMemPos.VarPos) of
+      mmpVar: MVOffset := StackVar.Offset + Offset;
+      mmpPVar: begin MVOffset := StackVar.Offset; MPOffset := Offset; end;
+      mmpPtr: MPtr := GlobalVar.Ptr;
       else e := True;
     end;
-    mmpPVar: case getMemoryPos(AResPos.VarPos) of
-      mmpStk: Result := _InvokeImported_PVar_Stk(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, AResPos.VarType.Size, Offset, Pos);
-      mmpVar: Result := _InvokeImported_PVar_Var(AMemPos.VarPos.StackVar.Offset, AResPos.VarPos.StackVar.Offset + AResPos.VarPos.Offset, AMemPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_PVar_PVar(AMemPos.VarPos.StackVar.Offset, AResPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AResPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPtr: Result := _InvokeImported_PVar_Ptr(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AResPos.VarPos.GlobalVar.Ptr, AParamSize, Offset, Pos);
+  with AResPos.VarPos do
+    case getMemoryPos(AResPos.VarPos) of
+      mmpVar: RVOffset := StackVar.Offset + Offset;
+      mmpPVar: begin RVOffset := StackVar.Offset; RPOffset := Offset; end;
+      mmpPtr: RPtr := GlobalVar.Ptr;
       else e := True;
     end;
-    mmpPtr: case getMemoryPos(AResPos.VarPos) of
-      mmpStk: Result := _InvokeImported_Ptr_Stk(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AResPos.VarType.Size, Offset, Pos);
-      mmpVar: Result := _InvokeImported_Ptr_Var(AMemPos.VarPos.GlobalVar.Ptr, AResPos.VarPos.StackVar.Offset + AResPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_Ptr_PVar(AMemPos.VarPos.GlobalVar.Ptr, AResPos.VarPos.StackVar.Offset, AResPos.VarPos.Offset, AParamSize, Offset, Pos);
-      mmpPtr: Result := _InvokeImported_Ptr_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AResPos.VarPos.GlobalVar.Ptr, AParamSize, Offset, Pos);
-      else e := True;
-    end;
-    else e := True;
-  end;
-
   if e then
     LapeException(lpeInvalidEvaluation);
+
+  case getMemoryPos(AMemPos.VarPos) of
+    mmpVar: case getMemoryPos(AResPos.VarPos) of
+      mmpVar: Result := _InvokeImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _InvokeImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _InvokeImported_Var_Ptr(MVOffset, RPtr, AParamSize, AArgs, Offset, Pos);
+    end;
+    mmpPVar: case getMemoryPos(AResPos.VarPos) of
+      mmpVar: Result := _InvokeImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _InvokeImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _InvokeImported_PVar_Ptr(MVOffset, MPOffset, RPtr, AParamSize, AArgs, Offset, Pos);
+    end;
+    else case getMemoryPos(AResPos.VarPos) of
+      mmpVar: Result := _InvokeImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _InvokeImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _InvokeImported_Ptr_Ptr(MPtr, RPtr, AParamSize, AArgs, Offset, Pos);
+    end;
+  end;
 end;
 
-function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _InvokeImportedFunc(AMemPos, AResPos, AParamSize, Offset, Pos);
+  Result := _InvokeImportedFunc(AMemPos, AResPos, AParamSize, AArgs, Offset, Pos);
 end;
 
 function TLapeCodeEmitter._JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -3872,14 +3832,6 @@ begin
   e := False;
 
   case getMemoryPos(Cond.VarPos) of
-    mmpStk:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIf8_Stk(Jmp, Offset, Pos);
-        2: Result := _JmpRIf16_Stk(Jmp, Offset, Pos);
-        4: Result := _JmpRIf32_Stk(Jmp, Offset, Pos);
-        8: Result := _JmpRIf64_Stk(Jmp, Offset, Pos);
-        else e := True;
-      end;
     mmpVar:
       case Cond.VarType.Size of
         1: Result := _JmpRIf8_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
@@ -3894,14 +3846,6 @@ begin
         2: Result := _JmpRIf16_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
         4: Result := _JmpRIf32_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
         8: Result := _JmpRIf64_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        else e := True;
-      end;
-    mmpPStk:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIf8_PStk(Jmp, Offset, Pos);
-        2: Result := _JmpRIf16_PStk(Jmp, Offset, Pos);
-        4: Result := _JmpRIf32_PStk(Jmp, Offset, Pos);
-        8: Result := _JmpRIf64_PStk(Jmp, Offset, Pos);
         else e := True;
       end;
     mmpPVar:
@@ -3935,14 +3879,6 @@ begin
   e := False;
 
   case getMemoryPos(Cond.VarPos) of
-    mmpStk:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIfNot8_Stk(Jmp, Offset, Pos);
-        2: Result := _JmpRIfNot16_Stk(Jmp, Offset, Pos);
-        4: Result := _JmpRIfNot32_Stk(Jmp, Offset, Pos);
-        8: Result := _JmpRIfNot64_Stk(Jmp, Offset, Pos);
-        else e := True;
-      end;
     mmpVar:
       case Cond.VarType.Size of
         1: Result := _JmpRIfNot8_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
@@ -3957,14 +3893,6 @@ begin
         2: Result := _JmpRIfNot16_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
         4: Result := _JmpRIfNot32_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
         8: Result := _JmpRIfNot64_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        else e := True;
-      end;
-    mmpPStk:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIfNot8_PStk(Jmp, Offset, Pos);
-        2: Result := _JmpRIfNot16_PStk(Jmp, Offset, Pos);
-        4: Result := _JmpRIfNot32_PStk(Jmp, Offset, Pos);
-        8: Result := _JmpRIfNot64_PStk(Jmp, Offset, Pos);
         else e := True;
       end;
     mmpPVar:
@@ -3993,7 +3921,6 @@ end;
 function TLapeCodeEmitter._Eval(AProc: TLapeEvalProc; Dest, Left, Right: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   d, l, r: EMyMemoryPos;
-  StackIncD, StackIncL, StackIncR: TStackInc;
   e: Boolean;
 begin
   Assert({$IFNDEF FPC}@{$ENDIF}AProc <> nil);
@@ -4005,20 +3932,6 @@ begin
   l := getMemoryPos(Left.VarPos);
   r := getMemoryPos(Right.VarPos);
   e := False;
-
-  StackIncD := Dest.VarType.Size;
-  if (Left.VarPos.MemPos = mpStack) and Left.VarPos.ForceVariable then
-    StackIncL := 0
-  else if Left.VarPos.isPointer then
-    StackIncL := SizeOf(Pointer)
-  else
-    StackIncL := Left.VarType.Size;
-  if (not Right.HasType()) or ((Right.VarPos.MemPos = mpStack) and Right.VarPos.ForceVariable) then
-    StackIncR := 0
-  else if Right.VarPos.isPointer then
-    StackIncR := SizeOf(Pointer)
-  else
-    StackIncR := Right.VarType.Size;
 
   {$I lpcodeemitter_evalcase.inc}
 
@@ -4175,17 +4088,6 @@ begin
   FinalizeVar(AVar, Offset, Pos);
 end;
 
-function TLapeCompilerBase.PopVarToStack(AVar: TResVar; var Offset: Integer; Pos: PDocPos = nil): TResVar;
-begin
-  Result := AVar;
-  if (Result.VarPos.MemPos = mpVar) and Result.HasType() and (Result.DecLock().VarType.Size > 0) then
-  begin
-    Emitter._PopVarToStack(Result.VarType.Size, Result.VarPos.StackVar.Offset + Result.VarPos.Offset, Offset, Pos);
-    Result.VarPos.MemPos := mpStack;
-    Result.VarPos.ForceVariable := False;
-  end;
-end;
-
 function TLapeCompilerBase.IncStackInfo(AStackInfo: TLapeStackInfo; var Offset: Integer; Flags: EStackFlagsSet; Pos: PDocPos = nil): TLapeStackInfo;
 begin
   if (AStackInfo <> nil) and (AStackInfo <> EmptyStackInfo) then
@@ -4193,15 +4095,11 @@ begin
     if (AStackInfo <> FStackInfo) then
       AStackInfo.Owner := FStackInfo;
 
-    AStackInfo.FOldMaxStack := Emitter.MaxStack;
-    AStackInfo.FOldStackPos := Emitter.NewStack();
-
     if (lsfEmit in Flags) then
     begin
       Emitter.FullEmit := False;
       AStackInfo.CodePos := Emitter._IncTry(0, Try_NoExcept, Offset, Pos);
       Emitter._ExpandVar(0, Offset, Pos);
-      Emitter._InitStackLen(0, Offset, Pos);
       Emitter.FullEmit := True;
     end;
   end;
@@ -4225,19 +4123,11 @@ end;
 
 function TLapeCompilerBase.DecStackInfo(var Offset: Integer; Flags: EStackFlagsSet; DoFree: Boolean = False; Pos: PDocPos = nil): TLapeStackInfo;
 var
-  CodePos, IncTryJump, InitStackPos: Integer;
+  CodePos, IncTryJump, FrameSize: Integer;
 
   procedure RemoveExpandVar;
   begin
     Emitter.Delete(FStackInfo.CodePos + ocSize + SizeOf(TOC_IncTry), ocSize + SizeOf(TStackOffset), Offset);
-    Dec(InitStackPos, ocSize + SizeOf(TStackOffset));
-  end;
-
-  procedure RemoveInitStack;
-  begin
-    Emitter.Delete(InitStackPos, ocSize + SizeOf(TStackOffset), Offset);
-    if (IncTryJump > 0) then
-      Emitter._IncTry(IncTryJump - ocSize - SizeOf(TStackOffset), Try_NoExcept, FStackInfo.CodePos, Pos);
   end;
 
   procedure FinalizeVars;
@@ -4280,11 +4170,6 @@ begin
     if (lsfEmit in Flags) then
     begin
       CodePos := FStackInfo.CodePos;
-      IncTryJump := 0;
-      InitStackPos := CodePos + ocSize*2 + SizeOf(TOC_IncTry) + SizeOf(TStackOffset);
-
-      if (FStackInfo.TotalNoParamSize <= 0) then
-        RemoveExpandVar();
 
       Emitter._DecTry(Offset, Pos);
       IncTryJump := Offset - CodePos;
@@ -4300,24 +4185,30 @@ begin
         Emitter._EndTry(Offset, Pos);
       end;
 
+      // Only now is the frame's size known: finalizing a param can need a temporary (the block of a call). A method
+      // with no vars but its params needs no GrowVar. Any other frame is popped (PopVar), so it is always made, if
+      // empty with a byte.
+      FrameSize := FStackInfo.TotalSize;
+      if (FrameSize <= 0) then
+        FrameSize := 1;
       if (not (lsfFunction in Flags)) then
         if FStackInfo.NeedInitialization then
-          Emitter._ExpandVarAndInit(FStackInfo.TotalSize, CodePos, Pos)
+          Emitter._ExpandVarAndInit(FrameSize, CodePos, Pos)
         else
-          Emitter._ExpandVar(FStackInfo.TotalSize, CodePos, Pos)
-      else if (FStackInfo.TotalNoParamSize > 0) then
+          Emitter._ExpandVar(FrameSize, CodePos, Pos)
+      else if (FStackInfo.TotalNoParamSize <= 0) then
+      begin
+        RemoveExpandVar();
+        CodePos := FStackInfo.CodePos;
+        Emitter._IncTry(IncTryJump - (ocSize + SizeOf(TStackOffset)), Try_NoExcept, CodePos, Pos);
+      end
+      else
         if FStackInfo.NeedInitialization then
           Emitter._GrowVarAndInit(FStackInfo.TotalNoParamSize, CodePos, Pos)
         else
           Emitter._GrowVar(FStackInfo.TotalNoParamSize, CodePos, Pos);
-
-      if (Emitter.MaxStack > 0) then
-        Emitter._InitStackLen(Emitter.MaxStack, InitStackPos, Pos)
-      else
-        RemoveInitStack();
     end;
 
-    Emitter.NewStack(FStackInfo.FOldStackPos, FStackInfo.FOldMaxStack);
     if DoFree then
       FStackInfo.Free();
     FStackInfo := Result;
@@ -4430,13 +4321,8 @@ begin
     Res := Dest
   else
   begin
-    if (not Res.HasType()) or ((op <> op_Deref) and (
-         ((Dest.VarPos.MemPos = mpStack) and (not Dest.HasType())) or
-         ((Res.VarType.BaseType in LapeStackTypes) and
-           ((Dest.VarPos.MemPos <> mpVar) or Dest.HasType())
-       )))
-    then
-      Res.VarPos.MemPos := mpStack
+    if (not Res.HasType()) then
+      LapeException(lpeImpossible)
     else
       with Res, VarPos do
       begin
@@ -4461,15 +4347,40 @@ begin
   Result := FStackInfo.getTempVar(VarType, Lock);
 end;
 
-function TLapeCompilerBase.getTempStackVar(VarType: ELapeBaseType): TResVar;
+
+function TLapeCompilerBase.getArgsVar(Count: Integer): TResVar;
+var
+  Range: TLapeRange;
 begin
-  Result := getTempStackVar(FBaseTypes[VarType]);
+  Range.Lo := 0;
+  Range.Hi := Count - 1;
+  Result := _ResVar.New(getTempVar(addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltPointer), Self))));
 end;
 
-function TLapeCompilerBase.getTempStackVar(VarType: TLapeType): TResVar;
+// A script method's block of arguments, Size bytes: by-value params are written into it as values, which needs it to
+// start zeroed. The frame is zeroed on entry, and IncCall zeroes the block once it has moved it to the new frame. Its
+// type is an array of bytes, so a block of pointers for an imported method (getArgsVar) is never reused for it.
+function TLapeCompilerBase.getValueArgsVar(Size: Integer): TResVar;
+var
+  Range: TLapeRange;
 begin
-  Result := StackResVar;
-  Result.VarType := VarType;
+  Range.Lo := 0;
+  Range.Hi := Size - 1;
+  Result := _ResVar.New(getTempVar(addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltUInt8), Self))));
+  FStackInfo.ForceInitialization := True;
+end;
+
+procedure TLapeCompilerBase.setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+begin
+  Args.VarType := getBaseType(ltPointer);
+  Args.IncOffset(ArgPos);
+  if Addr then
+    Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), Args, AVar, NullResVar, Offset, Pos)
+  else
+  begin
+    AVar.VarType := Args.VarType;
+    Emitter._Eval(getEvalProc(op_Assign, ltPointer, ltPointer), Args, AVar, NullResVar, Offset, Pos);
+  end;
 end;
 
 function TLapeCompilerBase.getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer;

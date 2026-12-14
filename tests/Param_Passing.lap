@@ -1,0 +1,74 @@
+// Value, var, out, const and constref params of managed and unmanaged types: copies, aliasing, forwarding, results
+type
+  TRec = record a: Int32; s: string; arr: array of Int32; end;
+  TStat = array[0..1] of string;
+
+var
+  g: Int32 = 1;
+  gs: string = 'g';
+  gr: TRec;
+
+procedure Value(i: Int32; s: string; r: TRec; st: TStat);
+begin
+  i := i + 1; s := s + '!'; r.a := -1; r.s := 'changed'; st[0] := 'changed';
+  g := 100; gs := 'global changed'; // a value param must keep its own copy
+  WriteLn('Value: ', i, ' ', s, ' ', r.a, r.s, ' ', st);
+end;
+
+procedure AddVar(var i: Int32; var s: string); begin i := i + 10; s := s + '+'; end;
+procedure SetOut(out i: Int32; out s: string); begin i := 42; s := 'out'; end;
+function ReadConst(const i: Int32; const s: string; constref r: TRec): string; begin Result := IntToStr(i) + s + r.s; end;
+procedure ValVar(a: Int32; var b: Int32); begin b := 99; WriteLn('ValVar: ', a, ' ', b); end;
+
+// Params passed on to other calls
+procedure ValueToVar(i: Int32; s: string); begin AddVar(i, s); WriteLn('ValueToVar: ', i, ' ', s); end;
+procedure VarToVar(var i: Int32; var s: string; Depth: Int32); begin if (Depth > 0) then VarToVar(i, s, Depth - 1) else AddVar(i, s); end;
+procedure VarToValue(var i: Int32; var s: string; var r: TRec);
+begin
+  Value(i, s, r, ['a', 'b']);
+  WriteLn('VarToValue: ', i, ' ', s, ' ', r.a, r.s);
+end;
+
+function Nested(x: Int32; var y: Int32): string;
+  procedure Inner(var z: Int32);
+  begin
+    x := x + 1; y := y + 2; z := z + 3;
+  end;
+begin
+  Inner(x);
+  Inner(y);
+  Result := IntToStr(x) + ' ' + IntToStr(y);
+end;
+
+function MakeRec(a: Int32; s: string): TRec; begin Result.a := a; Result.s := s; Result.arr := [a, a]; end;
+function Concat(Depth: Int32; s: string): string; begin if (Depth = 0) then Exit(s); Result := Concat(Depth - 1, s + IntToStr(Depth)) + '|' + s; end;
+
+var
+  i: Int32;
+  s: string;
+  r: TRec;
+  rs: array of TRec;
+begin
+  gr := MakeRec(1, 'gr');
+  Value(g, gs, gr, ['x', 'y']);
+  WriteLn('caller: ', g, ' ', gs, ' ', gr.a, gr.s);
+  Value(5, 'lit', MakeRec(2, 'tmp'), ['p', 'q']);
+
+  g := 1; ValVar(g, g); WriteLn('caller: ', g);
+
+  i := 1; s := 's';
+  AddVar(i, s); WriteLn('AddVar: ', i, ' ', s);
+  SetLength(rs, 2); rs[1] := MakeRec(3, 'elem');
+  AddVar(rs[1].a, rs[1].s); WriteLn('AddVar element: ', rs[1].a, ' ', rs[1].s);
+  SetOut(i, s); WriteLn('SetOut: ', i, ' ', s);
+  WriteLn('ReadConst: ', ReadConst(i, s, rs[1]), ' ', ReadConst(7, 'lit', MakeRec(0, 'tmp')));
+
+  ValueToVar(i, s); WriteLn('caller: ', i, ' ', s);
+  VarToVar(i, s, 5); WriteLn('VarToVar: ', i, ' ', s);
+  r := MakeRec(4, 'r');
+  VarToValue(i, s, r); WriteLn('caller: ', i, ' ', s, ' ', r.a, r.s);
+
+  i := 10; g := 20;
+  WriteLn('Nested: ', Nested(i, g), ' / ', i, ' ', g);
+  WriteLn('Concat: ', Concat(3, 's'));
+end.

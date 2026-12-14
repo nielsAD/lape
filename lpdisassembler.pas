@@ -65,53 +65,11 @@ var
     _WriteLn(Format(s, args));
   end;
 
-  procedure DoIsScriptMethod; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoGetInterpreterInfo;
   begin
-    _WriteLn('IsScriptMethod');
-    _WriteLn('IncStack %d', [SizeOf(EvalBool) - SizeOf(Pointer)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoDumpCallStack;
-  begin
-    _WriteLn('DumpCallStack');
-    _WriteLn('IncStack %d', [SizeOf(lpString)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoGetScriptMethodName;
-  begin
-    _WriteLn('GetScriptMethodName');
-    _WriteLn('IncStack %d', [SizeOf(ShortString) - SizeOf(Pointer)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoGetExceptionMessage;
-  begin
-    _WriteLn('GetExceptionMessage');
-    _WriteLn('IncStack %d', [SizeOf(ShortString)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoGetExceptionLocation;
-  begin
-    _WriteLn('GetExceptionLocation');
-    _WriteLn('IncStack %d', [SizeOf(Pointer)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoGetCallerLocation;
-  begin
-    _WriteLn('GetCallerLocation');
-    _WriteLn('IncStack %d', [SizeOf(Pointer)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoGetCallerAddress;
-  begin
-    _WriteLn('GetCallerAddress');
-    _WriteLn('IncStack %d', [SizeOf(Pointer)]);
-    Inc(Code, ocSize);
+    with POC_InterpreterInfo(PtrUInt(Code) + ocSize)^ do
+      _WriteLn('GetInterpreterInfo %d VarStack[VarStackPos + %d] VarStack[VarStackPos + %d]', [Ord(Kind), VOffsetD, VOffsetS]);
+    Inc(Code, ocSize + SizeOf(TOC_InterpreterInfo));
   end;
 
   procedure DoDynArrayRangeCheck; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -121,27 +79,9 @@ var
     Inc(Code, ocSize);
   end;
 
-  procedure DoInitStackLen; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('InitStackLen %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
   procedure DoInitVarLen; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('InitVarStackLen %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoInitStack; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('InitStack %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoGrowStack; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('GrowStack %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
     Inc(Code, SizeOf(TStackOffset) + ocSize);
   end;
 
@@ -175,30 +115,11 @@ var
     Inc(Code, ocSize);
   end;
 
-  procedure DoPopStackToVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_PopStackToVar(PtrUInt(Code) + ocSize)^ do
-    begin
-      _WriteLn('PopStackToVar %d %d', [Size, VOffset]);
-      _WriteLn('DecStackPos %d', [Size]);
-    end;
-    Inc(Code, ocSize + SizeOf(TOC_PopStackToVar));
-  end;
-
-  procedure DoPopVarToStack; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_PopStackToVar(PtrUInt(Code) + ocSize)^ do
-    begin
-      _WriteLn('PopVarToStack %d %d', [Size, VOffset]);
-      _WriteLn('IncStackPos %d', [Size]);
-    end;
-    Inc(Code, ocSize + SizeOf(TOC_PopStackToVar));
-  end;
-
   procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('JmpVar');
-    Inc(Code, ocSize);
+    with POC_VarOperand(PtrUInt(Code) + ocSize)^ do
+      _WriteLn('JmpVar VarStack[VarStackPos + %d]', [VOffset]);
+    Inc(Code, ocSize + SizeOf(TOC_VarOperand));
   end;
 
   procedure DoJmpSafe; {$IFDEF Lape_Inline}inline;{$ENDIF}

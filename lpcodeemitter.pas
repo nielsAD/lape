@@ -32,9 +32,6 @@ type
     FCodePointerNames: TCodePosNameList;
     FDocPosList: TDocPosList;
 
-    FMaxStack: Integer;
-    FStackPos: Integer;
-
     procedure _Int8(v: Int8; Pos: PInt8); overload; virtual;
     procedure _UInt8(v: UInt8; Pos: PUInt8); overload; virtual;
     procedure _Int16(v: Int16; Pos: PInt16); overload; virtual;
@@ -50,14 +47,10 @@ type
     procedure _CodeOffset(v: TCodeOffset; Pos: PCodeOffset); overload; virtual;
 
     procedure _EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc); overload; virtual;
-    procedure _StackInc(v: TStackInc; Pos: PStackInc); overload; virtual;
     procedure _StackOffset(v: TStackOffset; Pos: PStackOffset); overload; virtual;
     procedure _VarStackOffset(v: TVarStackOffset; Pos: PVarStackOffset); overload; virtual;
     procedure _PointerOffset(v: TPointerOffset; Pos: PPointerOffset); overload; virtual;
     procedure _ParamSize(v: TParamSize; Pos: PParamSize); overload; virtual;
-
-    procedure IncStack(Size: TStackInc); virtual;
-    procedure DecStack(Size: TStackInc); virtual;
 
     function GetDocPos(DocPos: TDocPos): PDocPos;
     function GetCodePointerName(CodePos: TCodePos): lpString;
@@ -79,8 +72,6 @@ type
     function CheckOffset(var Offset: Integer; Len: Word = 0): Integer; overload; virtual;
     function CheckOffset(Len: Word = 0): Integer; overload; virtual;
 
-    function NewStack(Size: Integer = 0; Max: Integer = 0): Integer; virtual;
-
     function _Int8(v: Int8; var Offset: Integer): Integer; overload; virtual;
     function _UInt8(v: UInt8; var Offset: Integer): Integer; overload; virtual;
     function _Int16(v: Int16; var Offset: Integer): Integer; overload; virtual;
@@ -96,7 +87,6 @@ type
     function _CodeOffset(v: TCodeOffset; var Offset: Integer): Integer; overload; virtual;
 
     function _EvalProc(v: TLapeEvalProc; var Offset: Integer): Integer; overload; virtual;
-    function _StackInc(v: TStackInc; var Offset: Integer): Integer; overload; virtual;
     function _StackOffset(v: TStackOffset; var Offset: Integer): Integer; overload; virtual;
     function _VarStackOffset(v: TVarStackOffset; var Offset: Integer): Integer; overload; virtual;
     function _PointerOffset(v: TPointerOffset; var Offset: Integer): Integer; overload; virtual;
@@ -108,30 +98,13 @@ type
     function _DocPos(Pos: PDocPos): Integer; overload;
 
     function _op(op: opCode; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
     function _op(op: opCode; Pos: PDocPos = nil): Integer; overload;
 
-    function _IsScriptMethod(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _IsScriptMethod(Pos: PDocPos = nil): Integer; overload;
-    function _GetExceptionMessage(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetExceptionMessage(Pos: PDocPos = nil): Integer; overload;
-    function _GetExceptionLocation(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetExceptionLocation(Pos: PDocPos = nil): Integer; overload;
-    function _GetCallerLocation(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetCallerLocation(Pos: PDocPos = nil): Integer; overload;
-    function _GetCallerAddress(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetCallerAddress(Pos: PDocPos = nil): Integer; overload;
-    function _GetScriptMethodName(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetScriptMethodName(Pos: PDocPos = nil): Integer; overload;
-    function _DumpCallStack(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _DumpCallStack(Pos: PDocPos = nil): Integer; overload;
+    function _GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(Pos: PDocPos = nil): Integer; overload;
-    function _InitStackLen(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InitStackLen(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _InitStack(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InitStack(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _GrowStack(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GrowStack(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _ExpandVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _ExpandVar(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _ExpandVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
@@ -140,14 +113,10 @@ type
     function _GrowVar(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _GrowVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _GrowVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _PopStackToVar(ASize: TStackOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _PopStackToVar(ASize: TStackOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _PopVarToStack(ASize: TStackOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _PopVarToStack(ASize: TStackOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _PopVar(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _PopVar(Pos: PDocPos = nil): Integer; overload;
-    function _JmpVar(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpVar(Pos: PDocPos = nil): Integer; overload;
+    function _JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafe(Target: TCodePos; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafe(Target: TCodePos; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
@@ -173,7 +142,6 @@ type
 
     property Code: PByte read FCodePtr;
     property CodeLen: Integer read FCodeCur;
-    property MaxStack: Integer read FMaxStack;
 
     property CodePointerName[Pos: TCodePos]: lpString read GetCodePointerName;
   end;
@@ -198,28 +166,10 @@ procedure TLapeCodeEmitterBase._CodePos(v: TCodePos; Pos: PCodePos);          be
 procedure TLapeCodeEmitterBase._CodeOffset(v: TCodeOffset; Pos: PCodeOffset); begin Pos^ := v; end;
 
 procedure TLapeCodeEmitterBase._EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc);           begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._StackInc(v: TStackInc; Pos: PStackInc);                   begin Pos^ := v; IncStack(v); end;
 procedure TLapeCodeEmitterBase._VarStackOffset(v: TVarStackOffset; Pos: PVarStackOffset); begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._PointerOffset(v: TPointerOffset; Pos: PPointerOffset);    begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._StackOffset(v: TStackOffset; Pos: PStackOffset);          begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._ParamSize(v: TParamSize; Pos: PParamSize);                begin Pos^ := v; DecStack(v); end;
-
-procedure TLapeCodeEmitterBase.IncStack(Size: TStackInc);
-begin
-  if (not FullEmit) then
-    Exit;
-
-  Inc(FStackPos, Size);
-  if (FStackPos < 0) then
-    FStackPos := 0;
-  if (FStackPos > FMaxStack) then
-    FMaxStack := FStackPos;
-end;
-
-procedure TLapeCodeEmitterBase.DecStack(Size: TStackInc);
-begin
-  IncStack(-Size);
-end;
+procedure TLapeCodeEmitterBase._ParamSize(v: TParamSize; Pos: PParamSize);                begin Pos^ := v; end;
 
 function TLapeCodeEmitterBase.GetDocPos(DocPos: TDocPos): PDocPos;
 begin
@@ -282,7 +232,6 @@ begin
   FDocPosList.Clear();
   
   EnsureCodeGrowth(0);
-  NewStack();
 end;
 
 function TLapeCodeEmitterBase.addCodePointer(p: PCodePos; Name: lpString): Integer;
@@ -355,13 +304,6 @@ begin
   end;
 
   Result := Offset;
-end;
-
-function TLapeCodeEmitterBase.NewStack(Size: Integer = 0; Max: Integer = 0): Integer;
-begin
-  Result := FStackPos;
-  FStackPos := Size;
-  FMaxStack := Max;
 end;
 
 function TLapeCodeEmitterBase._Int8(v: Int8; var Offset: Integer): Integer;
@@ -455,13 +397,6 @@ begin
   Inc(Offset, SizeOf(TLapeEvalProc));
 end;
 
-function TLapeCodeEmitterBase._StackInc(v: TStackInc; var Offset: Integer): Integer;
-begin
-  Result := CheckOffset(Offset, SizeOf(TStackInc));
-  _StackInc(v, @FCode[Offset]);
-  Inc(Offset, SizeOf(TStackInc));
-end;
-
 function TLapeCodeEmitterBase._StackOffset(v: TStackOffset; var Offset: Integer): Integer;
 begin
   Result := CheckOffset(Offset, SizeOf(TStackOffset));
@@ -511,71 +446,32 @@ begin
   _DocPos(Pos, Offset);
 end;
 
-function TLapeCodeEmitterBase._IsScriptMethod(var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocIsScriptMethod, Offset, Pos);
-  DecStack(SizeOf(Pointer) - SizeOf(EvalBool));
+  Result := _op(op, Offset, Pos);
+  CheckOffset(Offset, SizeOf(TOC_VarOperand));
+  with POC_VarOperand(@FCode[Offset])^ do
+    _VarStackOffset(AVar, @VOffset);
+  Inc(Offset, SizeOf(TOC_VarOperand));
 end;
 
-function TLapeCodeEmitterBase._GetExceptionMessage(var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
 begin
-  Result := _op(ocGetExceptionMessage, Offset, Pos);
-  DecStack(SizeOf(Pointer));
+  Result := _op(ocGetInterpreterInfo, Offset, Pos);
+  CheckOffset(Offset, SizeOf(TOC_InterpreterInfo));
+  POC_InterpreterInfo(@FCode[Offset])^.Kind := Kind;
+  with POC_InterpreterInfo(@FCode[Offset])^ do
+  begin
+    _VarStackOffset(AResult, @VOffsetD);
+    _VarStackOffset(AParam, @VOffsetS);
+  end;
+  Inc(Offset, SizeOf(TOC_InterpreterInfo));
 end;
 
-function TLapeCodeEmitterBase._GetExceptionLocation(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGetExceptionLocation, Offset, Pos);
-  IncStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._GetCallerLocation(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGetCallerLocation, Offset, Pos);
-  IncStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._GetCallerAddress(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGetCallerAddress, Offset, Pos);
-  IncStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._GetScriptMethodName(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGetScriptMethodName, Offset, Pos);
-  DecStack(SizeOf(Pointer) - SizeOf(ShortString));
-end;
-
-function TLapeCodeEmitterBase._DumpCallStack(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocDumpCallStack, Offset, Pos);
-  DecStack(SizeOf(Int32) + SizeOf(Pointer));
-end;
 
 function TLapeCodeEmitterBase._ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocReRaiseException, Offset, Pos);
-end;
-
-function TLapeCodeEmitterBase._InitStackLen(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInitStackLen, Offset, Pos);
-  _StackOffset(Len, Offset);
-  IncStack(Integer(Len) - FStackPos);
-end;
-
-function TLapeCodeEmitterBase._InitStack(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocInitStack, Offset, Pos);
-  _StackOffset(Len, Offset);
-end;
-
-function TLapeCodeEmitterBase._GrowStack(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGrowStack, Offset, Pos);
-  _StackOffset(Len, Offset);
-  IncStack(Len);
 end;
 
 function TLapeCodeEmitterBase._ExpandVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -602,40 +498,14 @@ begin
   _StackOffset(Len, Offset);
 end;
 
-function TLapeCodeEmitterBase._PopStackToVar(ASize: TStackOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocPopStackToVar, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_PopStackToVar));
-  with POC_PopStackToVar(@FCode[Offset])^ do
-  begin
-    _StackOffset(ASize, @Size);
-    _VarStackOffset(VarStackOffset, @VOffset);
-  end;
-  DecStack(ASize);
-  Inc(Offset, SizeOf(TOC_PopStackToVar));
-end;
-
-function TLapeCodeEmitterBase._PopVarToStack(ASize: TStackOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocPopVarToStack, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_PopStackToVar));
-  with POC_PopStackToVar(@FCode[Offset])^ do
-  begin
-    _StackOffset(ASize, @Size);
-    _VarStackOffset(VarStackOffset, @VOffset);
-  end;
-  IncStack(ASize);
-  Inc(Offset, SizeOf(TOC_PopStackToVar));
-end;
-
 function TLapeCodeEmitterBase._PopVar(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocPopVar, Offset, Pos);
 end;
 
-function TLapeCodeEmitterBase._JmpVar(var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocJmpVar, Offset, Pos);
+  Result := _VarOperand(ocJmpVar, ATarget, Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._JmpSafe(Target: TCodePos; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -695,28 +565,10 @@ function TLapeCodeEmitterBase._DocPos(Pos: PDocPos): Integer;
   var o: Integer; begin o := -1; Result := _DocPos(Pos, o); end;
 function TLapeCodeEmitterBase._op(op: opCode; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _op(op, o, Pos); end;
-function TLapeCodeEmitterBase._IsScriptMethod(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IsScriptMethod(o, Pos); end;
-function TLapeCodeEmitterBase._GetExceptionMessage(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetExceptionMessage(o, Pos); end;
-function TLapeCodeEmitterBase._GetExceptionLocation(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetExceptionLocation(o, Pos); end;
-function TLapeCodeEmitterBase._GetCallerLocation(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetCallerLocation(o, Pos); end;
-function TLapeCodeEmitterBase._GetCallerAddress(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetCallerAddress(o, Pos); end;
-function TLapeCodeEmitterBase._GetScriptMethodName(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetScriptMethodName(o, Pos); end;
-function TLapeCodeEmitterBase._DumpCallStack(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _DumpCallStack(o, Pos); end;
+function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _GetInterpreterInfo(Kind, AResult, AParam, o, Pos); end;
 function TLapeCodeEmitterBase._ReRaiseException(Pos: PDocPos): Integer;
   var o: Integer; begin o := -1; Result := _ReRaiseException(o, Pos); end;
-function TLapeCodeEmitterBase._InitStackLen(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InitStackLen(Len, o, Pos); end;
-function TLapeCodeEmitterBase._InitStack(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _InitStack(Len, o, Pos); end;
-function TLapeCodeEmitterBase._GrowStack(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GrowStack(Len, o, Pos); end;
 function TLapeCodeEmitterBase._ExpandVar(Len: TStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _ExpandVar(Len, o, Pos); end;
 function TLapeCodeEmitterBase._ExpandVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer;
@@ -725,14 +577,10 @@ function TLapeCodeEmitterBase._GrowVar(Len: TStackOffset; Pos: PDocPos = nil): I
   var o: Integer; begin o := -1; Result := _ExpandVar(Len, o, Pos); end;
 function TLapeCodeEmitterBase._GrowVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _GrowVarAndInit(Len, o, Pos); end;
-function TLapeCodeEmitterBase._PopStackToVar(ASize: TStackOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _PopStackToVar(ASize, VarStackOffset, o, Pos); end;
-function TLapeCodeEmitterBase._PopVarToStack(ASize: TStackOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _PopVarToStack(ASize, VarStackOffset, o, Pos); end;
 function TLapeCodeEmitterBase._PopVar(Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _PopVar(o, Pos); end;
-function TLapeCodeEmitterBase._JmpVar(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpVar(o, Pos); end;
+function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _JmpVar(ATarget, o, Pos); end;
 function TLapeCodeEmitterBase._JmpSafe(Target: TCodePos; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpSafe(Target, o, Pos); end;
 function TLapeCodeEmitterBase._JmpSafeR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;

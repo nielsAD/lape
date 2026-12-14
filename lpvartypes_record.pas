@@ -386,7 +386,6 @@ function TLapeType_Record.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TR
 var
   i: Integer;
   LoopOffset: array of Integer;
-  FieldOffset: SizeInt;
   tmpVar, LeftVar, RightVar, LeftFieldName, RightFieldName: TResVar;
 begin
   Assert(FCompiler <> nil);
@@ -401,14 +400,13 @@ begin
       Result.VarType :=FieldType;
       case Left.VarPos.MemPos of
         mpMem: Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(Left.VarPos.GlobalVar.Ptr) + Offset))));
-        mpVar,
-        mpStack: Result.IncOffset(Offset);
+        mpVar: Result.IncOffset(Offset);
         else LapeException(lpeImpossible);
       end;
       Result.CopyFlags(Left);
     end
   else if (op = op_Assign) and Right.HasType() and CompatibleWith(Right.VarType) then
-    if (not NeedInitialization) and Equals(Right.VarType) and (Size > 0) and ((Left.VarPos.MemPos <> mpStack) or (DetermineIntType(Size, False) <> ltUnknown)) then
+    if (not NeedInitialization) and Equals(Right.VarType) and (Size > 0) then
     begin
       Left.VarType := FCompiler.getBaseType(DetermineIntType(Size, False));
 
@@ -421,11 +419,12 @@ begin
       else
       begin
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := Compiler.getTempStackVar(ltPointer);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Right, NullResVar, Offset, @Self._DocPos);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Left, NullResVar, Offset, @Self._DocPos);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, RightVar, NullResVar, Offset, @Self._DocPos);
-        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, Offset, @Self._DocPos);
+        tmpVar := FCompiler.getArgsVar(3);
+        FCompiler.setArg(tmpVar, 0, Right, True, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
+        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        tmpVar.Spill(1);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -441,17 +440,6 @@ begin
         LeftVar := Eval(op_Dot, tmpVar, Left, LeftFieldName, [lefAssigning], Offset, Pos);
         RightVar := Right.VarType.Eval(op_Dot, tmpVar, Right, RightFieldName, [], Offset, Pos);
         LeftVar.VarType.Eval(op_Assign, Dest, LeftVar, RightVar, [], Offset, Pos);
-
-        if (LeftVar.VarPos.MemPos = mpStack) then
-        begin
-          if (i + 1 = FFieldMap.Count) then
-            FieldOffset := Size
-          else
-            FieldOffset := FFieldMap.ItemsI[i + 1].Offset;
-          FieldOffset := FieldOffset - (FFieldMap.ItemsI[i].Offset + FFieldMap.ItemsI[i].FieldType.Size);
-          if (FieldOffset > 0) then
-            FCompiler.Emitter._GrowStack(FieldOffset, Offset, Pos);
-        end;
 
         LeftVar.Spill(1);
         RightVar.Spill(1);
@@ -473,10 +461,10 @@ begin
         Assert(op in [op_cmp_Equal, op_cmp_NotEqual]);
 
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := Compiler.getTempStackVar(ltPointer);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Left, NullResVar, Offset, @Self._DocPos);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Right, NullResVar, Offset, @Self._DocPos);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, RightVar, NullResVar, Offset, @Self._DocPos);
+        tmpVar := FCompiler.getArgsVar(3);
+        FCompiler.setArg(tmpVar, 0, Left, True, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
 
         //Result := NullResVar;
         //Result.VarType := Compiler.getBaseType(ltEvalBool);
@@ -485,7 +473,8 @@ begin
         Result := _ResVar.New(FCompiler.getTempVar(ltEvalBool));
         Dest := NullResVar;
 
-        FCompiler.Emitter._InvokeImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, Offset, @Self._DocPos);
+        FCompiler.Emitter._InvokeImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        tmpVar.Spill(1);
         if (op = op_cmp_NotEqual) then
           FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltEvalBool, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
       end;

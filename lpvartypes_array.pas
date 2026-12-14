@@ -465,21 +465,10 @@ begin
   if (BaseType = ltDynArray) then
   begin
     AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
-    if (AIndex.VarPos.MemPos = mpStack) then
-    begin
-      AIndex := _ResVar.New(FCompiler.getTempVar(AIndex.VarType));
-      FCompiler.Emitter._PopStackToVar(AIndex.VarType.Size, AIndex.VarPos.StackVar.Offset, Offset, @_DocPos);
-    end;
-
     FCompiler.Emitter._Eval(getEvalProc_DynArrayRangeCheck(AIndex.VarType.BaseIntType), AVar, AVar, AIndex, Offset, Pos);
   end else
   begin
     AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
-    if (AIndex.VarPos.MemPos = mpStack) then
-    begin
-      AIndex := _ResVar.New(FCompiler.getTempVar(AIndex.VarType));
-      FCompiler.Emitter._PopStackToVar(AIndex.VarType.Size, AIndex.VarPos.StackVar.Offset, Offset, @_DocPos);
-    end;
 
     Check := TLapeTree_Invoke.Create('_RangeCheck', FCompiler, Pos);
     with Check do
@@ -612,7 +601,6 @@ end;
 function TLapeType_DynArray.Eval(Op: EOperator; var Dest: TResVar; ALeft, ARight: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar;
 var
   tmpType: ELapeBaseType;
-  tmpVar: TLapeStackTempVar;
   IndexVar, tmpResVar: TResVar;
   wasConstant: Boolean;
   Node: TLapeTree_Base;
@@ -623,7 +611,6 @@ begin
 
   IndexVar := NullResVar;
   tmpResVar := NullResVar;
-  tmpVar := nil;
 
   if (op = op_Index) then
   begin
@@ -637,8 +624,6 @@ begin
     try
       if (not ALeft.VarPos.isPointer) then
       begin
-        if (Dest.VarPos.MemPos = mpStack) then
-          Dest := NullResVar;
         Result := inherited Eval(Op, Dest, ALeft, ARight, Flags, Offset, Pos);
         Result.VarPos.isPointer := True;
         Result.VarType := FPType;
@@ -667,12 +652,6 @@ begin
   begin
     Dest := NullResVar;
     Result := ALeft;
-
-    if (ALeft.VarPos.MemPos = mpStack) then
-    begin
-      tmpVar := FCompiler.getTempVar(Self);
-      ALeft := _ResVar.New(tmpVar);
-    end;
 
     if (ARight.VarType.BaseType = ltDynArray) then
     begin
@@ -770,24 +749,12 @@ begin
     end
     else
       LapeException(lpeImpossible);
-
-    if (tmpVar <> nil) then
-    begin
-      FCompiler.Emitter._PopVarToStack(Size, tmpVar.Offset, Offset, Pos);
-      ALeft.Spill(1);
-    end;
   end
   else if (op = op_Plus) and (BaseType = ltDynArray) and HasType() and FPType.CompatibleWith(ARight.VarType) then
   begin
     Result := NullResVar;
     Result.VarType := Self;
     FCompiler.getDestVar(Dest, Result, op);
-
-    if (Result.VarPos.MemPos = mpStack) then
-    begin
-      tmpVar := FCompiler.getTempVar(Self);
-      Result := _ResVar.New(tmpVar);
-    end;
 
     wasConstant := not Result.Writeable;
     if wasConstant then
@@ -843,12 +810,6 @@ begin
     //Result := NullResVar;
     //Result.VarType := Self;
     //FCompiler.getDestVar(Dest, Result, op);
-    //
-    //if (Result.VarPos.MemPos = mpStack) then
-    //begin
-    //  tmpVar := FCompiler.getTempVar(Self);
-    //  Result := _ResVar.New(tmpVar);
-    //end;
 
     Result :=  _ResVar.New(FCompiler.getTempVar(Self));
     Dest := NullResVar;
@@ -1191,48 +1152,20 @@ begin
       else
       begin
         Left.VarType := Self;
-        if (Left.VarPos.MemPos = mpStack) and (not Left.VarPos.ForceVariable) then
-        begin
-          FCompiler.Emitter._GrowStack(Size, Offset, Pos);
-          Left.VarPos.ForceVariable := True;
-
-          IndexLow := FCompiler.getTempVar(ltPointer, 1);
-          FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), _ResVar.New(IndexLow), Left, NullResVar, Offset, Pos);
-
-          wasConstant := True;
-        end
-        else
-          wasConstant := False;
 
         IndexHigh := FCompiler.getConstant(Size, ltSizeInt);
-        tmpVar := Compiler.getTempStackVar(ltPointer);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Right, NullResVar, Offset, Pos);
-        if wasConstant then
-          FCompiler.Emitter._Eval(getEvalProc(op_Assign, ltPointer, ltPointer), tmpVar, _ResVar.New(IndexLow), NullResVar, Offset, Pos)
-        else
-          FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, Left, NullResVar, Offset, Pos);
-        FCompiler.Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), tmpVar, _ResVar.New(IndexHigh), NullResVar, Offset, Pos);
-        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, Offset, Pos);
+        tmpVar := FCompiler.getArgsVar(3);
+        FCompiler.setArg(tmpVar, 0, Right, True, Offset, Pos);
+        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, Pos);
+        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), _ResVar.New(IndexHigh), True, Offset, Pos);
+        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, Pos);
+        tmpVar.Spill(1);
         Result := Left;
-
-        if wasConstant then
-        begin
-          TLapeStackTempVar(IndexLow).Declock(1);
-          Left.VarPos.ForceVariable := False;
-        end;
       end;
     end
     else
     begin
       Assert(HasType());
-      if (Left.VarPos.MemPos = mpStack) and (not Left.VarPos.ForceVariable) then
-      begin
-        FCompiler.Emitter._GrowStack(Size, Offset, Pos);
-        Left.VarPos.ForceVariable := True;
-        wasConstant := True;
-      end
-      else
-        wasConstant := False;
 
       CounterVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
       CounterVar := CounterVar.VarType.Eval(op_Assign, tmpVar, CounterVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Offset);
@@ -1265,8 +1198,6 @@ begin
       end;
 
       Result := Left;
-      if wasConstant then
-        Left.VarPos.ForceVariable := False;
     end
   else
     Result := inherited;
@@ -1600,7 +1531,8 @@ begin
     begin
       if (FRange.Hi < High(UInt8)) then
       begin
-        tmpString := FCompiler.getTempStackVar(ltShortString);
+        tmpString := NullResVar;
+        tmpString.VarType := FCompiler.getBaseType(ltShortString);
         FCompiler.getDestVar(Dest, tmpString, op_Unknown);
         Result := tmpString.VarType.Eval(op_Assign, Dest, tmpString, Right, Flags, Offset, Pos)
       end

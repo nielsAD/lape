@@ -1,0 +1,8 @@
+p:11,22 q:16,22
+42 8
+abab
+p:11,22
+p:1,22
+W_orld W_ORLD W_
+VIA POINTER
+[1, 3, 5, 9]

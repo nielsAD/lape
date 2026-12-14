@@ -51,34 +51,6 @@ begin
 end;
 
 //jump relative if
-function TLapeCodeEmitterBase._JmpRIf8_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf8_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt8));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf16_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf16_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt16));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf32_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf32_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt32));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf64_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf64_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt64));
-end;
-
 function TLapeCodeEmitterBase._JmpRIf8_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocJmpRIf8_Var, Offset, Pos);
@@ -127,34 +99,6 @@ begin
   _JmpR_Ptr(Jmp, Ptr, Offset);
 end;
 
-function TLapeCodeEmitterBase._JmpRIf8_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf8_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf16_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf16_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf32_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf32_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIf64_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIf64_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
 function TLapeCodeEmitterBase._JmpRIf8_PVar(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; PointerOffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocJmpRIf8_PVar, Offset, Pos);
@@ -180,34 +124,6 @@ begin
 end;
 
 //jump relative if not
-function TLapeCodeEmitterBase._JmpRIfNot8_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot8_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt8));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot16_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot16_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt16));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot32_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot32_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt32));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot64_Stk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot64_Stk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(UInt64));
-end;
-
 function TLapeCodeEmitterBase._JmpRIfNot8_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocJmpRIfNot8_Var, Offset, Pos);
@@ -256,34 +172,6 @@ begin
   _JmpR_Ptr(Jmp, Ptr, Offset);
 end;
 
-function TLapeCodeEmitterBase._JmpRIfNot8_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot8_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot16_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot16_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot32_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot32_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
-function TLapeCodeEmitterBase._JmpRIfNot64_PStk(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocJmpRIfNot64_PStk, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
-  DecStack(SizeOf(Pointer));
-end;
-
 function TLapeCodeEmitterBase._JmpRIfNot8_PVar(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; PointerOffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocJmpRIfNot8_PVar, Offset, Pos);
@@ -314,15 +202,6 @@ function TLapeCodeEmitterBase._JmpR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integ
   var o: Integer; begin o := -1; Result := _JmpR(Jmp, o, Pos); end;
 
 //jump relative if
-function TLapeCodeEmitterBase._JmpRIf8_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf8_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf16_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf16_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf32_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf32_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf64_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf64_Stk(Jmp, o, Pos); end;
-
 function TLapeCodeEmitterBase._JmpRIf8_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIf8_Var(Jmp, VarStackOffset, o, Pos); end;
 function TLapeCodeEmitterBase._JmpRIf16_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
@@ -341,15 +220,6 @@ function TLapeCodeEmitterBase._JmpRIf32_Ptr(Jmp: TCodeOffset; Ptr: Pointer; Pos:
 function TLapeCodeEmitterBase._JmpRIf64_Ptr(Jmp: TCodeOffset; Ptr: Pointer; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIf64_Ptr(Jmp, Ptr, o, Pos); end;
 
-function TLapeCodeEmitterBase._JmpRIf8_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf8_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf16_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf16_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf32_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf32_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIf64_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIf64_PStk(Jmp, o, Pos); end;
-
 function TLapeCodeEmitterBase._JmpRIf8_PVar(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; PointerOffset: TPointerOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIf8_PVar(Jmp, VarStackOffset, PointerOffset, o, Pos); end;
 function TLapeCodeEmitterBase._JmpRIf16_PVar(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; PointerOffset: TPointerOffset; Pos: PDocPos = nil): Integer;
@@ -360,15 +230,6 @@ function TLapeCodeEmitterBase._JmpRIf64_PVar(Jmp: TCodeOffset; VarStackOffset: T
   var o: Integer; begin o := -1; Result := _JmpRIf64_PVar(Jmp, VarStackOffset, PointerOffset, o, Pos); end;
 
 //jump relative if not
-function TLapeCodeEmitterBase._JmpRIfNot8_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot8_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot16_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot16_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot32_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot32_Stk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot64_Stk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot64_Stk(Jmp, o, Pos); end;
-
 function TLapeCodeEmitterBase._JmpRIfNot8_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIfNot8_Var(Jmp, VarStackOffset, o, Pos); end;
 function TLapeCodeEmitterBase._JmpRIfNot16_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; Pos: PDocPos = nil): Integer;
@@ -386,15 +247,6 @@ function TLapeCodeEmitterBase._JmpRIfNot32_Ptr(Jmp: TCodeOffset; Ptr: Pointer; P
   var o: Integer; begin o := -1; Result := _JmpRIfNot32_Ptr(Jmp, Ptr, o, Pos); end;
 function TLapeCodeEmitterBase._JmpRIfNot64_Ptr(Jmp: TCodeOffset; Ptr: Pointer; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIfNot64_Ptr(Jmp, Ptr, o, Pos); end;
-
-function TLapeCodeEmitterBase._JmpRIfNot8_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot8_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot16_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot16_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot32_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot32_PStk(Jmp, o, Pos); end;
-function TLapeCodeEmitterBase._JmpRIfNot64_PStk(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpRIfNot64_PStk(Jmp, o, Pos); end;
 
 function TLapeCodeEmitterBase._JmpRIfNot8_PVar(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; PointerOffset: TPointerOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpRIfNot8_PVar(Jmp, VarStackOffset, PointerOffset, o, Pos); end;

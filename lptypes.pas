@@ -122,14 +122,12 @@ type
 
   {$IFDEF Lape_SmallCode}
   //Means Lape can only locate up to 65kb of local variables (per stackframe)
-  TStackInc = Int16;
   TStackOffset = UInt16;
   TVarStackOffset = UInt16;
   TPointerOffset = Int16;
   TParamSize = UInt16;
   EvalBool = Boolean;
   {$ELSE}
-  TStackInc = NativeInt;
   TStackOffset = NativeUInt;
   TVarStackOffset = NativeUInt;
   TPointerOffset = NativeInt;
@@ -137,14 +135,13 @@ type
   EvalBool = LongBool;
   {$ENDIF}
 
-  PStackInc = ^TStackInc;
   PStackOffset = ^TStackOffset;
   PVarStackOffset = ^TVarStackOffset;
   PPointerOffset = ^TPointerOffset;
   PParamSize = ^TParamSize;
   PEvalBool = ^EvalBool;
 
-  EMemoryPos = (mpNone, mpStack, mpMem, mpVar);
+  EMemoryPos = (mpNone, mpMem, mpVar);
   TLapeEvalProc = procedure(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   TLapeImportedProc = procedure(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   TLapeImportedFunc = procedure(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

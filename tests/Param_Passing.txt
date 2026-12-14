@@ -1,0 +1,17 @@
+Value: 2 g! -1changed [changed, y]
+caller: 100 global changed 1gr
+Value: 6 lit! -1changed [changed, q]
+ValVar: 1 99
+caller: 99
+AddVar: 11 s+
+AddVar element: 13 elem+
+SetOut: 42 out
+ReadConst: 42outelem+ 7littmp
+ValueToVar: 52 out+
+caller: 42 out
+VarToVar: 52 out+
+Value: 53 out+! -1changed [changed, b]
+VarToValue: 52 out+ 4r
+caller: 52 out+ 4r
+Nested: 15 27 / 10 27
+Concat: s321|s32|s3|s

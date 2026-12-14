@@ -1,0 +1,40 @@
+// Calls through method pointers, of object methods, record methods and imported methods
+type
+  TPoint = record x, y: Int32; name: string; end;
+  TIntFunc = function(a: Int32): Int32;
+  TStrProc = procedure(var s: string; add: string);
+  TPointMethod = function(d: Int32): string of object;
+
+procedure TPoint.Move(dx, dy: Int32); begin x := x + dx; y := y + dy; end;
+function TPoint.Describe(d: Int32): string; begin Result := name + ':' + IntToStr(x + d) + ',' + IntToStr(y); end;
+function TPoint.Copied(n: string): TPoint; begin Result := Self; Result.name := n; end;
+
+function Twice(a: Int32): Int32; begin Result := a * 2; end;
+procedure Append(var s: string; add: string); begin s := s + add; end;
+function Apply(f: TIntFunc; v: Int32): Int32; begin Result := f(v); end;
+function Cmp(constref a, b: Int32): Int32; begin Result := a - b; end;
+
+var
+  p, q: TPoint;
+  f: TIntFunc;
+  sp: TStrProc;
+  m: TPointMethod;
+  u: function(s: string): string;
+  s: string;
+  a: array of Int32;
+begin
+  p.x := 1; p.y := 2; p.name := 'p';
+  p.Move(10, 20);
+  q := p.Copied('q');
+  WriteLn(p.Describe(0), ' ', q.Describe(5));
+
+  f := @Twice; WriteLn(f(21), ' ', Apply(@Twice, 4));
+  sp := @Append; s := 'a'; sp(s, 'b'); sp(s, s); WriteLn(s);
+  m := @p.Describe; WriteLn(m(0)); p.x := 0; WriteLn(m(1));
+
+  s := 'Hello World';
+  Delete(s, 1, 6); Insert('_', s, 2); WriteLn(s, ' ', UpperCase(s), ' ', Copy(s, 1, 2));
+  u := @UpperCase; WriteLn(u('via pointer'));
+  a := [5, 3, 9, 1];
+  a.Sort(@Cmp); WriteLn(a);
+end.

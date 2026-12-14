@@ -326,6 +326,46 @@ type
   __TLapeTree_Operator = class(TLapeTree_Operator);
   __TLapeTree_ResVar = class(TLapeTree_ResVar);
 
+// Where a variable is in the frame, for the opcodes that take one (GetInterpreterInfo, JmpVar)
+function VarOffset(AVar: TResVar): TVarStackOffset;
+begin
+  Assert((AVar.VarPos.MemPos = mpVar) and (not AVar.VarPos.isPointer));
+  Result := AVar.VarPos.StackVar.Offset + AVar.VarPos.Offset;
+end;
+
+// Emits GetInterpreterInfo, which writes the state of the interpreter Kind names to a new temporary of ResType.
+// Kinds that take a param get Param, copied as ParamType to a temporary of the frame for the opcode to read.
+function CompileInterpreterInfo(Node: TLapeTree_DestExprBase; Kind: EInterpreterInfo; ResType: TLapeType;
+  Param: TResVar; ParamType: TLapeType; var Offset: Integer; Pos: PDocPos): TResVar;
+var
+  ParamVar, tmpVar: TResVar;
+  ParamOffset: TVarStackOffset;
+begin
+  Node.Dest := NullResVar;
+
+  ParamVar := NullResVar;
+  ParamOffset := 0;
+  if (ParamType <> nil) then
+  begin
+    tmpVar := NullResVar;
+    Param.VarType := ParamType;
+    ParamVar := _ResVar.New(Node.Compiler.getTempVar(ParamType));
+    ParamVar := ParamType.Eval(op_Assign, tmpVar, ParamVar, Param, [], Offset, Pos);
+    ParamOffset := VarOffset(ParamVar);
+    Param.Spill(1);
+  end;
+
+  Result := _ResVar.New(Node.Compiler.getTempVar(ResType));
+  if ResType.NeedInitialization then
+    Node.Compiler.VarToDefault(Result, Offset, Pos);
+
+  Node.Compiler.Emitter._GetInterpreterInfo(Kind, VarOffset(Result), ParamOffset, Offset, Pos);
+  Result.isConstant := True;
+
+  if (ParamType <> nil) then
+    ParamVar.Spill(1);
+end;
+
 function TLapeTree_InternalMethod_FallThrough.Compile(var Offset: Integer): TResVar;
 
   function getBranch(out InTry: Boolean): TLapeTree_CaseBranch;
@@ -750,43 +790,18 @@ end;
 
 function TLapeTree_InternalMethod_IsScriptMethod.Compile(var Offset: Integer): TResVar;
 var
-  tmpVar, DestVar, Param: TResVar;
+  Param: TResVar;
 begin
   Result := NullResVar;
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  tmpVar := NullResVar;
   Param := FParams[0].Compile(Offset);
   if (not Param.HasType()) or (not (Param.VarType is TLapeType_Method)) then
     LapeException(lpeInvalidCondition, DocPos);
 
-  DestVar := NullResVar;
-  DestVar.VarPos.MemPos := mpStack;
-
-  Param.VarType := FCompiler.getBaseType(ltPointer);
-  DestVar.VarType := Param.VarType;
-
-  Param.VarType.Eval(op_Assign, tmpVar, DestVar, Param, [], Offset, @_DocPos);
-  Param.Spill(1);
-
-  FCompiler.Emitter._IsScriptMethod(Offset, @_DocPos);
-  Result.VarPos.MemPos := mpStack;
-  Result.VarType := resType();
-
-  if (FDest.VarPos.MemPos = mpVar) and ((not FDest.HasType()) or FDest.VarType.Equals(Result.VarType)) then
-  begin
-    if (not FDest.HasType()) then
-    begin
-      Dest := _ResVar.New(Compiler.getTempVar(Result.VarType));
-      Dest.isConstant := True;
-    end;
-
-    FCompiler.Emitter._PopStackToVar(Result.VarType.Size, FDest.VarPos.StackVar.Offset, Offset, @_DocPos);
-    Result := FDest;
-  end
-  else
-    Dest := NullResVar;
+  // A method variable starts with its code position
+  Result := CompileInterpreterInfo(Self, iiIsScriptMethod, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetExceptionMessage.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -816,28 +831,11 @@ function TLapeTree_InternalMethod_GetExceptionMessage.Compile(var Offset: Intege
     Result := False;
   end;
 
-var
-  TempVar, DestVar: TResVar;
 begin
-  Dest := NullResVar;
-  Result := NullResVar;
-  TempVar := NullResVar;
-
   if (not InExceptBlock()) then
     LapeException(lpeOutsideExceptBlock, DocPos);
 
-  Result := _ResVar.New(FCompiler.getTempVar(ltString));
-  FCompiler.VarToDefault(Result, Offset);
-
-  DestVar := NullResVar;
-  DestVar.VarPos.MemPos := mpStack;
-  DestVar.VarType := FCompiler.getBaseType(ltPointer);
-  DestVar.VarType.Eval(op_Assign, TempVar, DestVar, Result.VarType.Eval(op_Addr, TempVar, Result, NullResVar, [], Offset), [], Offset, @_DocPos);
-
-  FCompiler.Emitter._GetExceptionMessage(Offset, @_DocPos);
-
-  Result.isConstant := True;
-  Assert((Result.VarPos.MemPos <> mpVar) or (Result.Lock > 0));
+  Result := CompileInterpreterInfo(Self, iiExceptionMessage, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_Break.Compile(var Offset: Integer): TResVar;
@@ -2503,9 +2501,9 @@ begin
   if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltPointer] + LapeProcTypes)) then
     LapeException(lpeInvalidLabel, [FParams[0]]);
 
-  ResVar := FCompiler.getTempStackVar(FCompiler.getGlobalType('ConstPointer'));
+  ResVar := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('ConstPointer')));
   ResVar := ResVar.VarType.Eval(op_Assign, tmpVar, ResVar, Param, [], Offset, @_DocPos);
-  FCompiler.Emitter._JmpVar(Offset, @_DocPos);
+  FCompiler.Emitter._JmpVar(VarOffset(ResVar), Offset, @_DocPos);
 
   Param.Spill(1);
   ResVar.Spill(1);
@@ -2676,25 +2674,7 @@ end;
 
 function TLapeTree_InternalMethod_GetCallerAddress.Compile(var Offset: Integer): TResVar;
 begin
-  Result := NullResVar;
-
-  FCompiler.Emitter._GetCallerAddress(Offset, @_DocPos);
-  Result.VarPos.MemPos := mpStack;
-  Result.VarType := resType();
-
-  if (FDest.VarPos.MemPos = mpVar) and ((not FDest.HasType()) or FDest.VarType.Equals(Result.VarType)) then
-  begin
-    if (not FDest.HasType()) then
-    begin
-      Dest := _ResVar.New(Compiler.getTempVar(Result.VarType));
-      Dest.isConstant := True;
-    end;
-
-    FCompiler.Emitter._PopStackToVar(Result.VarType.Size, FDest.VarPos.StackVar.Offset, Offset, @_DocPos);
-    Result := FDest;
-  end
-  else
-    Dest := NullResVar;
+  Result := CompileInterpreterInfo(Self, iiCallerAddress, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetCallerName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2712,25 +2692,7 @@ end;
 
 function TLapeTree_InternalMethod_GetCallerLocation.Compile(var Offset: Integer): TResVar;
 begin
-  Result := NullResVar;
-
-  FCompiler.Emitter._GetCallerLocation(Offset, @_DocPos);
-  Result.VarPos.MemPos := mpStack;
-  Result.VarType := resType();
-
-  if (FDest.VarPos.MemPos = mpVar) and ((not FDest.HasType()) or FDest.VarType.Equals(Result.VarType)) then
-  begin
-    if (not FDest.HasType()) then
-    begin
-      Dest := _ResVar.New(Compiler.getTempVar(Result.VarType));
-      Dest.isConstant := True;
-    end;
-
-    FCompiler.Emitter._PopStackToVar(Result.VarType.Size, FDest.VarPos.StackVar.Offset, Offset, @_DocPos);
-    Result := FDest;
-  end
-  else
-    Dest := NullResVar;
+  Result := CompileInterpreterInfo(Self, iiCallerLocation, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetCallerLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2750,25 +2712,7 @@ end;
 
 function TLapeTree_InternalMethod_GetExceptionLocation.Compile(var Offset: Integer): TResVar;
 begin
-  Result := NullResVar;
-
-  FCompiler.Emitter._GetExceptionLocation(Offset, @_DocPos);
-  Result.VarPos.MemPos := mpStack;
-  Result.VarType := resType();
-
-  if (FDest.VarPos.MemPos = mpVar) and ((not FDest.HasType()) or FDest.VarType.Equals(Result.VarType)) then
-  begin
-    if (not FDest.HasType()) then
-    begin
-      Dest := _ResVar.New(Compiler.getTempVar(Result.VarType));
-      Dest.isConstant := True;
-    end;
-
-    FCompiler.Emitter._PopStackToVar(Result.VarType.Size, FDest.VarPos.StackVar.Offset, Offset, @_DocPos);
-    Result := FDest;
-  end
-  else
-    Dest := NullResVar;
+  Result := CompileInterpreterInfo(Self, iiExceptionLocation, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetExceptionLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2788,43 +2732,17 @@ end;
 
 function TLapeTree_InternalMethod_GetScriptMethodName.Compile(var Offset: Integer): TResVar;
 var
-  tmpVar, DestVar, Param: TResVar;
+  Param: TResVar;
 begin
   Result := NullResVar;
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  tmpVar := NullResVar;
   Param := FParams[0].Compile(Offset);
   if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltScriptMethod, ltPointer])) then
     LapeException(lpeInvalidCondition, DocPos);
 
-  DestVar := NullResVar;
-  DestVar.VarPos.MemPos := mpStack;
-
-  Param.VarType := FCompiler.getBaseType(ltPointer);
-  DestVar.VarType := Param.VarType;
-
-  Param.VarType.Eval(op_Assign, tmpVar, DestVar, Param, [], Offset, @_DocPos);
-  Param.Spill(1);
-
-  FCompiler.Emitter._GetScriptMethodName(Offset, @_DocPos);
-  Result.VarPos.MemPos := mpStack;
-  Result.VarType := resType();
-
-  if (FDest.VarPos.MemPos = mpVar) and ((not FDest.HasType()) or FDest.VarType.Equals(Result.VarType)) then
-  begin
-    if (not FDest.HasType()) then
-    begin
-      Dest := _ResVar.New(Compiler.getTempVar(Result.VarType));
-      Dest.isConstant := True;
-    end;
-
-    FCompiler.Emitter._PopStackToVar(Result.VarType.Size, FDest.VarPos.StackVar.Offset, Offset, @_DocPos);
-    Result := FDest;
-  end
-  else
-    Dest := NullResVar;
+  Result := CompileInterpreterInfo(Self, iiScriptMethodName, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_DumpCallStack.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2835,7 +2753,7 @@ end;
 
 function TLapeTree_InternalMethod_DumpCallStack.Compile(var Offset: Integer): TResVar;
 var
-  TempVar, DestVar, ParamVar, OffsetVar: TResVar;
+  TempVar, ParamVar, OffsetVar: TResVar;
 begin
   Dest := NullResVar;
   Result := NullResVar;
@@ -2857,25 +2775,7 @@ begin
     ParamVar.Spill(1);
   end;
 
-  DestVar := NullResVar;
-  DestVar.VarPos.MemPos := mpStack;
-  DestVar.VarType := OffsetVar.VarType;
-
-  OffsetVar.VarType.Eval(op_Assign, TempVar, DestVar, OffsetVar, [], Offset, @_DocPos);
-  OffsetVar.Spill(1);
-
-  Result := _ResVar.New(FCompiler.getTempVar(ltString));
-  FCompiler.VarToDefault(Result, Offset);
-
-  DestVar := NullResVar;
-  DestVar.VarPos.MemPos := mpStack;
-  DestVar.VarType := FCompiler.getBaseType(ltPointer);
-  DestVar.VarType.Eval(op_Assign, TempVar, DestVar, Result.VarType.Eval(op_Addr, TempVar, Result, NullResVar, [], Offset), [], Offset, @_DocPos);
-
-  FCompiler.Emitter._DumpCallStack(Offset, @_DocPos);
-
-  Result.isConstant := True;
-  Assert((Result.VarPos.MemPos <> mpVar) or (Result.Lock > 0));
+  Result := CompileInterpreterInfo(Self, iiCallStack, resType(), OffsetVar, FCompiler.getBaseType(ltInt32), Offset, @_DocPos);
 end;
 
 procedure TLapeTree_InternalMethod_DeepCopy.ClearCache;

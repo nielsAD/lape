@@ -23,24 +23,13 @@ type
   opCodeP = ^opCode;
   opCode = (
     ocNone,
-    ocIsScriptMethod,                                          //IsScriptMethod
-    ocGetExceptionMessage,                                     //GetExceptionMessage
-    ocGetExceptionLocation,
-    ocGetCallerLocation,
-    ocGetCallerAddress,
-    ocGetScriptMethodName,
-    ocDumpCallStack,
-    ocInitStackLen,                                            //InitStackLen TStackOffset
-    ocInitStack,                                               //InitStack TStackOffset
-    ocGrowStack,                                               //GrowStack TStackOffset
+    ocGetInterpreterInfo,                                      //GetInterpreterInfo TOC_InterpreterInfo
     ocExpandVar,                                               //ExpandVar TStackOffset
     ocExpandVarAndInit,                                        //ExpandVarAndInit TStackOffset
     ocGrowVar,                                                 //GrowVar TStackOffset
     ocGrowVarAndInit,                                          //GrowVarAndInit TStackOffset
-    ocPopStackToVar,                                           //PopStackToVar TStackOffset TVarStackOffset
-    ocPopVarToStack,                                           //PopVarToStack TStackOffset TVarStackOffset
     ocPopVar,                                                  //PopVar
-    ocJmpVar,                                                  //JmpVar
+    ocJmpVar,                                                  //JmpVar TOC_VarOperand
     ocJmpSafe,                                                 //JmpSafe TCodePos
     ocJmpSafeR,                                                //JmpSafeR TCodeOffset
 
@@ -58,9 +47,27 @@ type
     {$I lpinterpreter_evalopcodes.inc}
   );
 
-  POC_PopStackToVar = ^TOC_PopStackToVar;
-  TOC_PopStackToVar = record
-    Size: TStackOffset;
+  // What GetInterpreterInfo writes to its result variable
+  EInterpreterInfo = (
+    iiExceptionMessage,  // string: message of the exception being handled
+    iiExceptionLocation, // PDocPos: where the exception being handled was raised
+    iiCallerLocation,    // PDocPos: where the current method was called from
+    iiCallerAddress,     // Pointer: the method that called the current method
+    iiIsScriptMethod,    // EvalBool: if the code position in Param starts a script method
+    iiScriptMethodName,  // ShortString: name of the script method at the code position in Param
+    iiCallStack          // string: stack trace, skipping the number of calls in Param (Int32)
+  );
+
+  // Variables in the frame: GetInterpreterInfo writes Kind to VOffsetD, reading VOffsetS when Kind takes a param
+  POC_InterpreterInfo = ^TOC_InterpreterInfo;
+  TOC_InterpreterInfo = record
+    Kind: EInterpreterInfo;
+    VOffsetD: TVarStackOffset;
+    VOffsetS: TVarStackOffset;
+  end;
+
+  POC_VarOperand = ^TOC_VarOperand;
+  TOC_VarOperand = record
     VOffset: TVarStackOffset;
   end;
 
