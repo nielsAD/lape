@@ -34,7 +34,7 @@
     </CompilerOptions>
     <Description Value="Scripting engine for Lazarus/Delphi with a Pascal derived syntax.
 https://github.com/nielsAD/lape"/>
-    <License Value="GNU Lesser GPL"/>
+    <License Value="Mozilla Public License 2.0"/>
     <Version Minor="2"/>
     <Files Count="53">
       <Item1>
