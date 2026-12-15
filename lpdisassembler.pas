@@ -99,10 +99,10 @@ var
     Inc(Code, ocSize + SizeOf(TOC_VarOperand));
   end;
 
-  procedure DoJmpSafe; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoHalt; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('JmpSafe $%x', [PCodePos(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, ocSize + SizeOf(TCodePos));
+    _WriteLn('Halt');
+    Inc(Code, ocSize);
   end;
 
   procedure DoJmpSafeR; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -112,21 +112,19 @@ var
   end;
 
   procedure DoIncTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  var
+    s: string;
   begin
     with POC_IncTry(PtrUInt(Code) + ocSize)^ do
-      if (JmpFinally = Try_NoFinally) then
-        _WriteLn('IncTry $%x (NoFinally)', [PtrInt(Code - CodeBase) + Jmp])
-      else if (JmpFinally = Try_NoExcept) then
-        _WriteLn('IncTry $%x (NoExcept)',  [PtrInt(Code - CodeBase) + Jmp])
-      else
-        _WriteLn('IncTry $%x $%x', [PtrInt(Code - CodeBase) + Jmp, PtrInt(Code - CodeBase) + Jmp + Int32(JmpFinally)]);
+    begin
+      s := 'IncTry';
+      if (JmpExcept <> 0) then
+        s := s + Format(' Except $%x', [PtrInt(Code - CodeBase) + JmpExcept]);
+      if (JmpFinally <> 0) then
+        s := s + Format(' Finally $%x', [PtrInt(Code - CodeBase) + JmpFinally]);
+      _WriteLn(s + Format(' End $%x', [PtrInt(Code - CodeBase) + JmpEnd]));
+    end;
     Inc(Code, ocSize + SizeOf(TOC_IncTry));
-  end;
-
-  procedure DoDecTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('DecTry');
-    Inc(Code, ocSize);
   end;
 
   procedure DoEndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -135,21 +133,9 @@ var
     Inc(Code, ocSize);
   end;
 
-  procedure DoCatchException; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('CatchException');
-    Inc(Code, ocSize);
-  end;
-
   procedure DoReRaiseException; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('ReRaiseException');
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoDecCall; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('DecCall');
     Inc(Code, ocSize);
   end;
 

@@ -17,16 +17,13 @@ case opCodeP(Code)^ of
   ocCallStack: DoInterpreterCall('CallStack');
   ocFrame: DoFrame();
   ocJmpVar: DoJmpVar();
-  ocJmpSafe: DoJmpSafe();
+  ocHalt: DoHalt();
   ocJmpSafeR: DoJmpSafeR();
 
   ocIncTry: DoIncTry();
-  ocDecTry: DoDecTry();
   ocEndTry: DoEndTry();
-  ocCatchException: DoCatchException();
   ocReRaiseException: DoReRaiseException();
 
-  ocDecCall: DoDecCall();
   ocDecCall_EndTry: DoDecCall_EndTry();
 
   {$I lpinterpreter_invokecase.inc}

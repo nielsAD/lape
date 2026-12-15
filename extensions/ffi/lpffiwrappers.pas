@@ -1155,7 +1155,7 @@ function LapeExportWrapper(Func: TLapeGlobalVar; ABI: TFFIABI = FFI_DEFAULT_ABI)
 begin
   if (Func = nil) or (not Func.HasType()) or (Func.VarType.Size < SizeOf(Pointer)) or
      (Func.VarType.Compiler = nil) or (Func.VarType.Compiler.Emitter = nil) or
-     (PCodePos(Func.Ptr)^ = 0) or (PCodePos(Func.Ptr)^ = EndJump)
+     (PCodePos(Func.Ptr)^ = 0)
   then
     Exit(nil);
 

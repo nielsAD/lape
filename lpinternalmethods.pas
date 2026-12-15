@@ -961,7 +961,7 @@ begin
   end;
 
   if (FoundNode = nil) then
-    FCompiler.Emitter._JmpSafe(EndJump, Offset, @_DocPos);
+    FCompiler.Emitter._Halt(Offset, @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_Halt.Compile(var Offset: Integer): TResVar;
@@ -970,7 +970,7 @@ begin
   if (FParams.Count <> 0) then
     LapeException(lpeTooMuchParameters, DocPos);
 
-  FCompiler.Emitter._JmpSafe(EndJump, Offset, @_DocPos);
+  FCompiler.Emitter._Halt(Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_New.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);

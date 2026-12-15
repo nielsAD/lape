@@ -26,9 +26,13 @@ end;
 
 begin
   try
-    Test();
-  except
-    WriteLn('three');
+    try
+      Test();
+    except
+      WriteLn('three');
+    end;
+    WriteLn('Nope!');
+  finally
+    WriteLn('halted');
   end;
-  WriteLn('Nope!');
 end;

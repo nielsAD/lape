@@ -120,22 +120,16 @@ type
     function _Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _JmpSafe(Target: TCodePos; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpSafe(Target: TCodePos; Pos: PDocPos = nil): Integer; overload;
+    function _Halt(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Halt(Pos: PDocPos = nil): Integer; overload;
     function _JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafeR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _IncTry(AJmp: TCodeOffset; AJmpFinally: UInt32; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _IncTry(AJmp: TCodeOffset; AJmpFinally: UInt32; Pos: PDocPos = nil): Integer; overload;
-    function _DecTry(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _DecTry(Pos: PDocPos = nil): Integer; overload;
+    function _IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
     function _EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _EndTry(Pos: PDocPos = nil): Integer; overload;
-    function _CatchException(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CatchException(Pos: PDocPos = nil): Integer; overload;
 
-    function _DecCall(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _DecCall(Pos: PDocPos = nil): Integer; overload;
     function _DecCall_EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _DecCall_EndTry(Pos: PDocPos = nil): Integer; overload;
 
@@ -536,10 +530,9 @@ begin
   Result := _VarOperand(ocJmpVar, ATarget, Offset, Pos);
 end;
 
-function TLapeCodeEmitterBase._JmpSafe(Target: TCodePos; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._Halt(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocJmpSafe, Offset, Pos);
-  _CodePos(Target, Offset);
+  Result := _op(ocHalt, Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -548,36 +541,22 @@ begin
   _CodeOffset(Jmp, Offset);
 end;
 
-function TLapeCodeEmitterBase._IncTry(AJmp: TCodeOffset; AJmpFinally: UInt32; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocIncTry, Offset, Pos);
   CheckOffset(Offset, SizeOf(TOC_IncTry));
   with POC_IncTry(@FCode[Offset])^ do
   begin
-    _CodeOffset(AJmp, @Jmp);
-    _UInt32(AJmpFinally, @JmpFinally);
+    _CodeOffset(AJmpExcept, @JmpExcept);
+    _CodeOffset(AJmpFinally, @JmpFinally);
+    _CodeOffset(AJmpEnd, @JmpEnd);
   end;
   Inc(Offset, SizeOf(TOC_IncTry));
-end;
-
-function TLapeCodeEmitterBase._DecTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocDecTry, Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(ocEndTry, Offset, Pos);
-end;
-
-function TLapeCodeEmitterBase._CatchException(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocCatchException, Offset, Pos);
-end;
-
-function TLapeCodeEmitterBase._DecCall(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocDecCall, Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._DecCall_EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -597,22 +576,16 @@ function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; Pos: PDocPos = nil): I
   var o: Integer; begin o := -1; Result := _Frame(ASize, o, Pos); end;
 function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpVar(ATarget, o, Pos); end;
-function TLapeCodeEmitterBase._JmpSafe(Target: TCodePos; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _JmpSafe(Target, o, Pos); end;
+function TLapeCodeEmitterBase._Halt(Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _Halt(o, Pos); end;
 function TLapeCodeEmitterBase._JmpSafeR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpSafeR(Jmp, o, Pos); end;
 
-function TLapeCodeEmitterBase._IncTry(AJmp: TCodeOffset; AJmpFinally: UInt32; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IncTry(AJmp, AJmpFinally, o, Pos); end;
-function TLapeCodeEmitterBase._DecTry(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _DecTry(o, Pos); end;
+function TLapeCodeEmitterBase._IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _IncTry(AJmpExcept, AJmpFinally, AJmpEnd, o, Pos); end;
 function TLapeCodeEmitterBase._EndTry(Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _EndTry(o, Pos); end;
-function TLapeCodeEmitterBase._CatchException(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _CatchException(o, Pos); end;
 
-function TLapeCodeEmitterBase._DecCall(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _DecCall(o, Pos); end;
 function TLapeCodeEmitterBase._DecCall_EndTry(Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _DecCall_EndTry(o, Pos); end;
 

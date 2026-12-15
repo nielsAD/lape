@@ -2716,6 +2716,7 @@ begin
   PPointer(Result.Ptr)^ := Ptr;
 end;
 
+// 0 until the method's code is emitted. 0 is the main block, never a method.
 function TLapeType_Method.NewGlobalVar(CodePos: TCodePos; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
 begin
   Result := NewGlobalVarP(nil, AName, ADocPos);
@@ -3961,7 +3962,7 @@ begin
     begin
       Emitter.FullEmit := False;
       Emitter._Frame(0, Offset, Pos);
-      AStackInfo.CodePos := Emitter._IncTry(0, Try_NoExcept, Offset, Pos);
+      AStackInfo.CodePos := Emitter._IncTry(0, 0, 0, Offset, Pos);
       Emitter.FullEmit := True;
     end;
   end;
@@ -3985,7 +3986,7 @@ end;
 
 function TLapeCompilerBase.DecStackInfo(var Offset: Integer; Flags: EStackFlagsSet; DoFree: Boolean = False; Pos: PDocPos = nil): TLapeStackInfo;
 var
-  CodePos, IncTryJump, FramePos: Integer;
+  CodePos, JmpFinally, JmpEnd, FramePos: Integer;
   FrameSize: SizeInt;
 
   procedure FinalizeVars;
@@ -4022,15 +4023,16 @@ begin
 
     if (lsfEmit in Flags) then
     begin
+      if (Offset < 0) then
+        Offset := Emitter.CodeLen;
       CodePos := FStackInfo.CodePos;
-
-      Emitter._DecTry(Offset, Pos);
-      IncTryJump := Offset - CodePos;
-      Emitter._IncTry(IncTryJump, Try_NoExcept, CodePos, Pos);
+      JmpFinally := Offset - CodePos;
 
       FinalizeVars();
 
+      JmpEnd := Offset - CodePos;
       Emitter._DecCall_EndTry(Offset, Pos);
+      Emitter._IncTry(0, JmpFinally, JmpEnd, CodePos, Pos);
 
       // Only now is the frame's size known: finalizing a param can need a temporary.
       FramePos := FStackInfo.CodePos - (ocSize + SizeOf(TOC_Frame));

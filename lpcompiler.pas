@@ -569,7 +569,7 @@ begin
   IncStackInfo([]);
 
   try
-    Result := addManagedDecl(AType.NewGlobalVar(EndJump)) as TLapeGlobalVar;
+    Result := addManagedDecl(AType.NewGlobalVar(TCodePos(0))) as TLapeGlobalVar;
     Result.VarType.Name := '_Objectify';
 
     Method := TLapeTree_Method.Create(Result, FStackInfo, Self);
@@ -614,7 +614,7 @@ begin
 
   IncStackInfo([]);
   try
-    Result := Header.NewGlobalVar(EndJump);
+    Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_Dispose';
     Sender.addMethod(Result);
 
@@ -647,7 +647,7 @@ begin
 
   IncStackInfo([]);
   try
-    Result := Header.NewGlobalVar(EndJump);
+    Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_DisposeObject';
     Sender.addMethod(Result);
 
@@ -706,7 +706,7 @@ begin
 
   IncStackInfo([]);
   try
-    Result := Header.NewGlobalVar(EndJump);
+    Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_Assign';
     Sender.addMethod(Result);
 
@@ -2821,7 +2821,7 @@ begin
       Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(nil), FStackInfo.Owner)), FStackInfo, Self, @Pos)
     else
     begin
-      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(EndJump), FStackInfo.Owner)), FStackInfo, Self, @Pos);
+      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(TCodePos(0)), FStackInfo.Owner)), FStackInfo, Self, @Pos);
 
       if (FuncHeader is TLapeType_MethodOfType) then
       begin

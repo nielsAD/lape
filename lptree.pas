@@ -4704,43 +4704,38 @@ end;
 
 function TLapeTree_Try.Compile(var Offset: Integer): TResVar;
 var
-  o_try, o_except, o_jmp: Integer;
+  o_try, o_jmp, JmpExcept, JmpFinally: Integer;
   tmp: TResVar;
 begin
   Result := NullResVar;
   Assert((FExcept <> nil) or (FFinally <> nil));
 
   FCompiler.Emitter.FullEmit := False;
-  o_try := FCompiler.Emitter._IncTry(0, 0, Offset, @_DocPos);
+  o_try := FCompiler.Emitter._IncTry(0, 0, 0, Offset, @_DocPos);
   FCompiler.Emitter.FullEmit := True;
 
-  o_except := 0;
   if (FBody <> nil) then
     FBody.CompileToTempVar(Offset, Result);
 
-  FCompiler.Emitter._DecTry(Offset, @_DocPos);
+  JmpExcept := 0;
   if (FExcept <> nil) then
   begin
     o_jmp := FCompiler.Emitter._JmpR(0, Offset, @FExcept._DocPos);
-    if (FFinally = nil) then
-      FCompiler.Emitter._IncTry(Offset - o_try, Try_NoFinally, o_try, @_DocPos)
-    else
-      o_except := Offset;
-    FCompiler.Emitter._CatchException(Offset, @FExcept._DocPos);
+    JmpExcept := Offset - o_try;
 
     FExcept.CompileToTempVar(Offset, tmp);
 
     FCompiler.Emitter._JmpR(Offset - o_jmp, o_jmp, @FExcept._DocPos);
   end;
+
+  JmpFinally := 0;
   if (FFinally <> nil) then
   begin
-    if (o_except <> 0) then
-      FCompiler.Emitter._IncTry(o_except - o_try, Offset - o_except, o_try, @_DocPos)
-    else
-      FCompiler.Emitter._IncTry(Offset - o_try, Try_NoExcept, o_try, @_DocPos);
-
+    JmpFinally := Offset - o_try;
     FFinally.CompileToTempVar(Offset, tmp);
   end;
+
+  FCompiler.Emitter._IncTry(JmpExcept, JmpFinally, Offset - o_try, o_try, @_DocPos);
   FCompiler.Emitter._EndTry(Offset, @_DocPos);
 end;
 

@@ -33,16 +33,13 @@ type
 
     ocFrame,                                                   //Frame TOC_Frame
     ocJmpVar,                                                  //JmpVar TOC_VarOperand
-    ocJmpSafe,                                                 //JmpSafe TCodePos
+    ocHalt,                                                    //Halt
     ocJmpSafeR,                                                //JmpSafeR TCodeOffset
 
-    ocIncTry,                                                  //IncTry TCodeOffset UInt32
-    ocDecTry,                                                  //DecTry
+    ocIncTry,                                                  //IncTry TOC_IncTry
     ocEndTry,                                                  //EndTry
-    ocCatchException,                                          //CatchException
     ocReRaiseException,                                        //ReRaiseException
 
-    ocDecCall,                                                 //DecCall
     ocDecCall_EndTry,                                          //DecCall_EndTry
 
     {$I lpinterpreter_invokeopcodes.inc}
@@ -67,10 +64,12 @@ type
     Size: TStackOffset;
   end;
 
+  // The parts must be in this order: which one is running is worked out from where the code is.
   POC_IncTry = ^TOC_IncTry;
   TOC_IncTry = record
-    Jmp: TCodeOffset;
-    JmpFinally: UInt32;
+    JmpExcept: TCodeOffset;
+    JmpFinally: TCodeOffset;
+    JmpEnd: TCodeOffset;
   end;
 
   {$I lpinterpreter_invokerecords.inc}
@@ -79,10 +78,6 @@ type
 
 const
   ocSize = SizeOf(opCode);
-
-  Try_NoFinally: UInt32 = UInt32(-1);
-  Try_NoExcept: UInt32 = UInt32(-2);
-  EndJump: TCodePos = TCodePos(-1);
 
 implementation
 
