@@ -3732,42 +3732,19 @@ begin
 end;
 
 function TLapeCodeEmitter._JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
-var
-  e: Boolean;
 begin
+  // A condition is a 1-byte Boolean: TLapeTree_If.CompileCondition compares anything else with zero first.
   Assert(Cond.HasType());
-  e := False;
+  if (Cond.VarType.Size <> 1) then
+    LapeException(lpeInvalidEvaluation);
 
   case getMemoryPos(Cond.VarPos) of
-    mmpVar:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIf8_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        2: Result := _JmpRIf16_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        4: Result := _JmpRIf32_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        8: Result := _JmpRIf64_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-    mmpPtr:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIf8_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        2: Result := _JmpRIf16_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        4: Result := _JmpRIf32_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        8: Result := _JmpRIf64_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        else e := True;
-      end;
-    mmpPVar:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIf8_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        2: Result := _JmpRIf16_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        4: Result := _JmpRIf32_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        8: Result := _JmpRIf64_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-    else e := True;
+    mmpVar: Result := _JmpRIf_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
+    mmpPtr: Result := _JmpRIf_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
+    mmpPVar: Result := _JmpRIf_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
+    else
+      LapeException(lpeInvalidEvaluation);
   end;
-
-  if e then
-    LapeException(lpeInvalidEvaluation);
 end;
 
 function TLapeCodeEmitter._JmpRIf(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer;
@@ -3779,42 +3756,19 @@ begin
 end;
 
 function TLapeCodeEmitter._JmpRIfNot(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
-var
-  e: Boolean;
 begin
+  // A condition is a 1-byte Boolean: TLapeTree_If.CompileCondition compares anything else with zero first.
   Assert(Cond.HasType());
-  e := False;
+  if (Cond.VarType.Size <> 1) then
+    LapeException(lpeInvalidEvaluation);
 
   case getMemoryPos(Cond.VarPos) of
-    mmpVar:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIfNot8_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        2: Result := _JmpRIfNot16_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        4: Result := _JmpRIfNot32_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        8: Result := _JmpRIfNot64_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-    mmpPtr:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIfNot8_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        2: Result := _JmpRIfNot16_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        4: Result := _JmpRIfNot32_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        8: Result := _JmpRIfNot64_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-        else e := True;
-      end;
-    mmpPVar:
-      case Cond.VarType.Size of
-        1: Result := _JmpRIfNot8_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        2: Result := _JmpRIfNot16_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        4: Result := _JmpRIfNot32_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        8: Result := _JmpRIfNot64_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-    else e := True;
+    mmpVar: Result := _JmpRIfNot_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
+    mmpPtr: Result := _JmpRIfNot_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
+    mmpPVar: Result := _JmpRIfNot_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
+    else
+      LapeException(lpeInvalidEvaluation);
   end;
-
-  if e then
-    LapeException(lpeInvalidEvaluation);
 end;
 
 function TLapeCodeEmitter._JmpRIfNot(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer;

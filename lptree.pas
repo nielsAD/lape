@@ -3846,9 +3846,8 @@ begin
   if (not Result.HasType()) or (not (Result.VarType.BaseType in LapeIfTypes)) then
     Exit(NullResVar);
 
-  // Need bool expression:
-  // Example `if ptr then` to `if ptr <> 0 then`
-  if (not (Result.VarType.BaseType in LapeBoolTypes)) then
+  // The jumps read a 1-byte Boolean.
+  if (Result.VarType.BaseType <> ltBoolean) then
   begin
     with TLapeTree_Operator.Create(op_cmp_NotEqual, Self) do
     try
