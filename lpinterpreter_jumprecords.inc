@@ -8,38 +8,44 @@
 {%MainUnit lpinterpreter.pas}
 
 POC_Jmp_Var = ^TOC_Jmp_Var;
-TOC_Jmp_Var = record
+TOC_Jmp_Var = packed record
+  Op: opCode;
   Target: TCodePos;
   VarStackOffset: TVarStackOffset;
 end;
 
 POC_Jmp_Ptr = ^TOC_Jmp_Ptr;
-TOC_Jmp_Ptr = record
+TOC_Jmp_Ptr = packed record
+  Op: opCode;
   Target: TCodePos;
   Ptr: Pointer;
 end;
 
 POC_Jmp_PVar = ^TOC_Jmp_PVar;
-TOC_Jmp_PVar = record
+TOC_Jmp_PVar = packed record
+  Op: opCode;
   Target: TCodePos;
   VarStackOffset: TVarStackOffset;
   PointerOffset: TPointerOffset;
 end;
 
 POC_JmpR_Var = ^TOC_JmpR_Var;
-TOC_JmpR_Var = record
+TOC_JmpR_Var = packed record
+  Op: opCode;
   Offset: TCodeOffset;
   VarStackOffset: TVarStackOffset;
 end;
 
 POC_JmpR_Ptr = ^TOC_JmpR_Ptr;
-TOC_JmpR_Ptr = record
+TOC_JmpR_Ptr = packed record
+  Op: opCode;
   Offset: TCodeOffset;
   Ptr: Pointer;
 end;
 
 POC_JmpR_PVar = ^TOC_JmpR_PVar;
-TOC_JmpR_PVar = record
+TOC_JmpR_PVar = packed record
+  Op: opCode;
   Offset: TCodeOffset;
   VarStackOffset: TVarStackOffset;
   PointerOffset: TPointerOffset;

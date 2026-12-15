@@ -10,9 +10,9 @@
 function _JmpR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
 function _JmpR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
 
-function _JmpR_Var(Jmp: TCodeOffset; AVarStackOffset: TVarStackOffset; var Offset: Integer): Integer;
-function _JmpR_Ptr(Jmp: TCodeOffset; APtr: Pointer; var Offset: Integer): Integer;
-function _JmpR_PVar(Jmp: TCodeOffset; AVarStackOffset: TVarStackOffset; APointerOffset: TPointerOffset; var Offset: Integer): Integer;
+function _JmpR_Var(op: opCode; Jmp: TCodeOffset; AVarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
+function _JmpR_Ptr(op: opCode; Jmp: TCodeOffset; APtr: Pointer; var Offset: Integer; Pos: PDocPos): Integer;
+function _JmpR_PVar(op: opCode; Jmp: TCodeOffset; AVarStackOffset: TVarStackOffset; APointerOffset: TPointerOffset; var Offset: Integer; Pos: PDocPos): Integer;
 
 //jump relative if
 function _JmpRIf_Var(Jmp: TCodeOffset; VarStackOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;

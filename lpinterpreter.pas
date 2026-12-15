@@ -348,12 +348,12 @@ var
   Handled: PTryEntry;
 begin
   Handled := HandledException(Code);
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
     if (Handled <> nil) then
       PlpString(FFrame + VOffsetD)^ := Handled^.Pending.Raised.Message
     else
       PlpString(FFrame + VOffsetD)^ := '';
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoExceptionLocation(const Code: PByte): PByte;
@@ -361,46 +361,46 @@ var
   Handled: PTryEntry;
 begin
   Handled := HandledException(Code);
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
     if (Handled <> nil) then
       PPointer(FFrame + VOffsetD)^ := @Handled^.Pending.Raised.Where
     else
       PPointer(FFrame + VOffsetD)^ := nil;
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoCallerAddress(const Code: PByte): PByte;
 begin
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
     if (FCallStackPos < 2) then
       PPointer(FFrame + VOffsetD)^ := nil
     else
       PPointer(FFrame + VOffsetD)^ := Pointer(FCallStack[FCallStackPos - 2].Address);
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoIsScriptMethod(const Code: PByte): PByte;
 var
   Check: PtrUInt;
 begin
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
   begin
     Check := PtrUInt(FCodeBase) + PtrUInt(PCodePos(FFrame + VOffsetS)^);
     PBoolean(FFrame + VOffsetD)^ := (Check >= PtrUInt(FCodeBase)) and (Check < PtrUInt(FCodeBase + FEmitter.CodeLen)) and
       (opCodeP(Check)^ = ocFrame);
   end;
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoScriptMethodName(const Code: PByte): PByte;
 begin
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
     {$IFDEF Delphi}
     PShortString(FFrame + VOffsetD)^ := UTF8EncodeToShortString(FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^]);
     {$ELSE}
     PShortString(FFrame + VOffsetD)^ := FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^];
     {$ENDIF}
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoCallStack(const Code: PByte): PByte;
@@ -408,7 +408,7 @@ var
   SkipCalls: Integer;
   Pos: PDocPos;
 begin
-  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  with POC_InterpreterCall(Code)^ do
   begin
     SkipCalls := PInt32(FFrame + VOffsetS)^;
     if (SkipCalls >= 0) and (SkipCalls <= Integer(FCallStackPos)) then
@@ -421,7 +421,7 @@ begin
       PlpString(FFrame + VOffsetD)^ := GetStackTrace(FEmitter, Copy(FCallStack, 0, Integer(FCallStackPos) - SkipCalls), Pos);
     end;
   end;
-  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+  Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoReRaiseException(const Code: PByte): PByte;
@@ -441,16 +441,16 @@ end;
 
 function TLapeCodeRunner.DoFrame(const Code: PByte): PByte;
 begin
-  with POC_Frame(PtrUInt(Code) + ocSize)^ do
+  with POC_Frame(Code)^ do
     ZeroMem(ReserveStack(Size)^, Size);
-  Result := Code + SizeOf(TOC_Frame) + ocSize;
+  Result := Code + SizeOf(TOC_Frame);
 end;
 
 function TLapeCodeRunner.DoJmpVar(const Code: PByte): PByte;
 var
   Target: TCodePos;
 begin
-  Target := PCodePos(FFrame + POC_VarOperand(PtrUInt(Code) + ocSize)^.VOffset)^;
+  Target := PCodePos(FFrame + POC_VarOperand(Code)^.VOffset)^;
   if (Target = 0) then
     LapeException(lpeInvalidJump);
 
@@ -464,7 +464,7 @@ end;
 
 function TLapeCodeRunner.DoJmpSafeR(const Code: PByte): PByte;
 begin
-  Result := UnwindJump(PByte(PtrInt(Code) + PCodeOffset(PtrUInt(Code) + ocSize)^), Code);
+  Result := UnwindJump(PByte(PtrInt(Code) + POC_JmpR(Code)^.Offset), Code);
 end;
 
 function TLapeCodeRunner.DoIncTry(const Code: PByte): PByte;
@@ -472,7 +472,7 @@ begin
   if (FTryStackPos >= UInt32(Length(FTryStack))) then
     SetLength(FTryStack, FTryStackPos + FDefTryStackSize);
 
-  with POC_IncTry(PtrUInt(Code) + ocSize)^, FTryStack[FTryStackPos] do
+  with POC_IncTry(Code)^, FTryStack[FTryStackPos] do
   begin
     TryAt := Code;
     ExceptAt := nil;
@@ -489,7 +489,7 @@ begin
   end;
 
   Inc(FTryStackPos);
-  Result := Code + ocSize + SizeOf(TOC_IncTry);
+  Result := Code + SizeOf(TOC_IncTry);
 end;
 
 function TLapeCodeRunner.DoEndTry(const Code: PByte): PByte;
@@ -504,7 +504,7 @@ begin
   if (Pending.Raised <> nil) or (Pending.Target <> nil) then
     Result := Unwind(Pending, Code)
   else
-    Result := Code + ocSize;
+    Result := Code + SizeOf(TOC_None);
 end;
 
 function TLapeCodeRunner.DoIncCall(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
@@ -523,11 +523,11 @@ begin
   begin
     Address := Jmp;
     CalledFrom := Code;
-    ReturnTo := Code + ocSize + RecSize;
+    ReturnTo := Code + RecSize;
     CallerFrame := FFrame;
   end;
 
-  with POC_Frame(Target + ocSize)^ do
+  with POC_Frame(Target)^ do
   begin
     FFrame := ReserveStack(ParamSize + Size);
 
@@ -539,7 +539,7 @@ begin
   end;
 
   Inc(FCallStackPos);
-  Result := Target + ocSize + SizeOf(TOC_Frame);
+  Result := Target + SizeOf(TOC_Frame);
 end;
 
 function TLapeCodeRunner.DoDecCall_EndTry(const Code: PByte): PByte;

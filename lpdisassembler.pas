@@ -68,54 +68,41 @@ var
 
   procedure DoInterpreterCall(const Name: string);
   begin
-    with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+    with POC_InterpreterCall(Code)^ do
       _WriteLn('%s VarStack[VarStackPos + %d] VarStack[VarStackPos + %d]', [Name, VOffsetD, VOffsetS]);
-    Inc(Code, ocSize + SizeOf(TOC_InterpreterCall));
-  end;
-
-  procedure DoDynArrayRangeCheck; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('DynArrayRangeCheck');
-    _WriteLn('IncStack %d', [SizeOf(Pointer) + SizeOf(SizeInt)]);
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoInitVarLen; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('InitVarStackLen %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
+    Inc(Code, SizeOf(TOC_InterpreterCall));
   end;
 
   procedure DoFrame; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('Frame %d', [POC_Frame(PtrUInt(Code) + ocSize)^.Size]);
-    Inc(Code, SizeOf(TOC_Frame) + ocSize);
+    _WriteLn('Frame %d', [POC_Frame(Code)^.Size]);
+    Inc(Code, SizeOf(TOC_Frame));
   end;
 
   procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_VarOperand(PtrUInt(Code) + ocSize)^ do
+    with POC_VarOperand(Code)^ do
       _WriteLn('JmpVar VarStack[VarStackPos + %d]', [VOffset]);
-    Inc(Code, ocSize + SizeOf(TOC_VarOperand));
+    Inc(Code, SizeOf(TOC_VarOperand));
   end;
 
   procedure DoHalt; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('Halt');
-    Inc(Code, ocSize);
+    Inc(Code, SizeOf(TOC_None));
   end;
 
   procedure DoJmpSafeR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('JmpSafeR $%x', [PtrInt(Code - CodeBase) + PCodeOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, ocSize + SizeOf(TCodeOffset));
+    _WriteLn('JmpSafeR $%x', [PtrInt(Code - CodeBase) + POC_JmpR(Code)^.Offset]);
+    Inc(Code, SizeOf(TOC_JmpR));
   end;
 
   procedure DoIncTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
   var
     s: string;
   begin
-    with POC_IncTry(PtrUInt(Code) + ocSize)^ do
+    with POC_IncTry(Code)^ do
     begin
       s := 'IncTry';
       if (JmpExcept <> 0) then
@@ -124,25 +111,25 @@ var
         s := s + Format(' Finally $%x', [PtrInt(Code - CodeBase) + JmpFinally]);
       _WriteLn(s + Format(' End $%x', [PtrInt(Code - CodeBase) + JmpEnd]));
     end;
-    Inc(Code, ocSize + SizeOf(TOC_IncTry));
+    Inc(Code, SizeOf(TOC_IncTry));
   end;
 
   procedure DoEndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('EndTry');
-    Inc(Code, ocSize);
+    Inc(Code, SizeOf(TOC_None));
   end;
 
   procedure DoReRaiseException; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('ReRaiseException');
-    Inc(Code, ocSize);
+    Inc(Code, SizeOf(TOC_None));
   end;
 
   procedure DoDecCall_EndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('DecCall_EndTry');
-    Inc(Code, ocSize);
+    Inc(Code, SizeOf(TOC_None));
   end;
 
   {$I lpdisassembler_doinvoke.inc}

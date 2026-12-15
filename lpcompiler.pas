@@ -5092,6 +5092,8 @@ function TLapeCompiler.Compile: Boolean;
     end;
   end;
 
+var
+  Offset: Integer;
 begin
   Result := False;
   try
@@ -5113,7 +5115,8 @@ begin
     DecStackInfo([lsfGlobal, lsfEmit], True);
     FDelayedTree.Compile(True, ldfMethods);
 
-    FEmitter._op(ocNone);
+    Offset := -1;
+    FEmitter._op(ocNone, SizeOf(TOC_None), Offset);
     Result := True;
   except
     Reset();

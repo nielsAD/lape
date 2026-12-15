@@ -108,9 +108,8 @@ type
     // until code is next emitted or deleted.
     function DocPosAt(CodeOffset: Integer): PDocPos;
 
-    function _op(op: opCode; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _op(op: opCode; Size: Word; var Offset: Integer; Pos: PDocPos = nil): Integer;
     function _VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-    function _op(op: opCode; Pos: PDocPos = nil): Integer; overload;
 
     function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
@@ -483,46 +482,42 @@ begin
   Inc(Offset, SizeOf(TParamSize));
 end;
 
-function TLapeCodeEmitterBase._op(op: opCode; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._op(op: opCode; Size: Word; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _Opcode(op, Offset);
+  Result := CheckOffset(Offset, Size);
+  _Opcode(op, @FCode[Result]);
   setCodeDocPos(Result, Pos);
+  Inc(Offset, Size);
 end;
 
 function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(op, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_VarOperand));
-  with POC_VarOperand(@FCode[Offset])^ do
+  Result := _op(op, SizeOf(TOC_VarOperand), Offset, Pos);
+  with POC_VarOperand(@FCode[Result])^ do
     _VarStackOffset(AVar, @VOffset);
-  Inc(Offset, SizeOf(TOC_VarOperand));
 end;
 
 function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
 begin
   Assert(Op in [ocExceptionMessage..ocCallStack]);
-  Result := _op(Op, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_InterpreterCall));
-  with POC_InterpreterCall(@FCode[Offset])^ do
+  Result := _op(Op, SizeOf(TOC_InterpreterCall), Offset, Pos);
+  with POC_InterpreterCall(@FCode[Result])^ do
   begin
     _VarStackOffset(AResult, @VOffsetD);
     _VarStackOffset(AParam, @VOffsetS);
   end;
-  Inc(Offset, SizeOf(TOC_InterpreterCall));
 end;
 
 
 function TLapeCodeEmitterBase._ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocReRaiseException, Offset, Pos);
+  Result := _op(ocReRaiseException, SizeOf(TOC_None), Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocFrame, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_Frame));
-  POC_Frame(@FCode[Offset])^.Size := ASize;
-  Inc(Offset, SizeOf(TOC_Frame));
+  Result := _op(ocFrame, SizeOf(TOC_Frame), Offset, Pos);
+  POC_Frame(@FCode[Result])^.Size := ASize;
 end;
 
 function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -532,42 +527,38 @@ end;
 
 function TLapeCodeEmitterBase._Halt(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocHalt, Offset, Pos);
+  Result := _op(ocHalt, SizeOf(TOC_None), Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocJmpSafeR, Offset, Pos);
-  _CodeOffset(Jmp, Offset);
+  Result := _op(ocJmpSafeR, SizeOf(TOC_JmpR), Offset, Pos);
+  POC_JmpR(@FCode[Result])^.Offset := Jmp;
 end;
 
 function TLapeCodeEmitterBase._IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocIncTry, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_IncTry));
-  with POC_IncTry(@FCode[Offset])^ do
+  Result := _op(ocIncTry, SizeOf(TOC_IncTry), Offset, Pos);
+  with POC_IncTry(@FCode[Result])^ do
   begin
     _CodeOffset(AJmpExcept, @JmpExcept);
     _CodeOffset(AJmpFinally, @JmpFinally);
     _CodeOffset(AJmpEnd, @JmpEnd);
   end;
-  Inc(Offset, SizeOf(TOC_IncTry));
 end;
 
 function TLapeCodeEmitterBase._EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocEndTry, Offset, Pos);
+  Result := _op(ocEndTry, SizeOf(TOC_None), Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._DecCall_EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocDecCall_EndTry, Offset, Pos);
+  Result := _op(ocDecCall_EndTry, SizeOf(TOC_None), Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase.CheckOffset(Len: Word = 0): Integer;
   var o: Integer; begin o := -1; Result := CheckOffset(o, Len); end;
-function TLapeCodeEmitterBase._op(op: opCode; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _op(op, o, Pos); end;
 function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _InterpreterCall(Op, AResult, AParam, o, Pos); end;
 function TLapeCodeEmitterBase._ReRaiseException(Pos: PDocPos): Integer;

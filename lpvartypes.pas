@@ -4035,7 +4035,7 @@ begin
       Emitter._IncTry(0, JmpFinally, JmpEnd, CodePos, Pos);
 
       // Only now is the frame's size known: finalizing a param can need a temporary.
-      FramePos := FStackInfo.CodePos - (ocSize + SizeOf(TOC_Frame));
+      FramePos := FStackInfo.CodePos - SizeOf(TOC_Frame);
       FrameSize := FStackInfo.TotalNoParamSize;
       if (FrameSize < 0) then
         FrameSize := 0;

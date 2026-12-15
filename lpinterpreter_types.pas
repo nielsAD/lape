@@ -48,25 +48,40 @@ type
   );
 
   POC_InterpreterCall = ^TOC_InterpreterCall;
-  TOC_InterpreterCall = record
+  TOC_InterpreterCall = packed record
+    Op: opCode;
     VOffsetD: TVarStackOffset;
     VOffsetS: TVarStackOffset;
   end;
 
+  POC_None = ^TOC_None;
+  TOC_None = packed record
+    Op: opCode;
+  end;
+
+  POC_JmpR = ^TOC_JmpR;
+  TOC_JmpR = packed record
+    Op: opCode;
+    Offset: TCodeOffset;
+  end;
+
   POC_VarOperand = ^TOC_VarOperand;
-  TOC_VarOperand = record
+  TOC_VarOperand = packed record
+    Op: opCode;
     VOffset: TVarStackOffset;
   end;
 
   // Calls skip it: they make the whole frame from its Size and go on after it.
   POC_Frame = ^TOC_Frame;
-  TOC_Frame = record
+  TOC_Frame = packed record
+    Op: opCode;
     Size: TStackOffset;
   end;
 
   // The parts must be in this order: which one is running is worked out from where the code is.
   POC_IncTry = ^TOC_IncTry;
-  TOC_IncTry = record
+  TOC_IncTry = packed record
+    Op: opCode;
     JmpExcept: TCodeOffset;
     JmpFinally: TCodeOffset;
     JmpEnd: TCodeOffset;
@@ -75,9 +90,6 @@ type
   {$I lpinterpreter_invokerecords.inc}
   {$I lpinterpreter_jumprecords.inc}
   {$I lpinterpreter_evalrecords.inc}
-
-const
-  ocSize = SizeOf(opCode);
 
 implementation
 
