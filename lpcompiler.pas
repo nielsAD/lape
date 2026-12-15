@@ -274,7 +274,7 @@ type
     function addGlobalType(Str: lpString; AName: lpString): TLapeType; overload; virtual;
 
     function addGlobalFunc(AHeader: lpString; Value: Pointer): TLapeGlobalVar; overload; virtual;
-    function addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString; Pos: PDocPos = nil): TLapeTree_Method; overload; virtual;
+    function addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString): TLapeTree_Method; overload; virtual;
     function addGlobalFunc(AParams: array of TLapeType; AParTypes: array of ELapeParameterType; AParDefaults: array of TLapeGlobalVar; ARes: TLapeType; Value: Pointer; AName: lpString): TLapeGlobalVar; overload; virtual;
     function addGlobalFunc(AParams: array of TLapeType; AParTypes: array of ELapeParameterType; AParDefaults: array of TLapeGlobalVar; Value: Pointer; AName: lpString): TLapeGlobalVar; overload; virtual;
 
@@ -1535,8 +1535,6 @@ begin
     '!InitBaseDefinitions'
   );
 
-  addGlobalFunc('function _LocationToStr(DocPos: Pointer): string;', @_LapeLocationToStr);
-
   addGlobalFunc('procedure _Write(s: string);', @_LapeWrite);
   addGlobalFunc('procedure _WriteLn();', @_LapeWriteLn);
 
@@ -1915,18 +1913,22 @@ begin
       Insert(Value, Expr, startPos);
     end;
 
+  // Expr has no file of its own: an error in it is reported at the directive.
+  OldState := getTempTokenizerState(Expr);
   try
-    OldState := getTempTokenizerState(Expr);
-    Tokenizer.OverridePos := @ADocPos;
+    try
+      ExprBase := ParseExpression();
+      if (ExprBase = nil) then
+        LapeException(lpeCannotEvalConst, ADocPos);
+      Res := ExprBase.Evaluate();
+      if (Res = nil) or (not (Res.BaseType in LapeBoolTypes)) then
+        LapeException(lpeExpectedBoolExpression, ADocPos);
 
-    ExprBase := ParseExpression();
-    if (ExprBase = nil) then
-      LapeException(lpeCannotEvalConst, Tokenizer.DocPos);
-    Res := ExprBase.Evaluate();
-    if (Res = nil) or (not (Res.BaseType in LapeBoolTypes)) then
-      LapeException(lpeExpectedBoolExpression, Tokenizer.DocPos);
-
-    Result := Res.AsInteger <> 0;
+      Result := Res.AsInteger <> 0;
+    except
+      on E: lpException do
+        LapeException(E.Error, ADocPos, E.Hint);
+    end;
   finally
     resetTokenizerState(OldState);
   end;
@@ -4721,8 +4723,6 @@ begin
   FInternalMethodMap['GetExceptionLocationStr'] := TLapeTree_InternalMethod_GetExceptionLocationStr;
   FInternalMethodMap['GetCallerAddress'] := TLapeTree_InternalMethod_GetCallerAddress;
   FInternalMethodMap['GetCallerName'] := TLapeTree_InternalMethod_GetCallerName;
-  FInternalMethodMap['GetCallerLocation'] := TLapeTree_InternalMethod_GetCallerLocation;
-  FInternalMethodMap['GetCallerLocationStr'] := TLapeTree_InternalMethod_GetCallerLocationStr;
   FInternalMethodMap['GetScriptMethodName'] := TLapeTree_InternalMethod_GetScriptMethodName;
   FInternalMethodMap['DumpCallStack'] := TLapeTree_InternalMethod_DumpCallStack;
   FInternalMethodMap['Break'] := TLapeTree_InternalMethod_Break;
@@ -5569,12 +5569,13 @@ begin
   end;
 end;
 
-function TLapeCompiler.addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString; Pos: PDocPos): TLapeTree_Method;
+// Body's positions are in the file "!addGlobalFuncBdy::AName": an error at run time in it is reported where the script
+// called into it.
+function TLapeCompiler.addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString): TLapeTree_Method;
 var
   OldState: Pointer;
 begin
   OldState := getTempTokenizerState(Body, '!addGlobalFuncBdy::' + AName);
-  Tokenizer.OverridePos := Pos;
 
   try
     Result := ParseMethod(nil, AHeader, AName);

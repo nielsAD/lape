@@ -21,16 +21,27 @@ type
   TLapeCodeEmitterBase = class(TLapeBaseClass)
   protected
   type
-    TCodePosList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<PCodePos>;
-    TCodePosNameList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<lpString>;
-    TDocPosList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<PDocPos>;
+    // A code position stored outside the code (a method's start), moved by adjustCodePointers when code before it is
+    // deleted. Name is the method's name, for stack traces.
+    TCodePointer = record
+      Ptr: PCodePos;
+      Name: lpString;
+    end;
+
+    TCodeDocPos = record
+      CodeOffset: Integer;
+      DocPos: TDocPos;
+    end;
   protected
     FCode: TCodeArray;
     FCodePtr: PByte;
     FCodeCur: Integer;
-    FCodePointers: TCodePosList;
-    FCodePointerNames: TCodePosNameList;
-    FDocPosList: TDocPosList;
+    FCodePointers: array of TCodePointer;
+    FCodePointerCount: Integer;
+    // Each instruction's script position is kept beside the code, not in it: FCodeDocPos has an entry per instruction,
+    // sorted by code offset.
+    FCodeDocPos: array of TCodeDocPos;
+    FCodeDocPosCount: Integer;
 
     procedure _Int8(v: Int8; Pos: PInt8); overload; virtual;
     procedure _UInt8(v: UInt8; Pos: PUInt8); overload; virtual;
@@ -52,7 +63,8 @@ type
     procedure _PointerOffset(v: TPointerOffset; Pos: PPointerOffset); overload; virtual;
     procedure _ParamSize(v: TParamSize; Pos: PParamSize); overload; virtual;
 
-    function GetDocPos(DocPos: TDocPos): PDocPos;
+    function findCodeDocPos(CodeOffset: Integer; out Index: Integer): Boolean;
+    procedure setCodeDocPos(CodeOffset: Integer; Pos: PDocPos);
     function GetCodePointerName(CodePos: TCodePos): lpString;
   public
     FullEmit: Boolean;
@@ -92,10 +104,9 @@ type
     function _PointerOffset(v: TPointerOffset; var Offset: Integer): Integer; overload; virtual;
     function _ParamSize(v: TParamSize; var Offset: Integer): Integer; overload; virtual;
 
-    function _DocPos(Pos: TDocPos; var Offset: Integer): Integer; overload;
-    function _DocPos(Pos: TDocPos): Integer; overload;
-    function _DocPos(Pos: PDocPos; var Offset: Integer): Integer; overload;
-    function _DocPos(Pos: PDocPos): Integer; overload;
+    // The script position of the instruction that starts at CodeOffset, or nil. It points into the table, so it's valid
+    // until code is next emitted or deleted.
+    function DocPosAt(CodeOffset: Integer): PDocPos;
 
     function _op(op: opCode; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -171,24 +182,85 @@ procedure TLapeCodeEmitterBase._PointerOffset(v: TPointerOffset; Pos: PPointerOf
 procedure TLapeCodeEmitterBase._StackOffset(v: TStackOffset; Pos: PStackOffset);          begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._ParamSize(v: TParamSize; Pos: PParamSize);                begin Pos^ := v; end;
 
-function TLapeCodeEmitterBase.GetDocPos(DocPos: TDocPos): PDocPos;
+function TLapeCodeEmitterBase.findCodeDocPos(CodeOffset: Integer; out Index: Integer): Boolean;
+var
+  Lo, Hi, Mid: Integer;
 begin
-  New(Result);
-  Result^ := DocPos;
+  Lo := 0;
+  Hi := FCodeDocPosCount - 1;
+  while (Lo <= Hi) do
+  begin
+    Mid := (Lo + Hi) div 2;
+    if (FCodeDocPos[Mid].CodeOffset = CodeOffset) then
+    begin
+      Index := Mid;
+      Exit(True);
+    end;
 
-  FDocPosList.Add(Result);
+    if (FCodeDocPos[Mid].CodeOffset < CodeOffset) then
+      Lo := Mid + 1
+    else
+      Hi := Mid - 1;
+  end;
+
+  Index := Lo;
+  Result := False;
+end;
+
+// Instructions are nearly always emitted at the end. One written over another (a placeholder filled in) takes over its
+// entry.
+procedure TLapeCodeEmitterBase.setCodeDocPos(CodeOffset: Integer; Pos: PDocPos);
+var
+  Index: Integer;
+  DocPos: TDocPos;
+begin
+  if (Pos = nil) then
+    DocPos := NullDocPos
+  else
+    DocPos := Pos^;
+
+  if (FCodeDocPosCount = 0) or (FCodeDocPos[FCodeDocPosCount - 1].CodeOffset < CodeOffset) then
+    Index := FCodeDocPosCount
+  else if findCodeDocPos(CodeOffset, Index) then
+  begin
+    FCodeDocPos[Index].DocPos := DocPos;
+    Exit;
+  end;
+
+  if (FCodeDocPosCount = Length(FCodeDocPos)) then
+    SetLength(FCodeDocPos, 2 * FCodeDocPosCount + 1024);
+  if (Index < FCodeDocPosCount) then
+  begin
+    // The last entry's slot past the count is empty or a stale copy: finalize it before Move writes over it. Move then
+    // leaves Index sharing its FileName with Index + 1 without a reference, so it's cleared rather than assigned over.
+    Finalize(FCodeDocPos[FCodeDocPosCount]);
+    Move(FCodeDocPos[Index], FCodeDocPos[Index + 1], (FCodeDocPosCount - Index) * SizeOf(TCodeDocPos));
+    FillChar(FCodeDocPos[Index], SizeOf(TCodeDocPos), 0);
+  end;
+
+  FCodeDocPos[Index].CodeOffset := CodeOffset;
+  FCodeDocPos[Index].DocPos := DocPos;
+  Inc(FCodeDocPosCount);
+end;
+
+function TLapeCodeEmitterBase.DocPosAt(CodeOffset: Integer): PDocPos;
+var
+  Index: Integer;
+begin
+  if findCodeDocPos(CodeOffset, Index) then
+    Result := @FCodeDocPos[Index].DocPos
+  else
+    Result := nil;
 end;
 
 function TLapeCodeEmitterBase.GetCodePointerName(CodePos: TCodePos): lpString;
 var
   i: Integer;
 begin
-  Assert(FCodePointers.Count = FCodePointerNames.Count);
-
-  for i := 0 to FCodePointers.Count - 1 do
-    if (FCodePointers[i]^ = CodePos) then
+  for i := 0 to FCodePointerCount - 1 do
+    if (FCodePointers[i].Ptr^ = CodePos) then
     begin
-      Result := FCodePointerNames[i];
+      Result := FCodePointers[i].Name;
       Exit;
     end;
 
@@ -199,10 +271,6 @@ constructor TLapeCodeEmitterBase.Create;
 begin
   inherited;
 
-  FCodePointers := TCodePosList.Create(nil, dupAccept, False);
-  FCodePointerNames := TCodePosNameList.Create('', dupAccept, False);
-  FDocPosList := TDocPosList.Create(nil, dupAccept, False);
-
   FullEmit := True;
   Reset();
 end;
@@ -211,51 +279,45 @@ destructor TLapeCodeEmitterBase.Destroy;
 begin
   Reset();
 
-  FCodePointers.Free();
-  FCodePointerNames.Free();
-  FDocPosList.Free();
-
   inherited;
 end;
 
 procedure TLapeCodeEmitterBase.Reset;
-var
-  i: Integer;
 begin
   FCodeCur := 0;
-  FCodePointers.Clear();
-  FCodePointerNames.Clear();
-
-  for i := 0 to FDocPosList.Count - 1 do
-    if (FDocPosList[i] <> nil) then
-      Dispose(FDocPosList[I]);
-  FDocPosList.Clear();
+  FCodePointers := nil;
+  FCodePointerCount := 0;
+  FCodeDocPos := nil;
+  FCodeDocPosCount := 0;
   
   EnsureCodeGrowth(0);
 end;
 
 function TLapeCodeEmitterBase.addCodePointer(p: PCodePos; Name: lpString): Integer;
 begin
-  if (p <> nil) then
-  begin
-    Result := FCodePointers.Add(p);
-              FCodePointerNames.Add(Name);
-  end else
-    Result := -1;
+  if (p = nil) then
+    Exit(-1);
+
+  if (FCodePointerCount = Length(FCodePointers)) then
+    SetLength(FCodePointers, 2 * FCodePointerCount + 64);
+  FCodePointers[FCodePointerCount].Ptr := p;
+  FCodePointers[FCodePointerCount].Name := Name;
+  Result := FCodePointerCount;
+  Inc(FCodePointerCount);
 end;
 
 procedure TLapeCodeEmitterBase.adjustCodePointers(Pos, Offset: Integer);
 var
   i: Integer;
 begin
-  for i := 0 to FCodePointers.Count - 1 do
-    if (Integer(FCodePointers[i]^) > Pos) then
-      Inc(FCodePointers[i]^, Offset);
+  for i := 0 to FCodePointerCount - 1 do
+    if (Integer(FCodePointers[i].Ptr^) > Pos) then
+      Inc(FCodePointers[i].Ptr^, Offset);
 end;
 
 procedure TLapeCodeEmitterBase.Delete(StartOffset, Len: Integer);
 var
-  i: Integer;
+  i, Kept: Integer;
 begin
   if (Len <= 0) or (StartOffset < 0) or (StartOffset + Len > FCodeCur) then
     Exit;
@@ -264,6 +326,16 @@ begin
 
   Dec(FCodeCur, Len);
   adjustCodePointers(StartOffset, -Len);
+
+  findCodeDocPos(StartOffset, Kept);
+  for i := Kept to FCodeDocPosCount - 1 do
+    if (FCodeDocPos[i].CodeOffset >= StartOffset + Len) then
+    begin
+      FCodeDocPos[Kept].CodeOffset := FCodeDocPos[i].CodeOffset - Len;
+      FCodeDocPos[Kept].DocPos := FCodeDocPos[i].DocPos;
+      Inc(Kept);
+    end;
+  FCodeDocPosCount := Kept;
 end;
 
 procedure TLapeCodeEmitterBase.Delete(StartOffset, Len: Integer; var Offset: Integer);
@@ -425,25 +497,10 @@ begin
   Inc(Offset, SizeOf(TParamSize));
 end;
 
-function TLapeCodeEmitterBase._DocPos(Pos: TDocPos; var Offset: Integer): Integer;
-begin
-{$IFDEF Lape_EmitPos}
-  Result := _Pointer(GetDocPos(Pos), Offset)
-{$ENDIF}
-end;
-
-function TLapeCodeEmitterBase._DocPos(Pos: PDocPos; var Offset: Integer): Integer;
-begin
-  if (Pos = nil) then
-    Result := _DocPos(NullDocPos, Offset)
-  else
-    Result := _DocPos(Pos^, Offset);
-end;
-
 function TLapeCodeEmitterBase._op(op: opCode; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _Opcode(op, Offset);
-  _DocPos(Pos, Offset);
+  setCodeDocPos(Result, Pos);
 end;
 
 function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -559,10 +616,6 @@ end;
 
 function TLapeCodeEmitterBase.CheckOffset(Len: Word = 0): Integer;
   var o: Integer; begin o := -1; Result := CheckOffset(o, Len); end;
-function TLapeCodeEmitterBase._DocPos(Pos: TDocPos): Integer;
-  var o: Integer; begin o := -1; Result := _DocPos(Pos, o); end;
-function TLapeCodeEmitterBase._DocPos(Pos: PDocPos): Integer;
-  var o: Integer; begin o := -1; Result := _DocPos(Pos, o); end;
 function TLapeCodeEmitterBase._op(op: opCode; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _op(op, o, Pos); end;
 function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;

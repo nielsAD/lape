@@ -3,42 +3,42 @@
 const
   CURRENT_FILE = {$MACRO FILE};
 
-procedure Foo(AtCaller: Boolean);
+procedure Foo;
 begin
-  if AtCaller then
-    raise 'Foo' at GetCallerLocation()
-  else
-    raise 'Foo';
+  raise 'Foo';
 end;
 
-procedure Bar(AtCaller: Boolean);
+procedure Bar;
 begin
-  Foo(AtCaller);
+  Foo();
 end;
+
+var
+  Arr: array of Int32;
 
 begin
   try
-    Bar(False);
+    Bar();
   except
     Assert(GetExceptionMessage() = 'Foo');
-    Assert(GetExceptionLocationStr() = 'Line 11, Column 5 in file "' + CURRENT_FILE + '"');
+    Assert(GetExceptionLocationStr() = 'Line 8, Column 3 in file "' + CURRENT_FILE + '"');
   end;
 
+  // An error in a helper Lape generated is reported where the script called it.
   try
-    Bar(True);
+    Arr.Delete(5);
   except
-    Assert(GetExceptionMessage() = 'Foo');
-    Assert(GetExceptionLocationStr() = 'Line 16, Column 6 in file "' + CURRENT_FILE + '"');
+    Assert(GetExceptionLocationStr() = 'Line 29, Column 15 in file "' + CURRENT_FILE + '"');
   end;
 end;
 
-procedure ReRaise(AtCaller: Boolean);
+procedure ReRaise(AtRaise: Boolean);
 begin
   try
     raise 'ReRaise';
   except
-    if AtCaller then
-      raise at GetCallerLocation
+    if AtRaise then
+      raise 'Again' at GetExceptionLocation()
     else
       raise;
   end;
@@ -55,7 +55,7 @@ begin
   try
     ReRaise(True);
   except
-    Assert(GetExceptionMessage() = 'ReRaise');
-    Assert(GetExceptionLocationStr() = 'Line 56, Column 12 in file "' + CURRENT_FILE + '"');
+    Assert(GetExceptionMessage() = 'Again');
+    Assert(GetExceptionLocationStr() = 'Line 38, Column 5 in file "' + CURRENT_FILE + '"');
   end;
 end;

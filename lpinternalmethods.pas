@@ -254,17 +254,6 @@ type
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
-  TLapeTree_InternalMethod_GetCallerLocation = class(TLapeTree_InternalMethod)
-  public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
-    function Compile(var Offset: Integer): TResVar; override;
-  end;
-
-  TLapeTree_InternalMethod_GetCallerLocationStr = class(TLapeTree_InternalMethod)
-  public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
-  end;
-
   TLapeTree_InternalMethod_GetExceptionLocation = class(TLapeTree_InternalMethod)
   public
     constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
@@ -274,6 +263,7 @@ type
   TLapeTree_InternalMethod_GetExceptionLocationStr = class(TLapeTree_InternalMethod)
   public
     constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetScriptMethodName = class(TLapeTree_InternalMethod)
@@ -2661,26 +2651,6 @@ begin
   addParam(TLapeTree_InternalMethod_GetCallerAddress.Create(Self));
 end;
 
-constructor TLapeTree_InternalMethod_GetCallerLocation.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
-begin
-  inherited;
-  FResType := ACompiler.getBaseType(ltPointer);
-end;
-
-function TLapeTree_InternalMethod_GetCallerLocation.Compile(var Offset: Integer): TResVar;
-begin
-  Result := CompileInterpreterInfo(Self, iiCallerLocation, resType(), NullResVar, nil, Offset, @_DocPos);
-end;
-
-constructor TLapeTree_InternalMethod_GetCallerLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
-begin
-  inherited Create('_LocationToStr', ACompiler, ADocPos);
-
-  FResType := ACompiler.getBaseType(ltString);
-
-  addParam(TLapeTree_InternalMethod_GetCallerLocation.Create(Self));
-end;
-
 constructor TLapeTree_InternalMethod_GetExceptionLocation.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
 begin
   inherited;
@@ -2694,11 +2664,13 @@ end;
 
 constructor TLapeTree_InternalMethod_GetExceptionLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
 begin
-  inherited Create('_LocationToStr', ACompiler, ADocPos);
-
+  inherited;
   FResType := ACompiler.getBaseType(ltString);
+end;
 
-  addParam(TLapeTree_InternalMethod_GetExceptionLocation.Create(Self));
+function TLapeTree_InternalMethod_GetExceptionLocationStr.Compile(var Offset: Integer): TResVar;
+begin
+  Result := CompileInterpreterInfo(Self, iiExceptionLocationStr, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetScriptMethodName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);

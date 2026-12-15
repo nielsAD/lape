@@ -8,7 +8,6 @@
 
 {.$DEFINE Lape_CaseSensitive}            //Case sentive in script
 {.$DEFINE Lape_CDECL}                    //CDECL function headers for callbacks/evaluations (useful for plugins/ffi)
-{$DEFINE Lape_EmitPos}                  //Emit source position when compiling (more memory)
 {$DEFINE Lape_Inline}                   //Compile with function inlining where it could be benefitial (faster, harder debugging)
 {$DEFINE Lape_PascalLabels}             //Label sections and declarations with colon, instead of label type and label() method
 {.$DEFINE Lape_SmallCode}                //Try to keep compiled code as small as possible (packed records, no aligning -- less memory, slower)

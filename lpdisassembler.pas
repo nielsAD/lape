@@ -16,24 +16,25 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes;
+  lptypes, lpvartypes, lpcodeemitter;
 
 type
   TLapeDisassemblerPointerMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<string>;
 
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap); overload;
+procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap; Emitter: TLapeCodeEmitterBase = nil); overload;
 procedure DisassembleCode(Code: PByte; PointerNames: TLapeCompilerBase); overload;
-procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray); overload;
+procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray; Emitter: TLapeCodeEmitterBase = nil); overload;
 
 implementation
 
 uses
   lpmessages, lpinterpreter_types, lpeval, lputils;
 
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap);
+procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap; Emitter: TLapeCodeEmitterBase);
 var
   CodeBase: PByte;
-  {$IFDEF Lape_EmitPos}p: TDocPos;{$ENDIF}
+  p: TDocPos;
+  At: PDocPos;
 
   function IntToStr(i: Int64): string; overload;
   begin
@@ -189,16 +190,17 @@ var
 begin
   CodeBase := Code;
 
-  {$IFDEF Lape_EmitPos}
   p.Line := 0;
   p.Col := 0;
-  {$ENDIF}
 
   try
     while True do
     begin
-      {$IFDEF Lape_EmitPos}
-      with PDocPos(PPointer(PtrUInt(Code) + SizeOf(opCode))^)^ do
+      At := nil;
+      if (Emitter <> nil) then
+        At := Emitter.DocPosAt(Code - CodeBase);
+      if (At <> nil) then
+      with At^ do
         if (p.FileName <> FileName) or (p.Line <> Line) or (p.Col <> Col) then
         begin
           p.FileName := FileName;
@@ -206,12 +208,14 @@ begin
           p.Col := Col;
           _WriteLn('--> File "'+string(FileName)+'", Line '+IntToStr(Line)+', Col '+IntToStr(Col));
         end;
-      {$ENDIF}
       {$I lpinterpreter_opcodecase.inc}
     end;
   except
     on E: Exception do
-      LapeExceptionFmt(lpeRuntime, [E.Message] {$IFDEF Lape_EmitPos}, PDocPos(PPointer(PtrUInt(Code) + SizeOf(opCode))^)^ {$ENDIF});
+      if (Emitter <> nil) and (Emitter.DocPosAt(Code - CodeBase) <> nil) then
+        LapeExceptionFmt(lpeRuntime, [E.Message], Emitter.DocPosAt(Code - CodeBase)^)
+      else
+        LapeExceptionFmt(lpeRuntime, [E.Message]);
   end;
 end;
 
@@ -258,13 +262,13 @@ begin
   try
     Disassemble__EvalProcs(pMap);
     TraverseGlobals(PointerNames, @Disassemble__PointerMap, pMap);
-    DisassembleCode(Code, pMap);
+    DisassembleCode(Code, pMap, PointerNames.Emitter);
   finally
     pMap.Free();
   end;
 end;
 
-procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray);
+procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray; Emitter: TLapeCodeEmitterBase);
 var
   pMap: TLapeDisassemblerPointerMap;
   i,j: Integer;
@@ -282,7 +286,7 @@ begin
         else
           pMap[lpString(IntToHex(PtrUInt(PointerNames[i][j]), 0))] := string(PointerNames[i][j].Name);
 
-    DisassembleCode(Code, pMap);
+    DisassembleCode(Code, pMap, Emitter);
   finally
     pMap.Free();
   end;

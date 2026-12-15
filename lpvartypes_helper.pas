@@ -28,7 +28,7 @@ type
     function getMethodIndex(AType: TLapeType_Method; Pos: PDocPos = nil): Integer; override;
     function getMethodIndex(AParams: TLapeTypeArray; AResult: TLapeType=nil; AObjectType: TLapeType=nil; Pos: PDocPos = nil): Integer; override;
 
-    function CreateFunction(Body: String; VarType: TLapeType; ParamTypes: array of TLapeType; ResultType: TLapeType = nil; Pos: PDocPos = nil): TLapeGlobalVar;
+    function CreateFunction(Body: String; VarType: TLapeType; ParamTypes: array of TLapeType; ResultType: TLapeType = nil): TLapeGlobalVar;
   end;
 
   TLapeType_HelperProperty = class(TLapeType_Helper)
@@ -292,7 +292,8 @@ begin
   Result := FManagedDecls.IndexOf(getFunc(AObjectType, AParams, AResult, Pos));
 end;
 
-function TLapeType_Helper.CreateFunction(Body: String; VarType: TLapeType; ParamTypes: array of TLapeType; ResultType: TLapeType; Pos: PDocPos): TLapeGlobalVar;
+// Body is generated code: an error at run time in it is reported where the script called the helper.
+function TLapeType_Helper.CreateFunction(Body: String; VarType: TLapeType; ParamTypes: array of TLapeType; ResultType: TLapeType): TLapeGlobalVar;
 var
   Header: TLapeType_Method;
   Param: TLapeParameter;
@@ -317,15 +318,11 @@ begin
     end;
 
     Method := addGlobalFunc(Header, '!Helper',
-      '{$X+}'                             + LineEnding +
-      'begin'                             + LineEnding +
-      '  try'                             + LineEnding +
-      '    ' + Body                       + LineEnding +
-      '  except'                          + LineEnding +
-      '    raise at GetCallerLocation();' + LineEnding +
-      '  end;'                            + LineEnding +
-      'end;',
-      Pos);
+      '{$X+}'         + LineEnding +
+      'begin'         + LineEnding +
+      '  ' + Body     + LineEnding +
+      'end;'
+    );
 
     Result := Method.Method;
     Result.VarType.Name := FName;
@@ -774,8 +771,7 @@ begin
     'Result := System.ArrayStdev(Self);',
     VarType,
     [],
-    ResType,
-    Pos
+    ResType
   );
 end;
 

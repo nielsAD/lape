@@ -51,7 +51,7 @@ type
   EInterpreterInfo = (
     iiExceptionMessage,  // string: message of the exception being handled
     iiExceptionLocation, // PDocPos: where the exception being handled was raised
-    iiCallerLocation,    // PDocPos: where the current method was called from
+    iiExceptionLocationStr, // string: iiExceptionLocation as text, or 'Unknown'
     iiCallerAddress,     // Pointer: the method that called the current method
     iiIsScriptMethod,    // EvalBool: if the code position in Param starts a script method
     iiScriptMethodName,  // ShortString: name of the script method at the code position in Param
@@ -82,7 +82,7 @@ type
   {$I lpinterpreter_evalrecords.inc}
 
 const
-  ocSize = SizeOf(opCode) {$IFDEF Lape_EmitPos}+SizeOf(Pointer){$ENDIF};
+  ocSize = SizeOf(opCode);
 
   Try_NoFinally: UInt32 = UInt32(-1);
   Try_NoExcept: UInt32 = UInt32(-2);

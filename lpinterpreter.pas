@@ -159,10 +159,7 @@ begin
     Number := 1;
     for i := High(StackTraceInfo) downto 0 do
     begin
-      DocPos := @NullDocPos;
-      {$IFDEF Lape_EmitPos}
-      DocPos := PPointer(StackTraceInfo[i].CalledFrom + SizeOf(opCode))^;
-      {$ENDIF}
+      DocPos := Emitter.DocPosAt(StackTraceInfo[i].CalledFrom - Emitter.Code);
 
       if (i > 0) then
         Result := Result + FormatLine(Number, Emitter.CodePointerName[StackTraceInfo[i - 1].Address], DocPos)
@@ -191,6 +188,13 @@ end;
 function IsLapeException(const E: Exception): Boolean;
 begin
   Result := (E <> nil) and (E.ClassType = lpException) and (lpException(e).DocPos.Col <> NullDocPos.Col) and (lpException(e).DocPos.Line <> NullDocPos.Line);
+end;
+
+// Code Lape generated (helpers, methods added with addGlobalFunc or addDelayedCode) is in a file whose name starts
+// with '!'.
+function IsInternalDocPos(const DocPos: TDocPos): Boolean;
+begin
+  Result := (DocPos.FileName <> '') and (DocPos.FileName[1] = '!');
 end;
 
 function TLapeCodeRunner.getRunning: Boolean;
@@ -410,6 +414,20 @@ var
 
   // GetExceptionMessage, GetCallerAddress, DumpCallStack, ...: writes the state of the interpreter Kind names to the
   // result variable.
+  // Where the instruction at At is in the script. In code Lape generated, that's where the script called into it.
+  function ScriptDocPos(At: PByte): PDocPos;
+  var
+    i: Integer;
+  begin
+    Result := FEmitter.DocPosAt(At - CodeBase);
+    i := FCallStackPos;
+    while (Result <> nil) and IsInternalDocPos(Result^) and (i > 0) do
+    begin
+      Dec(i);
+      Result := FEmitter.DocPosAt(FCallStack[i].CalledFrom - CodeBase);
+    end;
+  end;
+
   procedure DoGetInterpreterInfo;
   var
     Dest, Param: Pointer;
@@ -436,14 +454,18 @@ var
           else
             PPointer(Dest)^ := nil;
 
-        iiCallerLocation:
-          begin
-            PPointer(Dest)^ := nil;
-            {$IFDEF Lape_EmitPos}
-            if (FCallStackPos > 0) then
-              PPointer(Dest)^ := PPointer(FCallStack[FCallStackPos - 1].CalledFrom + SizeOf(opCode))^;
-            {$ENDIF}
-          end;
+        iiExceptionLocationStr:
+          if PreviousException.Exists then
+            with PreviousException.Loc do
+            begin
+              PlpString(Dest)^ := '';
+              if (Line > 0) and (Col > 0) then
+                PlpString(Dest)^ := 'Line ' + IntToStr(Line) + ', Column ' + IntToStr(Col);
+              if (FileName <> '') then
+                PlpString(Dest)^ := PlpString(Dest)^ + ' in file "' + FileName + '"';
+            end
+          else
+            PlpString(Dest)^ := 'Unknown';
 
         iiCallerAddress:
           if (FCallStackPos < 2) then
@@ -476,14 +498,10 @@ var
                 StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
               end;
 
-              {$IFDEF Lape_EmitPos}
               if (SkipCalls > 0) then
-                Pos := PPointer(FCallStack[Integer(FCallStackPos) - SkipCalls].CalledFrom + SizeOf(opCode))^
+                Pos := FEmitter.DocPosAt(FCallStack[Integer(FCallStackPos) - SkipCalls].CalledFrom - CodeBase)
               else
-                Pos := PPointer(Code + SizeOf(opCode))^;
-              {$ELSE}
-              Pos := nil;
-              {$ENDIF}
+                Pos := FEmitter.DocPosAt(Code - CodeBase);
 
               PlpString(Dest)^ := GetStackTrace(FEmitter, StackTraceInfo, Pos);
             end;
@@ -791,9 +809,7 @@ begin
           FInJump.JumpException.StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
         end;
 
-        {$IFDEF Lape_EmitPos}
-        FInJump.JumpException.Pos := PPointer(PtrUInt(Code) + SizeOf(opCode))^;
-        {$ENDIF}
+        FInJump.JumpException.Pos := ScriptDocPos(Code);
       end;
       FInJump.JumpException.Obj := Exception(AcquireExceptionObject());
 
