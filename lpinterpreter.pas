@@ -16,7 +16,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpinterpreter_types, lpinterpreter_debugevals;
+  lptypes, lpvartypes, lpinterpreter_types;
 
 type
   TStackTraceInfo = array of record
@@ -76,10 +76,6 @@ type
 
     FStacksAllocated: Boolean;
 
-    {$IFDEF Lape_InterpreterDebug_EvalUsage}
-    FDebugEvals: TLapeDebugEvals;
-    {$ENDIF}
-
     function getRunning: Boolean;
     function getPaused: Boolean;
     function getStopped: Boolean;
@@ -110,18 +106,9 @@ implementation
 uses
   lpmessages;
 
-{$IFDEF Lape_InterpreterDebug_ScriptMethodInvokes} {$DEFINE DEBUG_INVOKE}      {$ENDIF}
-{$IFDEF Lape_InterpreterDebug_StackResize}         {$DEFINE DEBUG_STACKRESIZE} {$ENDIF}
-{$IFDEF Lape_InterpreterDebug_StackUsage}          {$DEFINE DEBUG_STACKUSAGE}  {$ENDIF}
-{$IFDEF Lape_InterpreterDebug_EvalUsage}           {$DEFINE DEBUG_EVALUSAGE}   {$ENDIF}
-
 {$OverflowChecks Off}
 
-{$IFDEF FPC}
-  {$IFDEF Lape_UseFPCTrunk_FillChar}
-    {$i extensions/fpctrunkfillchar.inc}
-  {$ENDIF}
-{$ENDIF}
+{$i extensions/fastzero.inc}
 
 const
   InEmptyJump: TInJump = (JumpException: nil; JumpSafe: nil);
@@ -222,41 +209,11 @@ begin
   FDefVarStackStackSize := 64;
   FDefTryStackSize      := 128;
   FDefCallStackSize     := 128;
-
-  {$IFDEF DEBUG_EVALUSAGE}
-  FDebugEvals := TLapeDebugEvals.Create();
-  {$ENDIF}
 end;
 
 destructor TLapeCodeRunner.Destroy;
-{$IFDEF DEBUG_STACKUSAGE}
-var I: Integer;
-{$ENDIF}
 begin
   inherited Destroy();
-
-  {$IFDEF DEBUG_STACKUSAGE}
-  for I := 0 to High(FCallStack) do
-    if FCallStack[I].Address = 0 then
-    begin
-      WriteLn('FCallStack MaxDepth=', I);
-      Break;
-    end;
-  for I := 0 to High(FTryStack) do
-    if FTryStack[I].Jmp = nil then
-    begin
-      WriteLn('FTryStack MaxDepth=', I);
-      Break;
-    end;
-
-  for I := 0 to High(FVarStackStack) do
-    if (Length(FVarStackStack[I].FStack) > 0) then
-      WriteLn('FVarStackStack[',I,'] Length=', Length(FVarStackStack[I].FStack));
-  {$ENDIF}
-
-  {$IFDEF DEBUG_EVALUSAGE}
-  FDebugEvals.Free();
-  {$ENDIF}
 end;
 
 procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
@@ -302,11 +259,6 @@ var
     FVarStackPos := 0;
     FVarStackLen := Size;
     FVarStack := FVarStackStack[FVarStackIndex].Stack;
-
-    {$IFDEF DEBUG_STACKRESIZE}
-    if (Size > Length(FVarStack)) then
-      WriteLn('[Resize]: ExpandVarStack Index=', FVarStackIndex, ' Need=', Size, ' Current=', Length(FVarStack));
-    {$ENDIF}
 
     if (Size > Length(FVarStack)) then
       if (Size > FDefVarStackSize) then
@@ -406,10 +358,7 @@ var
     // Args is in the caller's frame, which stays where it is: a new frame that doesn't fit goes in a new block.
     // The values in Args now belong to the new frame. Zeroed, so the next call's values aren't assigned over them.
     if (Size > 0) then
-    begin
-      Move(Args^, FVarStack[FVarStackPos], Size);
-      FillChar(Args^, Size, 0);
-    end;
+      MoveAndZeroMem(Args^, FVarStack[FVarStackPos], Size);
   end;
 
   // GetExceptionMessage, GetCallerAddress, DumpCallStack, ...: writes the state of the interpreter Kind names to the
@@ -566,7 +515,7 @@ var
     Assert(ExpandSize > 0);
     if NeedMoreVarStack(ExpandSize) then
       ExpandVarStack(ExpandSize);
-    FillChar(FVarStack[FVarStackPos], ExpandSize, 0);
+    ZeroMem(FVarStack[FVarStackPos], ExpandSize);
     Inc(Code, SizeOf(TStackOffset) + ocSize);
   end;
 
@@ -589,7 +538,7 @@ var
     Assert(GrowSize > 0);
     if NeedMoreGrowVarStack(GrowSize) then
       GrowVarStack(GrowSize);
-    FillChar(FVarStack[FVarStackLen - GrowSize], GrowSize, 0);
+    ZeroMem(FVarStack[FVarStackLen - GrowSize], GrowSize);
     Inc(Code, SizeOf(TStackOffset) + ocSize);
   end;
 
@@ -678,10 +627,6 @@ var
 
     with FCallStack[FCallStackPos] do
     begin
-      {$IFDEF DEBUG_INVOKE}
-      WriteLn('[INVOKE] Name=', FEmitter.CodePointerName[Jmp], ' Depth=', FCallStackPos);
-      {$ENDIF}
-
       Address := Jmp;
       CalledFrom := Code;
       JumpBack := PByte(PtrInt(Code) + ocSize + RecSize);
@@ -789,11 +734,6 @@ begin
     try
       while (FRunning = bTrue) do
       begin
-        {$IFDEF DEBUG_EVALUSAGE}
-        if (opCodeP(Code)^ in [ocEval_PtrD_PtrL_PtrR..ocEval_PVarD_PVarL_PVarR]) then
-          FDebugEvals.Add(TLapeEvalProc(PPointer(PtrUInt(Code) + ocSize)^), opCodeP(Code)^);
-        {$ENDIF}
-
         {$I lpinterpreter_opcodecase.inc}
       end;
     except
