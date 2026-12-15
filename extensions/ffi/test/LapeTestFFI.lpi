@@ -53,13 +53,10 @@
         <Mode0 Name="default"/>
       </Modes>
     </RunParams>
-    <RequiredPackages Count="2">
+    <RequiredPackages Count="1">
       <Item1>
-        <PackageName Value="LCLBase"/>
-      </Item1>
-      <Item2>
         <PackageName Value="lape"/>
-      </Item2>
+      </Item1>
     </RequiredPackages>
     <Units Count="9">
       <Unit0>

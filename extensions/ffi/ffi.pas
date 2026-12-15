@@ -41,6 +41,9 @@ unit ffi;
   {$ENDIF}
 {$ENDIF}
 
+// C enums are ints.
+{$MINENUMSIZE 4}
+
 {.$DEFINE StaticFFI}  //Link at compile time into the executable
 {$DEFINE DynamicFFI}  //Load library dynamically, use AssertFFILoaded() to check
 
@@ -73,9 +76,9 @@ type
   PtrUInt = NativeUInt;
 
   cuint8      = Byte;
-  cint8       = SmallInt;
+  cint8       = ShortInt;
   cuint16     = Word;
-  cint16      = ShortInt;
+  cint16      = SmallInt;
   cuint32     = LongWord;
   cint32      = LongInt;
   cuint64     = UInt64;
@@ -86,8 +89,9 @@ type
   cchar       = cuint8;
   cushort     = cuint16;
   cuint       = cuint32;
-  csize_t     = NativeInt;
-  cunsigned   = NativeUInt;
+  cint        = cint32;
+  csize_t     = NativeUInt;
+  cunsigned   = cuint32;
 
   TLibHandle  = THandle;
 
@@ -100,10 +104,14 @@ const
   LibFFI = 'libffi.' + SharedSuffix;
 
 type
+  // What libffi widens integer results smaller than it to.
+  ffi_arg = PtrUInt;
+
   TFFIStatus = (
     FFI_OK = 0,
     FFI_BAD_TYPEDEF,
-    FFI_BAD_ABI
+    FFI_BAD_ABI,
+    FFI_BAD_ARGTYPE
   );
 
   TFFIABI = (
@@ -160,12 +168,6 @@ const
     {$IFDEF CPUARM}{$IFDEF FPUVFP}FFI_VFP{$ELSE}FFI_CDECL{$ENDIF}{$ENDIF}
     {$IFDEF CPUAARCH64}FFI_SYSV{$ENDIF};
 
-  FFI_TRAMPOLINE_SIZE =
-    {$IFDEF CPU86}12{$ENDIF}
-    {$IFDEF CPUX86_64}24{$ENDIF}
-    {$IFDEF CPUARM}12{$ENDIF}
-    {$IFDEF CPUAARCH64}24{$ENDIF};
-
   {$IF DECLARED(FFI_CDECL)}
   FFI_SYSV = FFI_CDECL;
   {$IFEND}
@@ -178,7 +180,7 @@ type
     FFI_CTYPE_DOUBLE     = 3,
     {$IFDEF HasExtended}
     FFI_CTYPE_LONGDOUBLE = 4,
-    {$IFEND}
+    {$ENDIF}
     FFI_CTYPE_UINT8      = 5,
     FFI_CTYPE_SINT8      = 6,
     FFI_CTYPE_UINT16     = 7,
@@ -188,7 +190,8 @@ type
     FFI_CTYPE_UINT64     = 11,
     FFI_CTYPE_SINT64     = 12,
     FFI_CTYPE_STRUCT     = 13,
-    FFI_CTYPE_POINTER    = 14
+    FFI_CTYPE_POINTER    = 14,
+    FFI_CTYPE_COMPLEX    = 15
   );
 
   PFFIType = ^TFFIType;
@@ -210,6 +213,15 @@ type
     rtype: PFFIType;
     bytes: cunsigned;
     flags: cunsigned;
+
+    // FFI_EXTRA_CIF_FIELDS
+    {$IF DEFINED(CPUAARCH64)}
+    aarch64_extra: array[0..1] of cunsigned; // aarch64_flags, aarch64_nfixedargs or is_variadic, by version and OS
+    {$ELSEIF DEFINED(CPUARM)}
+    vfp_used: cint;
+    vfp_reg_free, vfp_nargs: cushort;
+    vfp_args: array[0..15] of cint8;
+    {$IFEND}
   end;
 
 type
@@ -222,14 +234,9 @@ type
 
   PFFIClosure = ^TFFIClosure;
   TFFIClosure = record
-    //tramp: array [0..FFI_TRAMPOLINE_SIZE - 1] of cchar;
-    //cif: PFFICif;
-    //fun: TClosureBindingFunction;
-    //user_data: Pointer;
-
-    // DO NOT RELY ON THIS LAYOUT, JUST MAKE SURE IT IS LARGE ENOUGH
-    _tramp: array [0..55] of cchar;
-    _ptrs: array[0..2] of Pointer;
+    // Opaque: the field offsets depend on the libffi version and build, only the size matters.
+    // The largest is 3.2.1 Win32: a 52 byte trampoline and 4 pointers.
+    _opaque: array[0..56 + 3 * SizeOf(Pointer) - 1] of Byte;
   end;
 
   TFFIPrepCif = function(
@@ -316,13 +323,17 @@ begin
 end;
 
 function StrToABI(c: string): TFFIABI;
+var
+  i: Integer;
 begin
   c := LowerCase(c);
   if (Length(c) < 5) or (c[1] <> 'f') or (c[2] <> 'f') or (c[3] <> 'i') or (c[4] <> '_') then
     c := 'ffi_' + c;
-  Result := TFFIABI(GetEnumValue(TypeInfo(TFFIABI), c));
-  if (Result = TFFIABI(-1)) then
-    Result := FFI_UNKNOWN_ABI;
+  i := GetEnumValue(TypeInfo(TFFIABI), c);
+  if (i < 0) then
+    Result := FFI_UNKNOWN_ABI
+  else
+    Result := TFFIABI(i);
 end;
 
 function FFILoaded: Boolean;
@@ -396,12 +407,56 @@ end;
 {$ENDIF}
 
 {$IFDEF DynamicFFI}
+// Use the library's own type descriptions, as the sizes can differ from Pascal's (long double).
+procedure LoadFFITypes;
+
+  procedure LoadType(var Typ: TFFIType; Name: PAnsiChar);
+  var
+    p: Pointer;
+  begin
+    p := GetProcAddress(ffi_libhandle, Name);
+    if (p <> nil) then
+      Typ := TFFIType(p^);
+  end;
+
+begin
+  LoadType(ffi_type_void,       'ffi_type_void');
+  LoadType(ffi_type_uint8,      'ffi_type_uint8');
+  LoadType(ffi_type_sint8,      'ffi_type_sint8');
+  LoadType(ffi_type_uint16,     'ffi_type_uint16');
+  LoadType(ffi_type_sint16,     'ffi_type_sint16');
+  LoadType(ffi_type_uint32,     'ffi_type_uint32');
+  LoadType(ffi_type_sint32,     'ffi_type_sint32');
+  LoadType(ffi_type_uint64,     'ffi_type_uint64');
+  LoadType(ffi_type_sint64,     'ffi_type_sint64');
+  LoadType(ffi_type_float,      'ffi_type_float');
+  LoadType(ffi_type_double,     'ffi_type_double');
+  {$IFDEF HasExtended}
+  LoadType(ffi_type_longdouble, 'ffi_type_longdouble');
+  {$ENDIF}
+  LoadType(ffi_type_pointer,    'ffi_type_pointer');
+end;
+
 procedure LoadFFI(LibPath: string = ''; LibName: string = LibFFI);
+{$IF DEFINED(UNIX) AND NOT DEFINED(DARWIN)}
+const
+  // Without the dev package only the versioned names exist.
+  VersionedNames: array[0..2] of string = ('libffi.so.8', 'libffi.so.7', 'libffi.so.6');
+var
+  i: Integer;
+{$IFEND}
 begin
   UnloadFFI();
   if (LibPath <> '') then
     LibPath := IncludeTrailingPathDelimiter(LibPath);
   ffi_libhandle := LoadLibrary(PChar(LibPath + LibName));
+
+  {$IF DEFINED(UNIX) AND NOT DEFINED(DARWIN)}
+  if (LibName = LibFFI) then
+    for i := 0 to High(VersionedNames) do
+      if (not FFILoaded()) then
+        ffi_libhandle := LoadLibrary(PChar(LibPath + VersionedNames[i]));
+  {$IFEND}
 
   if FFILoaded() then
   begin
@@ -410,9 +465,11 @@ begin
     Pointer({$IFNDEF FPC}@{$ENDIF}ffi_closure_alloc)    := GetProcAddress(ffi_libhandle, 'ffi_closure_alloc');
     Pointer({$IFNDEF FPC}@{$ENDIF}ffi_closure_free)     := GetProcAddress(ffi_libhandle, 'ffi_closure_free');
     Pointer({$IFNDEF FPC}@{$ENDIF}ffi_prep_closure_loc) := GetProcAddress(ffi_libhandle, 'ffi_prep_closure_loc');
-	
-	if (ffi_prep_cif = nil) or (ffi_call = nil) or (ffi_closure_alloc = nil) or (ffi_closure_free = nil) or (ffi_prep_closure_loc = nil) then
-      UnloadFFI();
+
+    if (ffi_prep_cif = nil) or (ffi_call = nil) or (ffi_closure_alloc = nil) or (ffi_closure_free = nil) or (ffi_prep_closure_loc = nil) then
+      UnloadFFI()
+    else
+      LoadFFITypes();
   end;
 end;
 
@@ -433,9 +490,7 @@ end;
 {$ENDIF}
 
 initialization
-  {$IFDEF DynamicFFI}
-  LoadFFI();
-  {$ELSE}
+  {$IFNDEF DynamicFFI}
   ffi_prep_cif         := @_ffi_prep_cif;
   ffi_call             := @_ffi_call;
   ffi_closure_alloc    := @_ffi_closure_alloc;
@@ -471,6 +526,10 @@ initialization
   ffi_type_longdouble := ffi_type_double;
   {$ENDIF}
   ffi_type_pointer    := TFFIBaseType_Pointer.getFFIType(FFI_CTYPE_POINTER);
+  {$ENDIF}
+
+  {$IFDEF DynamicFFI}
+  LoadFFI();
   {$ENDIF}
 
 finalization

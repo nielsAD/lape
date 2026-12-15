@@ -105,6 +105,10 @@ type
 
     procedure Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
 
+    // To write the initial frame in place: FrameStart gives where it goes, RunFrame runs with it.
+    function FrameStart(const FrameSize: SizeUInt): PByte;
+    procedure RunFrame(const InitialJump: TCodePos; const FrameSize: SizeUInt);
+
     procedure Resume;
     procedure Pause;
     procedure Stop;
@@ -617,8 +621,16 @@ end;
 
 procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
 var
-  i: Integer;
-  Error: lpException;
+  p: PByte;
+begin
+  p := FrameStart(Length(InitialFrame));
+  if (Length(InitialFrame) > 0) then
+    Move(InitialFrame[0], p^, Length(InitialFrame));
+
+  RunFrame(InitialJump, Length(InitialFrame));
+end;
+
+function TLapeCodeRunner.FrameStart(const FrameSize: SizeUInt): PByte;
 begin
   if (SizeUInt(Length(FFrameStack)) <> FDefFrameStackSize) then
     SetLength(FFrameStack, FDefFrameStackSize);
@@ -627,13 +639,21 @@ begin
   if (SizeUInt(Length(FCallStack)) < FDefCallStackSize) then
     SetLength(FCallStack, FDefCallStackSize);
 
-  if (Length(InitialFrame) > Length(FFrameStack)) then
+  if (FrameSize > SizeUInt(Length(FFrameStack))) then
     LapeException(lpeOutOfStackRange);
+  Result := PByte(FFrameStack);
+end;
+
+procedure TLapeCodeRunner.RunFrame(const InitialJump: TCodePos; const FrameSize: SizeUInt);
+var
+  i: Integer;
+  Error: lpException;
+begin
+  Assert(FrameSize <= SizeUInt(Length(FFrameStack)));
+
   FFrame := PByte(FFrameStack);
-  FFrameStackTop := FFrame + Length(InitialFrame);
+  FFrameStackTop := FFrame + FrameSize;
   FFrameStackEnd := FFrame + Length(FFrameStack);
-  if (Length(InitialFrame) > 0) then
-    Move(InitialFrame[0], FFrame^, Length(InitialFrame));
 
   FRunning := bTrue;
 
