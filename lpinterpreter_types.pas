@@ -42,36 +42,36 @@ type
 
     ocReturn,                                                  //Return
 
-    ocCallScript_Var,                                          //CallScript_Var TVarStackOffset TParamSize TVarStackOffset
-    ocCallScript_PVar,                                         //CallScript_PVar TVarStackOffset TPointerOffset TParamSize TVarStackOffset
-    ocCallScript_Ptr,                                          //CallScript_Ptr Pointer TParamSize TVarStackOffset
+    ocCallScript_Var,                                          //CallScript_Var TFrameOffset TParamSize TFrameOffset
+    ocCallScript_PVar,                                         //CallScript_PVar TFrameOffset TPointerOffset TParamSize TFrameOffset
+    ocCallScript_Ptr,                                          //CallScript_Ptr Pointer TParamSize TFrameOffset
 
-    ocCallImported_Var,                                        //CallImported_Var TVarStackOffset TParamSize TVarStackOffset
-    ocCallImported_PVar,                                       //CallImported_PVar TVarStackOffset TPointerOffset TParamSize TVarStackOffset
-    ocCallImported_Ptr,                                        //CallImported_Ptr Pointer TParamSize TVarStackOffset
+    ocCallImported_Var,                                        //CallImported_Var TFrameOffset TParamSize TFrameOffset
+    ocCallImported_PVar,                                       //CallImported_PVar TFrameOffset TPointerOffset TParamSize TFrameOffset
+    ocCallImported_Ptr,                                        //CallImported_Ptr Pointer TParamSize TFrameOffset
 
-    ocCallImported_Var_Var,                                    //CallImported_Var_Var TVarStackOffset TVarStackOffset TParamSize TVarStackOffset
-    ocCallImported_Var_PVar,                                   //CallImported_Var_PVar TVarStackOffset TVarStackOffset TPointerOffset TParamSize TVarStackOffset
-    ocCallImported_Var_Ptr,                                    //CallImported_Var_Ptr TVarStackOffset Pointer TParamSize TVarStackOffset
+    ocCallImported_Var_Var,                                    //CallImported_Var_Var TFrameOffset TFrameOffset TParamSize TFrameOffset
+    ocCallImported_Var_PVar,                                   //CallImported_Var_PVar TFrameOffset TFrameOffset TPointerOffset TParamSize TFrameOffset
+    ocCallImported_Var_Ptr,                                    //CallImported_Var_Ptr TFrameOffset Pointer TParamSize TFrameOffset
 
-    ocCallImported_PVar_Var,                                   //CallImported_PVar_Var TVarStackOffset TPointerOffset TVarStackOffset TParamSize TVarStackOffset
-    ocCallImported_PVar_PVar,                                  //CallImported_PVar_PVar TVarStackOffset TPointerOffset TVarStackOffset TPointerOffset TParamSize TVarStackOffset
-    ocCallImported_PVar_Ptr,                                   //CallImported_PVar_Ptr TVarStackOffset TPointerOffset Pointer TParamSize TVarStackOffset
+    ocCallImported_PVar_Var,                                   //CallImported_PVar_Var TFrameOffset TPointerOffset TFrameOffset TParamSize TFrameOffset
+    ocCallImported_PVar_PVar,                                  //CallImported_PVar_PVar TFrameOffset TPointerOffset TFrameOffset TPointerOffset TParamSize TFrameOffset
+    ocCallImported_PVar_Ptr,                                   //CallImported_PVar_Ptr TFrameOffset TPointerOffset Pointer TParamSize TFrameOffset
 
-    ocCallImported_Ptr_Var,                                    //CallImported_Ptr_Var Pointer TVarStackOffset TParamSize TVarStackOffset
-    ocCallImported_Ptr_PVar,                                   //CallImported_Ptr_PVar Pointer TVarStackOffset TPointerOffset TParamSize TVarStackOffset
-    ocCallImported_Ptr_Ptr,                                    //CallImported_Ptr_Ptr Pointer Pointer TParamSize TVarStackOffset
+    ocCallImported_Ptr_Var,                                    //CallImported_Ptr_Var Pointer TFrameOffset TParamSize TFrameOffset
+    ocCallImported_Ptr_PVar,                                   //CallImported_Ptr_PVar Pointer TFrameOffset TPointerOffset TParamSize TFrameOffset
+    ocCallImported_Ptr_Ptr,                                    //CallImported_Ptr_Ptr Pointer Pointer TParamSize TFrameOffset
     ocJmpR,                                                    //JmpR TCodeOffset
 
     //jump relative if
-    ocJmpRIf_Var,                                              //JmpRIf_Var TCodeOffset TVarStackOffset
+    ocJmpRIf_Var,                                              //JmpRIf_Var TCodeOffset TFrameOffset
     ocJmpRIf_Ptr,                                              //JmpRIf_Ptr TCodeOffset Pointer
-    ocJmpRIf_PVar,                                             //JmpRIf_PVar TCodeOffset TVarStackOffset TPointerOffset
+    ocJmpRIf_PVar,                                             //JmpRIf_PVar TCodeOffset TFrameOffset TPointerOffset
 
     //jump relative if not
-    ocJmpRIfNot_Var,                                           //JmpRIfNot_Var TCodeOffset TVarStackOffset
+    ocJmpRIfNot_Var,                                           //JmpRIfNot_Var TCodeOffset TFrameOffset
     ocJmpRIfNot_Ptr,                                           //JmpRIfNot_Ptr TCodeOffset Pointer
-    ocJmpRIfNot_PVar,                                          //JmpRIfNot_PVar TCodeOffset TVarStackOffset TPointerOffset
+    ocJmpRIfNot_PVar,                                          //JmpRIfNot_PVar TCodeOffset TFrameOffset TPointerOffset
     ocEval_PtrD_PtrL_PtrR,
     ocEval_PtrD_PtrL_VarR,
     ocEval_PtrD_PtrL_PVarR,
@@ -104,8 +104,8 @@ type
   POC_InterpreterCall = ^TOC_InterpreterCall;
   TOC_InterpreterCall = packed record
     Op: opCode;
-    VOffsetD: TVarStackOffset;
-    VOffsetS: TVarStackOffset;
+    VOffsetD: TFrameOffset;
+    VOffsetS: TFrameOffset;
   end;
 
   POC_None = ^TOC_None;
@@ -122,7 +122,7 @@ type
   POC_VarOperand = ^TOC_VarOperand;
   TOC_VarOperand = packed record
     Op: opCode;
-    VOffset: TVarStackOffset;
+    VOffset: TFrameOffset;
   end;
 
   // Calls skip it: they make the whole frame from its Size and go on after it.
@@ -144,18 +144,18 @@ type
   POC_Call_Var = ^TOC_Call_Var;
   TOC_Call_Var = packed record
     Op: opCode;
-    VOffset: TVarStackOffset;
+    VOffset: TFrameOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_PVar = ^TOC_Call_PVar;
   TOC_Call_PVar = packed record
     Op: opCode;
-    VOffset: TVarStackOffset;
+    VOffset: TFrameOffset;
     POffset: TPointerOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Ptr = ^TOC_Call_Ptr;
@@ -163,85 +163,85 @@ type
     Op: opCode;
     Ptr: Pointer;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Var_Var = ^TOC_Call_Var_Var;
   TOC_Call_Var_Var = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
-    VOffsetD: TVarStackOffset;
+    VOffsetS: TFrameOffset;
+    VOffsetD: TFrameOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Var_PVar = ^TOC_Call_Var_PVar;
   TOC_Call_Var_PVar = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
-    VOffsetD: TVarStackOffset;
+    VOffsetS: TFrameOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Var_Ptr = ^TOC_Call_Var_Ptr;
   TOC_Call_Var_Ptr = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
+    VOffsetS: TFrameOffset;
     PtrD: Pointer;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_PVar_Var = ^TOC_Call_PVar_Var;
   TOC_Call_PVar_Var = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
+    VOffsetS: TFrameOffset;
     POffsetS: TPointerOffset;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_PVar_PVar = ^TOC_Call_PVar_PVar;
   TOC_Call_PVar_PVar = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
+    VOffsetS: TFrameOffset;
     POffsetS: TPointerOffset;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_PVar_Ptr = ^TOC_Call_PVar_Ptr;
   TOC_Call_PVar_Ptr = packed record
     Op: opCode;
-    VOffsetS: TVarStackOffset;
+    VOffsetS: TFrameOffset;
     POffsetS: TPointerOffset;
     PtrD: Pointer;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Ptr_Var = ^TOC_Call_Ptr_Var;
   TOC_Call_Ptr_Var = packed record
     Op: opCode;
     PtrS: Pointer;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Ptr_PVar = ^TOC_Call_Ptr_PVar;
   TOC_Call_Ptr_PVar = packed record
     Op: opCode;
     PtrS: Pointer;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_Call_Ptr_Ptr = ^TOC_Call_Ptr_Ptr;
@@ -250,14 +250,14 @@ type
     PtrS: Pointer;
     PtrD: Pointer;
     ParamSize: TParamSize;
-    AOffset: TVarStackOffset;
+    AOffset: TFrameOffset;
   end;
 
   POC_JmpR_Var = ^TOC_JmpR_Var;
   TOC_JmpR_Var = packed record
     Op: opCode;
     Offset: TCodeOffset;
-    VOffset: TVarStackOffset;
+    VOffset: TFrameOffset;
   end;
 
   POC_JmpR_Ptr = ^TOC_JmpR_Ptr;
@@ -271,7 +271,7 @@ type
   TOC_JmpR_PVar = packed record
     Op: opCode;
     Offset: TCodeOffset;
-    VOffset: TVarStackOffset;
+    VOffset: TFrameOffset;
     POffset: TPointerOffset;
   end;
 
@@ -287,7 +287,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD, PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PtrD_PtrL_PVarR = ^TOC_Eval_PtrD_PtrL_PVarR;
@@ -295,7 +295,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD, PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -304,7 +304,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     PtrR: Pointer;
   end;
 
@@ -313,7 +313,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetL, VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PtrD_VarL_PVarR = ^TOC_Eval_PtrD_VarL_PVarR;
@@ -321,7 +321,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetL, VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -330,7 +330,7 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
     PtrR: Pointer;
   end;
@@ -340,9 +340,9 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PtrD_PVarL_PVarR = ^TOC_Eval_PtrD_PVarL_PVarR;
@@ -350,9 +350,9 @@ type
     Op: opCode;
     Proc: TLapeEvalProc;
     PtrD: Pointer;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -360,7 +360,7 @@ type
   TOC_Eval_VarD_PtrL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     PtrL, PtrR: Pointer;
   end;
 
@@ -368,18 +368,18 @@ type
   TOC_Eval_VarD_PtrL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_VarD_PtrL_PVarR = ^TOC_Eval_VarD_PtrL_PVarR;
   TOC_Eval_VarD_PtrL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -387,7 +387,7 @@ type
   TOC_Eval_VarD_VarL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL: TVarStackOffset;
+    VOffsetD, VOffsetL: TFrameOffset;
     PtrR: Pointer;
   end;
 
@@ -395,14 +395,14 @@ type
   TOC_Eval_VarD_VarL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetD, VOffsetL, VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_VarD_VarL_PVarR = ^TOC_Eval_VarD_VarL_PVarR;
   TOC_Eval_VarD_VarL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetD, VOffsetL, VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -410,7 +410,7 @@ type
   TOC_Eval_VarD_PVarL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL: TVarStackOffset;
+    VOffsetD, VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
     PtrR: Pointer;
   end;
@@ -419,18 +419,18 @@ type
   TOC_Eval_VarD_PVarL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL: TVarStackOffset;
+    VOffsetD, VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_VarD_PVarL_PVarR = ^TOC_Eval_VarD_PVarL_PVarR;
   TOC_Eval_VarD_PVarL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD, VOffsetL: TVarStackOffset;
+    VOffsetD, VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -438,7 +438,7 @@ type
   TOC_Eval_PVarD_PtrL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     PtrL, PtrR: Pointer;
   end;
@@ -447,20 +447,20 @@ type
   TOC_Eval_PVarD_PtrL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PVarD_PtrL_PVarR = ^TOC_Eval_PVarD_PtrL_PVarR;
   TOC_Eval_PVarD_PtrL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
     PtrL: Pointer;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -468,9 +468,9 @@ type
   TOC_Eval_PVarD_VarL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     PtrR: Pointer;
   end;
 
@@ -478,18 +478,18 @@ type
   TOC_Eval_PVarD_VarL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetL, VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PVarD_VarL_PVarR = ^TOC_Eval_PVarD_VarL_PVarR;
   TOC_Eval_PVarD_VarL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL, VOffsetR: TVarStackOffset;
+    VOffsetL, VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 
@@ -497,9 +497,9 @@ type
   TOC_Eval_PVarD_PVarL_PtrR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
     PtrR: Pointer;
   end;
@@ -508,22 +508,22 @@ type
   TOC_Eval_PVarD_PVarL_VarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
   end;
 
   POC_Eval_PVarD_PVarL_PVarR = ^TOC_Eval_PVarD_PVarL_PVarR;
   TOC_Eval_PVarD_PVarL_PVarR = packed record
     Op: opCode;
     Proc: TLapeEvalProc;
-    VOffsetD: TVarStackOffset;
+    VOffsetD: TFrameOffset;
     POffsetD: TPointerOffset;
-    VOffsetL: TVarStackOffset;
+    VOffsetL: TFrameOffset;
     POffsetL: TPointerOffset;
-    VOffsetR: TVarStackOffset;
+    VOffsetR: TFrameOffset;
     POffsetR: TPointerOffset;
   end;
 

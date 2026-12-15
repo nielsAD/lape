@@ -428,7 +428,7 @@ begin
   else if (([lefRangeCheck, lefConstRangeCheck]) * Flags = []) then
     Exit;
 
-  if AVar.isConstant and (AVar.VarPos.MemPos = mpMem) then
+  if AVar.isConstant and (AVar.VarPos.MemPos = mpGlobal) then
   begin
     Lo := VarLo(AVar.VarPos.GlobalVar.Ptr);
     Hi := VarHi(AVar.VarPos.GlobalVar.Ptr);
@@ -441,7 +441,7 @@ begin
 
   if (lefConstRangeCheck in Flags) and
      AVar.HasType() and (AVar.VarType.BaseType in LapeArrayTypes) and
-     AIndex.isConstant and (AIndex.VarPos.MemPos = mpMem)
+     AIndex.isConstant and (AIndex.VarPos.MemPos = mpGlobal)
   then
   begin
     Idx := AIndex.VarPos.GlobalVar.AsInteger;
@@ -622,10 +622,12 @@ begin
     FBaseType := ltPointer;
 
     try
-      if (not ALeft.VarPos.isPointer) then
+      if (ALeft.VarPos.MemPos <> mpLocalPointer) then
       begin
         Result := inherited Eval(Op, Dest, ALeft, ARight, Flags, Offset, Pos);
-        Result.VarPos.isPointer := True;
+        if (Result.VarPos.MemPos = mpGlobal) then
+          LapeException(lpeImpossible);
+        Result.VarPos.MemPos := mpLocalPointer;
         Result.VarType := FPType;
       end
       else
@@ -1094,12 +1096,12 @@ begin
     if wasConstant then
       Left.Writeable := True;
 
-    if (not Left.VarPos.isPointer) or (Left.VarPos.Offset > 0) then
+    if (Left.VarPos.MemPos <> mpLocalPointer) or (Left.VarPos.Offset > 0) then
       LeftVar := Eval(op_Addr, tmpVar, Left, NullResVar, [], Offset, Pos)
     else
     begin
       LeftVar := Left;
-      LeftVar.VarPos.isPointer := False;
+      LeftVar.VarPos.MemPos := mpLocal;
       LeftVar.VarType := FCompiler.getPointerType(PType, PConst);
     end;
 
@@ -1107,7 +1109,7 @@ begin
       Result := inherited Eval(Op, Dest, LeftVar, Right, Flags - [lefRangeCheck], Offset, Pos)
     else
     begin
-      if Right.isConstant and (Right.VarPos.MemPos = mpMem) then
+      if Right.isConstant and (Right.VarPos.MemPos = mpGlobal) then
         tmpVar := _ResVar.New(FCompiler.getConstant(Right.VarPos.GlobalVar.AsInteger - FRange.Lo))
       else
       begin
@@ -1153,7 +1155,7 @@ begin
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, Pos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, Pos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), _ResVar.New(IndexHigh), True, Offset, Pos);
-        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, Pos);
+        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, Pos);
         Result := Left;
       end;
     end
@@ -1241,7 +1243,7 @@ begin
     if wasConstant then
       AVar.Writeable := False;
   end
-  else if (AVar.VarPos.MemPos <> mpMem) then
+  else if (AVar.VarPos.MemPos <> mpGlobal) then
     LapeException(lpeImpossible)
   else if NeedFinalization then
     for i := 0 to FRange.Hi - FRange.Lo do
@@ -1377,7 +1379,7 @@ begin
   Result := inherited;
   if (op = op_Index) and HasType() then
   begin
-    if (not Result.VarPos.isPointer) then
+    if (Result.VarPos.MemPos <> mpLocalPointer) then
       LapeException(lpeImpossible);
     Result.DecOffset(FPType.Size);
   end;

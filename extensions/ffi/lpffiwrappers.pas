@@ -997,12 +997,12 @@ procedure LapeExportBinder(var Cif: TFFICif; Res: Pointer; Args: PPointerArray; 
 var
   i, b: Integer;
   r: UInt64;
-  VarStack: TByteArray;
+  Frame: TByteArray;
   Pointers: TArrayOfPointer;
 begin
   with PExportClosureData(UserData)^ do
   begin
-    SetLength(VarStack, TotalParamSize);
+    SetLength(Frame, TotalParamSize);
 
     Pointers := NativeCif.TakePointers(Args, Res, False);
     Assert(Length(ParamInfo) - Length(Pointers) <= 1);
@@ -1011,18 +1011,18 @@ begin
     for i := 0 to High(Pointers) do
       if (ParamInfo[i].Size < 0) then
       begin
-        PPointer(@VarStack[b])^ := Pointers[i];
+        PPointer(@Frame[b])^ := Pointers[i];
         Inc(b, SizeOf(Pointer));
       end
       else
       begin
         if ({$IFNDEF FPC}@{$ENDIF}ParamInfo[i].Eval <> nil) then
         begin
-          FillChar(VarStack[b], ParamInfo[i].Size, 0);
-          ParamInfo[i].Eval(@VarStack[b], Pointers[i], nil)
+          FillChar(Frame[b], ParamInfo[i].Size, 0);
+          ParamInfo[i].Eval(@Frame[b], Pointers[i], nil)
         end
         else
-          Move(Pointers[i]^, VarStack[b], ParamInfo[i].Size);
+          Move(Pointers[i]^, Frame[b], ParamInfo[i].Size);
         Inc(b, ParamInfo[i].Size);
       end;
 
@@ -1030,15 +1030,15 @@ begin
       if ({$IFNDEF FPC}@{$ENDIF}ParamInfo[High(ParamInfo)].Eval <> nil) then
       begin
         r := 0;
-        PPointer(@VarStack[b])^ := @r;
+        PPointer(@Frame[b])^ := @r;
       end
       else
       begin
         FillChar(Res^, NativeCif.Res.Typ.size, 0);
-        PPointer(@VarStack[b])^ := Res;
+        PPointer(@Frame[b])^ := Res;
       end;
 
-    CodeRunner.Run(CodePos^, VarStack);
+    CodeRunner.Run(CodePos^, Frame);
 
     if (NativeCif.Res <> nil) and ({$IFNDEF FPC}@{$ENDIF}ParamInfo[High(ParamInfo)].Eval <> nil) then
       ParamInfo[High(ParamInfo)].Eval(Res, @r, nil);
@@ -1057,7 +1057,7 @@ begin
     Result.UserData.CodeRunner := TLapeCodeRunner.Create(Emitter);
     with Result.UserData.CodeRunner do
     begin
-      DefVarStackSize := 256 * 1024;
+      DefFrameStackSize := 256 * 1024;
       DefTryStackSize := 8;
       DefCallStackSize := 8;
     end;

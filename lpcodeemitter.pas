@@ -59,7 +59,7 @@ type
 
     procedure _EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc); overload; virtual;
     procedure _StackOffset(v: TStackOffset; Pos: PStackOffset); overload; virtual;
-    procedure _VarStackOffset(v: TVarStackOffset; Pos: PVarStackOffset); overload; virtual;
+    procedure _FrameOffset(v: TFrameOffset; Pos: PFrameOffset); overload; virtual;
     procedure _PointerOffset(v: TPointerOffset; Pos: PPointerOffset); overload; virtual;
     procedure _ParamSize(v: TParamSize; Pos: PParamSize); overload; virtual;
 
@@ -100,7 +100,7 @@ type
 
     function _EvalProc(v: TLapeEvalProc; var Offset: Integer): Integer; overload; virtual;
     function _StackOffset(v: TStackOffset; var Offset: Integer): Integer; overload; virtual;
-    function _VarStackOffset(v: TVarStackOffset; var Offset: Integer): Integer; overload; virtual;
+    function _FrameOffset(v: TFrameOffset; var Offset: Integer): Integer; overload; virtual;
     function _PointerOffset(v: TPointerOffset; var Offset: Integer): Integer; overload; virtual;
     function _ParamSize(v: TParamSize; var Offset: Integer): Integer; overload; virtual;
 
@@ -109,16 +109,16 @@ type
     function DocPosAt(CodeOffset: Integer): PDocPos;
 
     function _op(op: opCode; Size: Word; var Offset: Integer; Pos: PDocPos = nil): Integer;
-    function _VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+    function _VarOperand(op: opCode; AVar: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 
-    function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(Pos: PDocPos = nil): Integer; overload;
     function _Frame(ASize: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _JmpVar(ATarget: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpVar(ATarget: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
     function _Halt(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _Halt(Pos: PDocPos = nil): Integer; overload;
     function _JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
@@ -132,114 +132,114 @@ type
     function _Return(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _Return(Pos: PDocPos = nil): Integer; overload;
 
-    function _CallScript_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_Var(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_PVar(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_Var(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_PVar(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_Var(AVOffsetS: TFrameOffset; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_PVar(AVOffsetS: TFrameOffset; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_Ptr(AVOffsetS: TFrameOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_Var(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_PVar(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_Ptr(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
 
-    function _CallScript_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var(AVOffset: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar(AVOffset: TVarStackOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_Var(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_PVar(AVOffsetS: TVarStackOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Var_Ptr(AVOffsetS: TVarStackOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_Var(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_PVar(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_PVar_Ptr(AVOffsetS: TVarStackOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TVarStackOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_Var(AVOffsetS: TFrameOffset; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_PVar(AVOffsetS: TFrameOffset; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Var_Ptr(AVOffsetS: TFrameOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_Var(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_PVar(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_PVar_Ptr(AVOffsetS: TFrameOffset; APOffsetS: TPointerOffset; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_Var(APtrS: Pointer; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_PVar(APtrS: Pointer; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImported_Ptr_Ptr(APtrS: Pointer; APtrD: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _JmpR_Var(op: opCode; Jmp: TCodeOffset; AVOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
+    function _JmpR_Var(op: opCode; Jmp: TCodeOffset; AVOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos): Integer;
     function _JmpR_Ptr(op: opCode; Jmp: TCodeOffset; APtr: Pointer; var Offset: Integer; Pos: PDocPos): Integer;
-    function _JmpR_PVar(op: opCode; Jmp: TCodeOffset; AVOffset: TVarStackOffset; APOffset: TPointerOffset; var Offset: Integer; Pos: PDocPos): Integer;
+    function _JmpR_PVar(op: opCode; Jmp: TCodeOffset; AVOffset: TFrameOffset; APOffset: TPointerOffset; var Offset: Integer; Pos: PDocPos): Integer;
 
     //jump relative if
-    function _JmpRIf_Var(Jmp: TCodeOffset; VOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIf_Var(Jmp: TCodeOffset; VOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpRIf_Ptr(Jmp: TCodeOffset; Ptr: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpRIf_PVar(Jmp: TCodeOffset; VOffset: TVarStackOffset; POffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIf_PVar(Jmp: TCodeOffset; VOffset: TFrameOffset; POffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     //jump relative if not
-    function _JmpRIfNot_Var(Jmp: TCodeOffset; VOffset: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIfNot_Var(Jmp: TCodeOffset; VOffset: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpRIfNot_Ptr(Jmp: TCodeOffset; Ptr: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpRIfNot_PVar(Jmp: TCodeOffset; VOffset: TVarStackOffset; POffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIfNot_PVar(Jmp: TCodeOffset; VOffset: TFrameOffset; POffset: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
 
-    function _JmpRIf_Var(Jmp: TCodeOffset; VOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIf_Var(Jmp: TCodeOffset; VOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpRIf_Ptr(Jmp: TCodeOffset; Ptr: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpRIf_PVar(Jmp: TCodeOffset; VOffset: TVarStackOffset; POffset: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIf_PVar(Jmp: TCodeOffset; VOffset: TFrameOffset; POffset: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _JmpRIfNot_Var(Jmp: TCodeOffset; VOffset: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIfNot_Var(Jmp: TCodeOffset; VOffset: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpRIfNot_Ptr(Jmp: TCodeOffset; Ptr: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _JmpRIfNot_PVar(Jmp: TCodeOffset; VOffset: TVarStackOffset; POffset: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _JmpRIfNot_PVar(Jmp: TCodeOffset; VOffset: TFrameOffset; POffset: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
     function _Eval_PtrD_PtrL_PtrR(AProc: TLapeEvalProc; APtrD, APtrL, APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _Eval_PtrD_PtrL_PtrR(AProc: TLapeEvalProc; APtrD, APtrL, APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PtrL_VarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PtrL_VarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PtrL_PVarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PtrL_PVarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_VarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PtrD_PVarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL, APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL, APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_VarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL, APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL, APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _Eval_PVarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TVarStackOffset; APOffsetD: TPointerOffset; AVOffsetL: TVarStackOffset; APOffsetL: TPointerOffset; AVOffsetR: TVarStackOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PtrL_VarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PtrL_VarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PtrL_PVarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PtrL_PVarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_VarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_PtrR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_VarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PtrD_PVarL_PVarR(AProc: TLapeEvalProc; APtrD: Pointer; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL, APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL, APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_VarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD, AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL, APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL, APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PtrL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_VarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL, AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_PtrR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; APtrR: Pointer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_VarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Eval_PVarD_PVarL_PVarR(AProc: TLapeEvalProc; AVOffsetD: TFrameOffset; APOffsetD: TPointerOffset; AVOffsetL: TFrameOffset; APOffsetL: TPointerOffset; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; Pos: PDocPos = nil): Integer; overload;
 
     property Code: PByte read FCodePtr;
     property CodeLen: Integer read FCodeCur;
@@ -267,7 +267,7 @@ procedure TLapeCodeEmitterBase._CodePos(v: TCodePos; Pos: PCodePos);          be
 procedure TLapeCodeEmitterBase._CodeOffset(v: TCodeOffset; Pos: PCodeOffset); begin Pos^ := v; end;
 
 procedure TLapeCodeEmitterBase._EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc);           begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._VarStackOffset(v: TVarStackOffset; Pos: PVarStackOffset); begin Pos^ := v; end;
+procedure TLapeCodeEmitterBase._FrameOffset(v: TFrameOffset; Pos: PFrameOffset); begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._PointerOffset(v: TPointerOffset; Pos: PPointerOffset);    begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._StackOffset(v: TStackOffset; Pos: PStackOffset);          begin Pos^ := v; end;
 procedure TLapeCodeEmitterBase._ParamSize(v: TParamSize; Pos: PParamSize);                begin Pos^ := v; end;
@@ -556,16 +556,16 @@ begin
   Inc(Offset, SizeOf(TStackOffset));
 end;
 
-function TLapeCodeEmitterBase._VarStackOffset(v: TVarStackOffset; var Offset: Integer): Integer;
+function TLapeCodeEmitterBase._FrameOffset(v: TFrameOffset; var Offset: Integer): Integer;
 begin
-  Result := CheckOffset(Offset, SizeOf(TVarStackOffset));
-  _VarStackOffset(v, @FCode[Offset]);
-  Inc(Offset, SizeOf(TVarStackOffset));
+  Result := CheckOffset(Offset, SizeOf(TFrameOffset));
+  _FrameOffset(v, @FCode[Offset]);
+  Inc(Offset, SizeOf(TFrameOffset));
 end;
 
 function TLapeCodeEmitterBase._PointerOffset(v: TPointerOffset; var Offset: Integer): Integer;
 begin
-  Result := CheckOffset(Offset, SizeOf(TVarStackOffset));
+  Result := CheckOffset(Offset, SizeOf(TFrameOffset));
   _PointerOffset(v, @FCode[Offset]);
   Inc(Offset, SizeOf(TPointerOffset));
 end;
@@ -585,21 +585,21 @@ begin
   Inc(Offset, Size);
 end;
 
-function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _op(op, SizeOf(TOC_VarOperand), Offset, Pos);
   with POC_VarOperand(@FCode[Result])^ do
-    _VarStackOffset(AVar, @VOffset);
+    _FrameOffset(AVar, @VOffset);
 end;
 
-function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
+function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; var Offset: Integer; Pos: PDocPos): Integer;
 begin
   Assert(Op in [ocExceptionMessage..ocCallStack]);
   Result := _op(Op, SizeOf(TOC_InterpreterCall), Offset, Pos);
   with POC_InterpreterCall(@FCode[Result])^ do
   begin
-    _VarStackOffset(AResult, @VOffsetD);
-    _VarStackOffset(AParam, @VOffsetS);
+    _FrameOffset(AResult, @VOffsetD);
+    _FrameOffset(AParam, @VOffsetS);
   end;
 end;
 
@@ -615,7 +615,7 @@ begin
   POC_Frame(@FCode[Result])^.Size := ASize;
 end;
 
-function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._JmpVar(ATarget: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Result := _VarOperand(ocJmpVar, ATarget, Offset, Pos);
 end;
@@ -654,13 +654,13 @@ end;
 
 function TLapeCodeEmitterBase.CheckOffset(Len: Word = 0): Integer;
   var o: Integer; begin o := -1; Result := CheckOffset(o, Len); end;
-function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _InterpreterCall(Op, AResult, AParam, o, Pos); end;
 function TLapeCodeEmitterBase._ReRaiseException(Pos: PDocPos): Integer;
   var o: Integer; begin o := -1; Result := _ReRaiseException(o, Pos); end;
 function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _Frame(ASize, o, Pos); end;
-function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._JmpVar(ATarget: TFrameOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpVar(ATarget, o, Pos); end;
 function TLapeCodeEmitterBase._Halt(Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _Halt(o, Pos); end;

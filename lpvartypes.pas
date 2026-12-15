@@ -55,7 +55,7 @@ const
 type
   TLapeType = class;
   TLapeVar = class;
-  TLapeStackVar = class;
+  TLapeLocalVar = class;
   TLapeStackInfo = class;
   TLapeGlobalVar = class;
   TLapeType_OverloadedMethod = class;
@@ -63,15 +63,14 @@ type
 
   TLapeBaseTypes = array[ELapeBaseType] of TLapeType;
   TLapeTypeArray = array of TLapeType;
-  TLapeVarStack = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeStackVar>;
+  TLapeLocalVarList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeLocalVar>;
   TLapeVarMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeGlobalVar>;
 
   TVarPos = record
-    isPointer: Boolean;
     Offset: Integer;
     case MemPos: EMemoryPos of
-      mpVar: (StackVar: TLapeStackVar);
-      mpMem: (GlobalVar: TLapeGlobalVar);
+      mpLocal, mpLocalPointer: (LocalVar: TLapeLocalVar);
+      mpGlobal: (GlobalVar: TLapeGlobalVar);
   end;
 
   PResVar = ^TResVar;
@@ -155,41 +154,41 @@ type
     property isConstant: Boolean read getConstant write setConstant;
   end;
 
-  TLapeStackVar = class(TLapeVar)
+  TLapeLocalVar = class(TLapeVar)
   protected
-    FStack: TLapeVarStack;
-    procedure setStack(Stack: TLapeVarStack); virtual;
+    FStack: TLapeLocalVarList;
+    procedure setStack(Stack: TLapeLocalVarList); virtual;
     function getOffset: Integer; virtual;
   public
-    constructor Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); reintroduce; virtual;
+    constructor Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); reintroduce; virtual;
     destructor Destroy; override;
 
-    property Stack: TLapeVarStack read FStack write setStack;
+    property Stack: TLapeLocalVarList read FStack write setStack;
     property Offset: Integer read getOffset;
   end;
 
-  TLapeStackTempVar = class(TLapeStackVar)
+  TLapeTempVar = class(TLapeLocalVar)
   public
-    constructor Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); override;
+    constructor Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); override;
   end;
 
-  TLapeParameterVar = class(TLapeStackVar)
+  TLapeParameterVar = class(TLapeLocalVar)
   protected
     FParType: ELapeParameterType;
     function getSize: SizeInt; override;
     function getInitialization: Boolean; override;
     function getFinalization: Boolean; override;
   public
-    constructor Create(AParType: ELapeParameterType; AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); reintroduce; virtual;
+    constructor Create(AParType: ELapeParameterType; AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); reintroduce; virtual;
     property ParType: ELapeParameterType read FParType;
   end;
 
-  TLapeStackInheritedVar = class(TLapeParameterVar)
+  TLapeInheritedVar = class(TLapeParameterVar)
   protected
-    FParent: TLapeStackVar;
+    FParent: TLapeLocalVar;
   public
-    constructor Create(AParent: TLapeStackVar; AStack: TLapeVarStack; AList: TLapeDeclarationList = nil); reintroduce; virtual;
-    property Parent: TLapeStackVar read FParent;
+    constructor Create(AParent: TLapeLocalVar; AStack: TLapeLocalVarList; AList: TLapeDeclarationList = nil); reintroduce; virtual;
+    property Parent: TLapeLocalVar read FParent;
   end;
 
   TLapeGlobalVar = class(TLapeVar)
@@ -489,10 +488,10 @@ type
 
   TLapeStackInfo = class(TLapeDeclarationList)
   protected
-    FVarStack: TLapeVarStack;
+    FLocalVars: TLapeLocalVarList;
     FWithStack: TLapeWithDeclarationList;
 
-    function getVar(Index: Integer): TLapeStackVar; virtual;
+    function getVar(Index: Integer): TLapeLocalVar; virtual;
     function getVarCount: Integer; virtual;
     function getTotalSize: SizeInt; virtual;
     function getTotalParamSize: SizeInt; virtual;
@@ -516,22 +515,22 @@ type
     function hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
     function hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
 
-    function getTempVar(VarType: TLapeType): TLapeStackTempVar; virtual;
+    function getTempVar(VarType: TLapeType): TLapeTempVar; virtual;
     procedure addDeclaration(Decl: TLapeDeclaration); override;
-    function addVar(StackVar: TLapeStackVar): TLapeStackVar; overload; virtual;
-    function addVar(VarType: TLapeType; Name: lpString = ''): TLapeStackVar; overload; virtual;
-    function addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString = ''): TLapeStackVar; overload; virtual;
-    function addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeStackVar; overload; virtual;
+    function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; overload; virtual;
+    function addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
+    function addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
+    function addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar; overload; virtual;
 
-    function inheritVar(StackVar: TLapeStackVar): TLapeStackVar; virtual;
-    function getInheritedVar(StackVar: TLapeStackVar): TLapeStackVar; virtual;
+    function inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
+    function getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
 
     function addWith(AWith: TLapeWithDeclRec): Integer; virtual;
     procedure delWith(ACount: Integer); virtual;
 
-    property VarStack: TLapeVarStack read FVarStack;
+    property LocalVars: TLapeLocalVarList read FLocalVars;
     property WithStack: TLapeWithDeclarationList read FWithStack;
-    property Vars[Index: Integer]: TLapeStackVar read getVar; default;
+    property Vars[Index: Integer]: TLapeLocalVar read getVar; default;
     property VarCount: Integer read getVarCount;
     property TotalSize: SizeInt read getTotalSize;
     property TotalParamSize: SizeInt read getTotalParamSize;
@@ -548,7 +547,7 @@ type
     constructor Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
 
     procedure addDeclaration(Decl: TLapeDeclaration); override;
-    function addVar(StackVar: TLapeStackVar): TLapeStackVar; override;
+    function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; override;
     property ManagingList: TLapeManagingDeclaration read FManagingList;
   end;
 
@@ -559,13 +558,13 @@ type
 
   TLapeCodeEmitter = class(TLapeCodeEmitterBase)
   public
-    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
 
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer; overload; virtual;
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer; overload; virtual;
@@ -641,15 +640,15 @@ type
     function addGlobalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; virtual;
     function addManagedDecl(ADecl: TLapeDeclaration): TLapeDeclaration; virtual;
     function addManagedType(AType: TLapeType): TLapeType; virtual;
-    function addStackVar(VarType: TLapeType; Name: lpString): TLapeStackVar; virtual;
+    function addStackVar(VarType: TLapeType; Name: lpString): TLapeLocalVar; virtual;
 
     function getConstant(Value: lpString; BaseType: ELapeBaseType = ltString): TLapeGlobalVar; overload; virtual;
     function getConstant(Value: Int64; BaseType: ELapeBaseType = ltUnknown): TLapeGlobalVar; overload; virtual;
     function getLabel(CodePos: Integer): TLapeGlobalVar; virtual;
 
     procedure getDestVar(var Dest, Res: TResVar; Op: EOperator); virtual;
-    function getTempVar(VarType: ELapeBaseType): TLapeStackTempVar; overload; virtual;
-    function getTempVar(VarType: TLapeType): TLapeStackTempVar; overload; virtual;
+    function getTempVar(VarType: ELapeBaseType): TLapeTempVar; overload; virtual;
+    function getTempVar(VarType: TLapeType): TLapeTempVar; overload; virtual;
     function getArgsVar(Count: Integer): TResVar; virtual;
     function getValueArgsVar(Size: Integer): TResVar; virtual;
     procedure setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
@@ -706,8 +705,8 @@ const
   TypeID_Unknown = Ord(Low(ELapeBaseType)) - 1;
   TypeID_User = Ord(High(ELapeBaseType)) + 1;
 
-  NullResVar:  TResVar = (VarType: nil; VarPos: (isPointer: False; Offset: 0; MemPos: mpNone;  GlobalVar: nil));
-  VarResVar:   TResVar = (VarType: nil; VarPos: (isPointer: False; Offset: 0; MemPos: mpVar;   StackVar : nil));
+  NullResVar:  TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpNone;  GlobalVar: nil));
+  VarResVar:   TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpLocal; LocalVar : nil));
 
   NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil);
   NullWithDecl: TLapeWithDeclRec = (WithVar: nil; WithType: nil);
@@ -932,7 +931,7 @@ end;
 
 function ValidFieldName(Field: TResVar): Boolean; overload;
 begin
-  Result := (Field.VarPos.MemPos = mpMem) and Field.isConstant and Field.HasType() and (Field.VarType.BaseType = ltString) and (Field.VarPos.GlobalVar.Ptr <> nil);
+  Result := (Field.VarPos.MemPos = mpGlobal) and Field.isConstant and Field.HasType() and (Field.VarType.BaseType = ltString) and (Field.VarPos.GlobalVar.Ptr <> nil);
 end;
 
 function IsMethod(typ: TLapeType): Boolean;
@@ -964,18 +963,18 @@ end;
 
 function TResVar.getReadable: Boolean;
 begin
-  if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
+  if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     Result := VarPos.GlobalVar.Readable
-  else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
-    Result := VarPos.StackVar.Readable
+  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+    Result := VarPos.LocalVar.Readable
   else
     Result := True;
 end;
 
 function TResVar.getWriteable: Boolean;
 begin
-  Result := ((VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) and VarPos.GlobalVar.Writeable) or
-    ((VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) and VarPos.StackVar.Writeable);
+  Result := ((VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) and VarPos.GlobalVar.Writeable) or
+    ((VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) and VarPos.LocalVar.Writeable);
 end;
 
 function TResVar.getConstant: Boolean;
@@ -989,18 +988,19 @@ begin
   if (AVar <> nil) then
   begin
     Result.VarType := AVar.VarType;
-    if (AVar is TLapeStackVar) then
+    if (AVar is TLapeLocalVar) then
     begin
-      Result.VarPos.MemPos := mpVar;
-      Result.VarPos.StackVar := AVar as TLapeStackVar;
+      if (AVar is TLapeParameterVar) and (TLapeParameterVar(AVar).ParType in Lape_RefParams) then
+        Result.VarPos.MemPos := mpLocalPointer
+      else
+        Result.VarPos.MemPos := mpLocal;
+      Result.VarPos.LocalVar := AVar as TLapeLocalVar;
     end
     else if (AVar is TLapeGlobalVar) then
     begin
-      Result.VarPos.MemPos := mpMem;
+      Result.VarPos.MemPos := mpGlobal;
       Result.VarPos.GlobalVar := AVar as TLapeGlobalVar;
     end;
-    if (AVar is TLapeParameterVar) then
-      Result.VarPos.isPointer := (TLapeParameterVar(AVar).ParType in Lape_RefParams);
   end;
 end;
 
@@ -1012,23 +1012,23 @@ end;
 function TResVar.InScope(AStack: TLapeStackInfo; Pos: PDocPos = nil): TResVar;
 begin
   Result := Self;
-  if (VarPos.MemPos = mpVar) and (AStack <> nil) and (VarPos.StackVar.Stack <> AStack.VarStack) then
+  if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (AStack <> nil) and (VarPos.LocalVar.Stack <> AStack.LocalVars) then
   begin
-    Result.VarPos.StackVar := AStack.getInheritedVar(VarPos.StackVar);
-    Result.VarPos.isPointer := True;
-    if (Result.VarPos.StackVar = nil) then
+    Result.VarPos.LocalVar := AStack.getInheritedVar(VarPos.LocalVar);
+    Result.VarPos.MemPos := mpLocalPointer;
+    if (Result.VarPos.LocalVar = nil) then
       if (Pos <> nil) then
         LapeException(lpeParentOutOfScope, Pos^)
       else
-        LapeException(lpeParentOutOfScope, VarPos.StackVar.DocPos);
+        LapeException(lpeParentOutOfScope, VarPos.LocalVar.DocPos);
   end;
 end;
 
 procedure TResVar.IncOffset(Offset: Integer);
 begin
-  if VarPos.isPointer or ((VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil)) then
+  if (VarPos.MemPos = mpLocalPointer) or ((VarPos.MemPos = mpLocal) and (VarPos.LocalVar <> nil)) then
     Inc(VarPos.Offset, Offset)
-  else if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
+  else if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     Inc(PtrInt(VarPos.GlobalVar.FPtr), Offset);
 end;
 
@@ -1045,18 +1045,18 @@ end;
 
 procedure TResVar.setReadable(AReadable: Boolean);
 begin
-  if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
+  if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     VarPos.GlobalVar.Readable := AReadable
-  else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
-    VarPos.StackVar.Readable := AReadable;
+  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+    VarPos.LocalVar.Readable := AReadable;
 end;
 
 procedure TResVar.setWriteable(AWriteable: Boolean);
 begin
-  if (VarPos.MemPos = mpMem) and (VarPos.GlobalVar <> nil) then
+  if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     VarPos.GlobalVar.Writeable := AWriteable
-  else if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) then
-    VarPos.StackVar.Writeable := AWriteable;
+  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+    VarPos.LocalVar.Writeable := AWriteable;
 end;
 
 procedure TResVar.setConstant(AConst: Boolean);
@@ -1190,7 +1190,7 @@ begin
   Writeable := Other.Writeable;
 end;
 
-procedure TLapeStackVar.setStack(Stack: TLapeVarStack);
+procedure TLapeLocalVar.setStack(Stack: TLapeLocalVarList);
 begin
   if (Stack <> FStack) then
   begin
@@ -1202,7 +1202,7 @@ begin
   end;
 end;
 
-function TLapeStackVar.getOffset: Integer;
+function TLapeLocalVar.getOffset: Integer;
 var
   i: Integer;
 begin
@@ -1220,19 +1220,19 @@ begin
   Result := -1;
 end;
 
-constructor TLapeStackVar.Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
+constructor TLapeLocalVar.Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
 begin
   inherited Create(AVarType, AName, ADocPos, AList);
   setStack(AStack);
 end;
 
-destructor TLapeStackVar.Destroy;
+destructor TLapeLocalVar.Destroy;
 begin
   setStack(nil);
   inherited;
 end;
 
-constructor TLapeStackTempVar.Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
+constructor TLapeTempVar.Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
 begin
   inherited;
   isConstant := False;
@@ -1256,21 +1256,21 @@ begin
   Result := (not (FParType in Lape_RefParams)) and inherited;
 end;
 
-constructor TLapeParameterVar.Create(AParType: ELapeParameterType; AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
+constructor TLapeParameterVar.Create(AParType: ELapeParameterType; AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
 begin
   inherited Create(AVarType, AStack, AName, ADocPos, AList);
   FParType := AParType;
   isConstant := (FParType in Lape_ConstParams);
 end;
 
-constructor TLapeStackInheritedVar.Create(AParent: TLapeStackVar; AStack: TLapeVarStack; AList: TLapeDeclarationList = nil);
+constructor TLapeInheritedVar.Create(AParent: TLapeLocalVar; AStack: TLapeLocalVarList; AList: TLapeDeclarationList = nil);
 begin
   Assert(AParent <> nil);
-  Assert(not (AParent is TLapeStackTempVar));
+  Assert(not (AParent is TLapeTempVar));
 
-  if (AParent is TLapeStackInheritedVar) then
+  if (AParent is TLapeInheritedVar) then
   begin
-    Create(TLapeStackInheritedVar(AParent).Parent, AStack, AList);
+    Create(TLapeInheritedVar(AParent).Parent, AStack, AList);
     Name := '!' + Name;
     Exit;
   end
@@ -1892,14 +1892,14 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
 
     tmpVar := NullResVar;
     CastVar := NullResVar;
-    CastVar.VarPos.MemPos := mpVar;
+    CastVar.VarPos.MemPos := mpLocal;
     if DoRight then
       CastVar.VarType := Left.VarType
     else
       CastVar.VarType := Right.VarType;
 
     try
-      CastVar.VarPos.StackVar := FCompiler.getTempVar(CastVar.VarType);
+      CastVar.VarPos.LocalVar := FCompiler.getTempVar(CastVar.VarType);
       try
         if DoRight then
           Res := Left.VarType.Eval(op, Dest, Left, CastVar.VarType.Eval(op_Assign, tmpVar, CastVar, Right, [], Offset, Pos), Flags, Offset, Pos)
@@ -1974,8 +1974,8 @@ begin
   Result.VarType := EvalRes(Op, Right.VarType, Flags);
   if (op = op_Addr) and (not Left.Writeable) then
     if (lefConstAddress in Flags) and (
-       ((Left.VarPos.MemPos = mpVar) and (not (Left.VarPos.StackVar is TLapeStackTempVar))) or
-       ((Left.VarPos.MemPos = mpMem) and (Left.VarPos.GlobalVar.Name <> '')))
+       ((Left.VarPos.MemPos in [mpLocal, mpLocalPointer]) and (not (Left.VarPos.LocalVar is TLapeTempVar))) or
+       ((Left.VarPos.MemPos = mpGlobal) and (Left.VarPos.GlobalVar.Name <> '')))
     then
       Result.VarType := FCompiler.getPointerType(Self, True)
     else
@@ -2025,8 +2025,8 @@ begin
     else
       FCompiler.Emitter._Eval(EvalProc, Result, Left, Right, Offset, Pos);
 
-    if (op = op_Deref) then
-      Result.VarPos.isPointer := (Result.VarPos.MemPos = mpVar);
+    if (op = op_Deref) and (Result.VarPos.MemPos = mpLocal) then
+      Result.VarPos.MemPos := mpLocalPointer;
   finally
     if Result.HasType() and (Result.VarType.ClassType = TLapeType) and (Result.VarType.BaseType = ltUnknown) then
       FreeAndNil(Result.VarType);
@@ -2071,7 +2071,7 @@ begin
   Assert(AVar.VarType = Self);
   if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) or (not NeedFinalization) then
     Exit;
-  if (AVar.VarPos.MemPos = mpMem) and (AVar.VarPos.GlobalVar <> nil) and FullNil(AVar.VarPos.GlobalVar.Ptr, Size) then
+  if (AVar.VarPos.MemPos = mpGlobal) and (AVar.VarPos.GlobalVar <> nil) and FullNil(AVar.VarPos.GlobalVar.Ptr, Size) then
     Exit;
 
   wasConstant := not AVar.Writeable;
@@ -2081,7 +2081,7 @@ begin
   tmpVar := NullResVar;
   EmptyVar := NullResVar;
   EmptyVar.VarType := Self;
-  EmptyVar.VarPos.MemPos := mpMem;
+  EmptyVar.VarPos.MemPos := mpGlobal;
   if UseCompiler and (FCompiler <> nil) then
     EmptyVar.VarPos.GlobalVar := FCompiler.addManagedDecl(NewGlobalVarP()) as TLapeGlobalVar
   else
@@ -2090,7 +2090,7 @@ begin
   try
     if UseCompiler and (FCompiler <> nil) then
       Eval(op_Assign, tmpVar, AVar, EmptyVar, [], Offset, Pos)
-    else if (AVar.VarPos.MemPos = mpMem) and (AVar.VarPos.GlobalVar <> nil) then
+    else if (AVar.VarPos.MemPos = mpGlobal) and (AVar.VarPos.GlobalVar <> nil) then
       EvalConst(op_Assign, AVar.VarPos.GlobalVar, EmptyVar.VarPos.GlobalVar, []);
   finally
     if (not UseCompiler) or (FCompiler = nil) then
@@ -2388,7 +2388,7 @@ begin
     end else
     begin
       if HasType() and (FPType.Size <> 1) then
-        if (Right.VarPos.MemPos = mpMem) and Right.Readable then
+        if (Right.VarPos.MemPos = mpGlobal) and Right.Readable then
           IndexVar := _ResVar.New(FCompiler.getConstant(Right.VarPos.GlobalVar.AsInteger * FPType.Size))
         else
           IndexVar :=
@@ -3335,7 +3335,7 @@ var
   Method: TLapeGlobalVar;
 begin
   Assert(Left.VarType = Self);
-  if (Op = op_Index) and (Right.VarPos.MemPos = mpMem) and Right.HasType() and
+  if (Op = op_Index) and (Right.VarPos.MemPos = mpGlobal) and Right.HasType() and
       Right.isConstant and (Right.VarType.BaseType in LapeIntegerTypes)
   then
   begin
@@ -3369,14 +3369,14 @@ begin
   FWithDeclRec := AWithDeclRec;
 end;
 
-function TLapeStackInfo.getVar(Index: Integer): TLapeStackVar;
+function TLapeStackInfo.getVar(Index: Integer): TLapeLocalVar;
 begin
-  Result := FVarStack[Index];
+  Result := FLocalVars[Index];
 end;
 
 function TLapeStackInfo.getVarCount: Integer;
 begin
-  Result := FVarStack.Count;
+  Result := FLocalVars.Count;
 end;
 
 function TLapeStackInfo.getTotalSize: SizeInt;
@@ -3384,8 +3384,8 @@ var
   i: Integer;
 begin
   Result := 0;
-  for i := 0 to FVarStack.Count - 1 do
-    Result := Result + FVarStack[i].Size;
+  for i := 0 to FLocalVars.Count - 1 do
+    Result := Result + FLocalVars[i].Size;
 end;
 
 function TLapeStackInfo.getTotalParamSize: SizeInt;
@@ -3393,9 +3393,9 @@ var
   i: Integer;
 begin
   Result := 0;
-  for i := 0 to FVarStack.Count - 1 do
-    if (FVarStack[i] is TLapeParameterVar) then
-      Result := Result + FVarStack[i].Size;
+  for i := 0 to FLocalVars.Count - 1 do
+    if (FLocalVars[i] is TLapeParameterVar) then
+      Result := Result + FLocalVars[i].Size;
 end;
 
 function TLapeStackInfo.getTotalNoParamSize: SizeInt;
@@ -3403,9 +3403,9 @@ var
   i: Integer;
 begin
   Result := 0;
-  for i := 0 to FVarStack.Count - 1 do
-    if (not (FVarStack[i] is TLapeParameterVar)) then
-      Result := Result + FVarStack[i].Size;
+  for i := 0 to FLocalVars.Count - 1 do
+    if (not (FLocalVars[i] is TLapeParameterVar)) then
+      Result := Result + FLocalVars[i].Size;
 end;
 
 function TLapeStackInfo.getInitialization: Boolean;
@@ -3415,8 +3415,8 @@ begin
   if ForceInitialization then
     Exit(True);
 
-  for i := 0 to FVarStack.Count - 1 do
-    if FVarStack[i].NeedInitialization then
+  for i := 0 to FLocalVars.Count - 1 do
+    if FLocalVars[i].NeedInitialization then
       Exit(True);
   Result := False;
 end;
@@ -3425,8 +3425,8 @@ function TLapeStackInfo.getFinalization: Boolean;
 var
   i: Integer;
 begin
-  for i := 0 to FVarStack.Count - 1 do
-    if FVarStack[i].NeedFinalization then
+  for i := 0 to FLocalVars.Count - 1 do
+    if FLocalVars[i].NeedFinalization then
       Exit(True);
   Result := False;
 end;
@@ -3436,7 +3436,7 @@ begin
   inherited Create(nil, False);
 
   Owner := AOwner;
-  FVarStack := TLapeVarStack.Create(nil, dupAccept, False);
+  FLocalVars := TLapeLocalVarList.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
   FreeVars := ManageVars;
   CodePos := -1;
@@ -3448,12 +3448,12 @@ destructor TLapeStackInfo.Destroy;
 var
   i: Integer;
 begin
-  for i := FVarStack.Count - 1 downto 0 do
+  for i := FLocalVars.Count - 1 downto 0 do
     if FreeVars then
-      FVarStack[i].Free()
+      FLocalVars[i].Free()
     else
-      FVarStack[i].Stack := nil;
-  FVarStack.Free();
+      FLocalVars[i].Stack := nil;
+  FLocalVars.Free();
   FWithStack.Free();
 
   inherited;
@@ -3505,11 +3505,11 @@ end;
 
 // A new temporary of VarType. Temporaries are never reused: each lives until its frame ends, so nothing needs to say
 // when one is free.
-function TLapeStackInfo.getTempVar(VarType: TLapeType): TLapeStackTempVar;
+function TLapeStackInfo.getTempVar(VarType: TLapeType): TLapeTempVar;
 begin
   if (VarType = nil) then
     Exit(nil);
-  Result := addVar(VarType) as TLapeStackTempVar;
+  Result := addVar(VarType) as TLapeTempVar;
 end;
 
 procedure TLapeStackInfo.addDeclaration(Decl: TLapeDeclaration);
@@ -3523,26 +3523,26 @@ begin
   end;
 end;
 
-function TLapeStackInfo.addVar(StackVar: TLapeStackVar): TLapeStackVar;
+function TLapeStackInfo.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
-  if (StackVar = nil) then
+  if (LocalVar = nil) then
     Exit(nil);
-  Assert(StackVar.Size > 0);
+  Assert(LocalVar.Size > 0);
 
-  StackVar.Stack := FVarStack;
-  Result := StackVar;
-  addDeclaration(StackVar);
+  LocalVar.Stack := FLocalVars;
+  Result := LocalVar;
+  addDeclaration(LocalVar);
 end;
 
-function TLapeStackInfo.addVar(VarType: TLapeType; Name: lpString = ''): TLapeStackVar;
+function TLapeStackInfo.addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar;
 begin
   if (Name = '') then
-    Result := addVar(TLapeStackTempVar.Create(VarType, nil, Name))
+    Result := addVar(TLapeTempVar.Create(VarType, nil, Name))
   else
-    Result := addVar(TLapeStackVar.Create(VarType, nil, Name));
+    Result := addVar(TLapeLocalVar.Create(VarType, nil, Name));
 end;
 
-function TLapeStackInfo.addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString): TLapeStackVar;
+function TLapeStackInfo.addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString): TLapeLocalVar;
 begin
   if (VarType = nil) then
     Result := addVar(TLapeParameterVar.Create(ParType, VarType, nil, Name))
@@ -3550,30 +3550,30 @@ begin
     Result := addVar(TLapeParameterVar.Create(ParType, VarType, nil, Name, @VarType._DocPos));
 end;
 
-function TLapeStackInfo.addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeStackVar;
+function TLapeStackInfo.addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar;
 begin
   Result := addVar(ParType, VarType, 'Self');
 end;
 
-function TLapeStackInfo.inheritVar(StackVar: TLapeStackVar): TLapeStackVar;
+function TLapeStackInfo.inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
-  Assert(StackVar <> nil);
-  Assert(StackVar.Stack <> VarStack);
-  Result := addVar(TLapeStackInheritedVar.Create(StackVar, nil));
+  Assert(LocalVar <> nil);
+  Assert(LocalVar.Stack <> LocalVars);
+  Result := addVar(TLapeInheritedVar.Create(LocalVar, nil));
 end;
 
-function TLapeStackInfo.getInheritedVar(StackVar: TLapeStackVar): TLapeStackVar;
+function TLapeStackInfo.getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 var
   i: Integer;
 begin
-  if (StackVar = nil) then
+  if (LocalVar = nil) then
     Exit(nil)
-  else if (StackVar.Stack = VarStack) then
-    Exit(StackVar);
+  else if (LocalVar.Stack = LocalVars) then
+    Exit(LocalVar);
 
-  for i := 0 to FVarStack.Count - 1 do
-    if (FVarStack[i] is TLapeStackInheritedVar) and (TLapeStackInheritedVar(FVarStack[i]).Parent = StackVar) then
-      Exit(FVarStack[i]);
+  for i := 0 to FLocalVars.Count - 1 do
+    if (FLocalVars[i] is TLapeInheritedVar) and (TLapeInheritedVar(FLocalVars[i]).Parent = LocalVar) then
+      Exit(FLocalVars[i]);
 
   Result := nil;
 end;
@@ -3605,7 +3605,7 @@ begin
   FManagingList.addSubDeclaration(Decl);
 end;
 
-function TLapeDeclStack.addVar(StackVar: TLapeStackVar): TLapeStackVar;
+function TLapeDeclStack.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
   Result := nil;
   LapeException(lpeImpossible);
@@ -3616,39 +3616,20 @@ begin
   LapeException(lpeImpossible);
 end;
 
-type
-  EMyMemoryPos = (mmpNone, mmpPtr, mmpVar, mmpPVar);
-function getMemoryPos(AVar: TVarPos): EMyMemoryPos; {$IFDEF Lape_Inline}inline;{$ENDIF}
-begin
-  Result := mmpNone;
-  case AVar.MemPos of
-    mpMem:
-      if AVar.isPointer then
-        LapeException(lpeImpossible)
-      else
-        Result := mmpPtr;
-    mpVar:
-      if AVar.isPointer then
-        Result := mmpPVar
-      else
-        Result := mmpVar;
-  end;
-end;
-
-function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(ACodePos.HasType());
 
-  case getMemoryPos(ACodePos.VarPos) of
-    mmpVar: Result := _CallScript_Var(ACodePos.VarPos.StackVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPVar: Result := _CallScript_PVar(ACodePos.VarPos.StackVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPtr: Result := _CallScript_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+  case ACodePos.VarPos.MemPos of
+    mpLocal: Result := _CallScript_Var(ACodePos.VarPos.LocalVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mpLocalPointer: Result := _CallScript_PVar(ACodePos.VarPos.LocalVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mpGlobal: Result := _CallScript_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
 end;
 
-function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3656,20 +3637,20 @@ begin
   Result := _CallScript(ACodePos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(AMemPos.HasType());
 
-  case getMemoryPos(AMemPos.VarPos) of
-    mmpVar: Result := _CallImported_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPVar: Result := _CallImported_PVar(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPtr: Result := _CallImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+  case AMemPos.VarPos.MemPos of
+    mpLocal: Result := _CallImported_Var(AMemPos.VarPos.LocalVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mpLocalPointer: Result := _CallImported_PVar(AMemPos.VarPos.LocalVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mpGlobal: Result := _CallImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
 end;
 
-function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3677,10 +3658,10 @@ begin
   Result := _CallImportedProc(AMemPos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   e: Boolean;
-  MVOffset, RVOffset: TVarStackOffset;
+  MVOffset, RVOffset: TFrameOffset;
   MPOffset, RPOffset: TPointerOffset;
   MPtr, RPtr: Pointer;
 begin
@@ -3689,42 +3670,42 @@ begin
   e := False;
 
   with AMemPos.VarPos do
-    case getMemoryPos(AMemPos.VarPos) of
-      mmpVar: MVOffset := StackVar.Offset + Offset;
-      mmpPVar: begin MVOffset := StackVar.Offset; MPOffset := Offset; end;
-      mmpPtr: MPtr := GlobalVar.Ptr;
+    case AMemPos.VarPos.MemPos of
+      mpLocal: MVOffset := LocalVar.Offset + Offset;
+      mpLocalPointer: begin MVOffset := LocalVar.Offset; MPOffset := Offset; end;
+      mpGlobal: MPtr := GlobalVar.Ptr;
       else e := True;
     end;
   with AResPos.VarPos do
-    case getMemoryPos(AResPos.VarPos) of
-      mmpVar: RVOffset := StackVar.Offset + Offset;
-      mmpPVar: begin RVOffset := StackVar.Offset; RPOffset := Offset; end;
-      mmpPtr: RPtr := GlobalVar.Ptr;
+    case AResPos.VarPos.MemPos of
+      mpLocal: RVOffset := LocalVar.Offset + Offset;
+      mpLocalPointer: begin RVOffset := LocalVar.Offset; RPOffset := Offset; end;
+      mpGlobal: RPtr := GlobalVar.Ptr;
       else e := True;
     end;
   if e then
     LapeException(lpeInvalidEvaluation);
 
-  case getMemoryPos(AMemPos.VarPos) of
-    mmpVar: case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _CallImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _CallImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+  case AMemPos.VarPos.MemPos of
+    mpLocal: case AResPos.VarPos.MemPos of
+      mpLocal: Result := _CallImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mpLocalPointer: Result := _CallImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
       else Result := _CallImported_Var_Ptr(MVOffset, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
-    mmpPVar: case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _CallImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _CallImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+    mpLocalPointer: case AResPos.VarPos.MemPos of
+      mpLocal: Result := _CallImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mpLocalPointer: Result := _CallImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
       else Result := _CallImported_PVar_Ptr(MVOffset, MPOffset, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
-    else case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _CallImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _CallImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+    else case AResPos.VarPos.MemPos of
+      mpLocal: Result := _CallImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mpLocalPointer: Result := _CallImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
       else Result := _CallImported_Ptr_Ptr(MPtr, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
   end;
 end;
 
-function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3739,10 +3720,10 @@ begin
   if (Cond.VarType.Size <> 1) then
     LapeException(lpeInvalidEvaluation);
 
-  case getMemoryPos(Cond.VarPos) of
-    mmpVar: Result := _JmpRIf_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-    mmpPtr: Result := _JmpRIf_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-    mmpPVar: Result := _JmpRIf_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
+  case Cond.VarPos.MemPos of
+    mpLocal: Result := _JmpRIf_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Offset, Pos);
+    mpGlobal: Result := _JmpRIf_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
+    mpLocalPointer: Result := _JmpRIf_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
@@ -3763,10 +3744,10 @@ begin
   if (Cond.VarType.Size <> 1) then
     LapeException(lpeInvalidEvaluation);
 
-  case getMemoryPos(Cond.VarPos) of
-    mmpVar: Result := _JmpRIfNot_Var(Jmp, Cond.VarPos.StackVar.Offset + Cond.VarPos.Offset, Offset, Pos);
-    mmpPtr: Result := _JmpRIfNot_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
-    mmpPVar: Result := _JmpRIfNot_PVar(Jmp, Cond.VarPos.StackVar.Offset, Cond.VarPos.Offset, Offset, Pos);
+  case Cond.VarPos.MemPos of
+    mpLocal: Result := _JmpRIfNot_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Offset, Pos);
+    mpGlobal: Result := _JmpRIfNot_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Offset, Pos);
+    mpLocalPointer: Result := _JmpRIfNot_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
@@ -3782,7 +3763,7 @@ end;
 
 function TLapeCodeEmitter._Eval(AProc: TLapeEvalProc; Dest, Left, Right: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
-  d, l, r: EMyMemoryPos;
+  d, l, r: EMemoryPos;
   e: Boolean;
 begin
   Assert({$IFNDEF FPC}@{$ENDIF}AProc <> nil);
@@ -3790,80 +3771,80 @@ begin
   if (not Left.HasType()) then
     Left.VarType := Dest.VarType;
 
-  d := getMemoryPos(Dest.VarPos);
-  l := getMemoryPos(Left.VarPos);
-  r := getMemoryPos(Right.VarPos);
+  d := Dest.VarPos.MemPos;
+  l := Left.VarPos.MemPos;
+  r := Right.VarPos.MemPos;
   e := False;
 
   case d of
-    mmpPtr: case l of
-      mmpPtr: case r of
-        mmpNone: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+    mpGlobal: case l of
+      mpGlobal: case r of
+        mpNone: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
-      mmpVar: case r of
-        mmpNone: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+      mpLocal: case r of
+        mpNone: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
-      mmpPVar: case r of
-        mmpNone: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-      else e := True;
-    end;
-    mmpVar: case l of
-      mmpPtr: case r of
-        mmpNone: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_VarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_VarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-      mmpVar: case r of
-        mmpNone: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_VarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_VarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
-        else e := True;
-      end;
-      mmpPVar: case r of
-        mmpNone: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_VarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_VarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+      mpLocalPointer: case r of
+        mpNone: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       else e := True;
     end;
-    mmpPVar: case l of
-      mmpPtr: case r of
-        mmpNone: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PVarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PVarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+    mpLocal: case l of
+      mpGlobal: case r of
+        mpNone: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_VarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_VarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
-      mmpVar: case r of
-        mmpNone: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PVarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PVarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+      mpLocal: case r of
+        mpNone: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_VarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_VarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
-      mmpPVar: case r of
-        mmpNone: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval_PVarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval_PVarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+      mpLocalPointer: case r of
+        mpNone: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_VarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_VarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        else e := True;
+      end;
+      else e := True;
+    end;
+    mpLocalPointer: case l of
+      mpGlobal: case r of
+        mpNone: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PVarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PVarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        else e := True;
+      end;
+      mpLocal: case r of
+        mpNone: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PVarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PVarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        else e := True;
+      end;
+      mpLocalPointer: case r of
+        mpNone: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mpGlobal: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mpLocal: Result := _Eval_PVarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mpLocalPointer: Result := _Eval_PVarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       else e := True;
@@ -4177,11 +4158,11 @@ begin
   Result := addManagedDecl(AType) as TLapeType;
 end;
 
-function TLapeCompilerBase.addStackVar(VarType: TLapeType; Name: lpString): TLapeStackVar;
+function TLapeCompilerBase.addStackVar(VarType: TLapeType; Name: lpString): TLapeLocalVar;
 begin
   Assert(FStackInfo <> nil);
   Result := FStackInfo.addVar(VarType, Name);
-  Assert(not (Result is TLapeStackTempVar));
+  Assert(not (Result is TLapeTempVar));
 end;
 
 function TLapeCompilerBase.getConstant(Value: lpString; BaseType: ELapeBaseType): TLapeGlobalVar;
@@ -4233,23 +4214,24 @@ begin
     else
       with Res, VarPos do
       begin
-        MemPos := mpVar;
+        Assert(MemPos <> mpLocalPointer);
+        MemPos := mpLocal;
         if (op = op_Deref) then
-          StackVar := getTempVar(ltPointer)
+          LocalVar := getTempVar(ltPointer)
         else
-          StackVar := getTempVar(Res.VarType);
-        StackVar.isConstant := True;
+          LocalVar := getTempVar(Res.VarType);
+        LocalVar.isConstant := True;
       end;
     Dest := NullResVar;
   end;
 end;
 
-function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType): TLapeStackTempVar;
+function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType): TLapeTempVar;
 begin
   Result := getTempVar(FBaseTypes[VarType]);
 end;
 
-function TLapeCompilerBase.getTempVar(VarType: TLapeType): TLapeStackTempVar;
+function TLapeCompilerBase.getTempVar(VarType: TLapeType): TLapeTempVar;
 begin
   Result := FStackInfo.getTempVar(VarType);
 end;
@@ -4353,9 +4335,9 @@ begin
     else
       Result := Stack.getDeclaration(AName, bTrue, CheckWith);
 
-    if (Result is TLapeStackVar) and (TLapeStackVar(Result).Stack <> AStackInfo.VarStack) then
+    if (Result is TLapeLocalVar) and (TLapeLocalVar(Result).Stack <> AStackInfo.LocalVars) then
     begin
-      Result := AStackInfo.getInheritedVar(TLapeStackVar(Result));
+      Result := AStackInfo.getInheritedVar(TLapeLocalVar(Result));
       if (Result = nil) then
         LapeExceptionFmt(lpeDeclarationOutOfScope, [AName]);
     end;

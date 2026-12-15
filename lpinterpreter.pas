@@ -55,10 +55,10 @@ type
     FRunning: TInitBool;
 
     // Frames never move: each is after its caller's in one block, made once.
-    FVarStack: TByteArray;
+    FFrameStack: TByteArray;
     FFrame: PByte;
-    FVarStackTop: PByte;
-    FVarStackEnd: PByte;
+    FFrameStackTop: PByte;
+    FFrameStackEnd: PByte;
 
     FTryStack: TTryStack;
     FTryStackPos: UInt32;
@@ -66,7 +66,7 @@ type
     FCallStack: TCallStack;
     FCallStackPos: UInt32;
 
-    FDefVarStackSize: SizeUInt;
+    FDefFrameStackSize: SizeUInt;
     FDefTryStackSize: SizeUInt;
     FDefCallStackSize: SizeUInt;
 
@@ -109,7 +109,7 @@ type
   public
     constructor Create(Emitter: TLapeCodeEmitter); reintroduce;
 
-    procedure Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
+    procedure Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
 
     procedure Resume;
     procedure Pause;
@@ -119,12 +119,12 @@ type
     property isStopped: Boolean read getStopped;
     property isPaused: Boolean read getPaused;
 
-    property DefVarStackSize: SizeUInt read FDefVarStackSize write FDefVarStackSize;
+    property DefFrameStackSize: SizeUInt read FDefFrameStackSize write FDefFrameStackSize;
     property DefTryStackSize: SizeUInt read FDefTryStackSize write FDefTryStackSize;
     property DefCallStackSize: SizeUInt read FDefCallStackSize write FDefCallStackSize;
   end;
 
-procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialVarStack: TByteArray = nil; const InitialJump: TCodePos = 0);
+procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialFrame: TByteArray = nil; const InitialJump: TCodePos = 0);
 
 implementation
 
@@ -218,22 +218,22 @@ begin
 
   FEmitter := Emitter;
 
-  FDefVarStackSize := 4*1024*1024;
+  FDefFrameStackSize := 4*1024*1024;
   FDefTryStackSize := 128;
   FDefCallStackSize := 128;
 end;
 
 function TLapeCodeRunner.ReserveStack(const Size: SizeUInt): PByte;
 begin
-  if (Size > PtrUInt(FVarStackEnd - FVarStackTop)) then
+  if (Size > PtrUInt(FFrameStackEnd - FFrameStackTop)) then
     LapeException(lpeOutOfStackRange);
-  Result := FVarStackTop;
-  Inc(FVarStackTop, Size);
+  Result := FFrameStackTop;
+  Inc(FFrameStackTop, Size);
 end;
 
 function TLapeCodeRunner.PopCall: PByte;
 begin
-  FVarStackTop := FFrame;
+  FFrameStackTop := FFrame;
   Dec(FCallStackPos);
   FFrame := FCallStack[FCallStackPos].CallerFrame;
   Result := FCallStack[FCallStackPos].CalledFrom;
@@ -664,25 +664,25 @@ begin
   FCode := Code;
 end;
 
-procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
+procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
 var
   i: Integer;
   Error: lpException;
 begin
-  if (SizeUInt(Length(FVarStack)) <> FDefVarStackSize) then
-    SetLength(FVarStack, FDefVarStackSize);
+  if (SizeUInt(Length(FFrameStack)) <> FDefFrameStackSize) then
+    SetLength(FFrameStack, FDefFrameStackSize);
   if (SizeUInt(Length(FTryStack)) < FDefTryStackSize) then
     SetLength(FTryStack, FDefTryStackSize);
   if (SizeUInt(Length(FCallStack)) < FDefCallStackSize) then
     SetLength(FCallStack, FDefCallStackSize);
 
-  if (Length(InitialVarStack) > Length(FVarStack)) then
+  if (Length(InitialFrame) > Length(FFrameStack)) then
     LapeException(lpeOutOfStackRange);
-  FFrame := PByte(FVarStack);
-  FVarStackTop := FFrame + Length(InitialVarStack);
-  FVarStackEnd := FFrame + Length(FVarStack);
-  if (Length(InitialVarStack) > 0) then
-    Move(InitialVarStack[0], FFrame^, Length(InitialVarStack));
+  FFrame := PByte(FFrameStack);
+  FFrameStackTop := FFrame + Length(InitialFrame);
+  FFrameStackEnd := FFrame + Length(FFrameStack);
+  if (Length(InitialFrame) > 0) then
+    Move(InitialFrame[0], FFrame^, Length(InitialFrame));
 
   FRunning := bTrue;
 
@@ -739,11 +739,11 @@ begin
   FRunning := bFalse;
 end;
 
-procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialVarStack: TByteArray; const InitialJump: TCodePos);
+procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialFrame: TByteArray; const InitialJump: TCodePos);
 begin
   with TLapeCodeRunner.Create(Emitter) do
   try
-    Run(InitialJump, InitialVarStack);
+    Run(InitialJump, InitialFrame);
   finally
     Free();
   end;

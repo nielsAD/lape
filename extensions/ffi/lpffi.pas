@@ -670,7 +670,7 @@ begin
   finally
     Free();
   end
-  else if (AVar.VarPos.MemPos <> mpMem) then
+  else if (AVar.VarPos.MemPos <> mpGlobal) then
     LapeException(lpeImpossible)
   else
     FreeAndNil(TObject(AVar.VarPos.GlobalVar.Ptr^));

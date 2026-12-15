@@ -316,17 +316,17 @@ type
   __TLapeTree_Operator = class(TLapeTree_Operator);
   __TLapeTree_ResVar = class(TLapeTree_ResVar);
 
-function VarOffset(AVar: TResVar): TVarStackOffset;
+function VarOffset(AVar: TResVar): TFrameOffset;
 begin
-  Assert((AVar.VarPos.MemPos = mpVar) and (not AVar.VarPos.isPointer));
-  Result := AVar.VarPos.StackVar.Offset + AVar.VarPos.Offset;
+  Assert(AVar.VarPos.MemPos = mpLocal);
+  Result := AVar.VarPos.LocalVar.Offset + AVar.VarPos.Offset;
 end;
 
 function CompileInterpreterCall(Node: TLapeTree_DestExprBase; Op: opCode; ResType: TLapeType;
   Param: TResVar; ParamType: TLapeType; var Offset: Integer; Pos: PDocPos): TResVar;
 var
   ParamVar, tmpVar: TResVar;
-  ParamOffset: TVarStackOffset;
+  ParamOffset: TFrameOffset;
 begin
   Node.Dest := NullResVar;
 
@@ -2428,7 +2428,7 @@ begin
 
   if (ResVar.VarType is TLapeType_Label) then
   begin
-    if ResVar.Readable or (ResVar.VarPos.MemPos <> mpMem) or (not ResVar.VarPos.GlobalVar.isNull()) then
+    if ResVar.Readable or (ResVar.VarPos.MemPos <> mpGlobal) or (not ResVar.VarPos.GlobalVar.isNull()) then
       LapeException(lpeInvalidLabel, [FParams[0]]);
 
     PCodeOffset(ResVar.VarPos.GlobalVar.Ptr)^ := Offset;
@@ -2574,7 +2574,7 @@ begin
 
   Param := FParams[0].Compile(Offset);
 
-  if (Param.VarPos.MemPos = mpMem) then
+  if (Param.VarPos.MemPos = mpGlobal) then
   begin
     if (Param.VarPos.GlobalVar.Ptr = nil) then
       LapeException(lpeImpossible, DocPos);

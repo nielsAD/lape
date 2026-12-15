@@ -399,8 +399,8 @@ begin
       Result := Left;
       Result.VarType :=FieldType;
       case Left.VarPos.MemPos of
-        mpMem: Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(Left.VarPos.GlobalVar.Ptr) + Offset))));
-        mpVar: Result.IncOffset(Offset);
+        mpGlobal: Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(Left.VarPos.GlobalVar.Ptr) + Offset))));
+        mpLocal, mpLocalPointer: Result.IncOffset(Offset);
         else LapeException(lpeImpossible);
       end;
       Result.CopyFlags(Left);
@@ -423,7 +423,7 @@ begin
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
-        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -470,7 +470,7 @@ begin
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
         Dest := NullResVar;
 
-        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
         if (op = op_cmp_NotEqual) then
           FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
       end;
@@ -492,7 +492,7 @@ begin
 
         tmpVar := Result;
         tmpVar := LeftVar.VarType.Eval(op_cmp_Equal, tmpVar, LeftVar, RightVar, [], Offset, Pos);
-        if (tmpVar.VarPos.MemPos <> Result.VarPos.MemPos) or (tmpVar.VarPos.StackVar <> Result.VarPos.StackVar) then
+        if (tmpVar.VarPos.MemPos <> Result.VarPos.MemPos) or (tmpVar.VarPos.LocalVar <> Result.VarPos.LocalVar) then
           Result.VarType.Eval(op_Assign, Dest, Result, tmpVar, [], Offset, Pos);
         LoopOffset[i] := FCompiler.Emitter._JmpRIfNot(0, Result, Offset, Pos);
 
@@ -522,12 +522,12 @@ begin
     FieldVar := AVar;
     FieldVar.VarType := FFieldMap.ItemsI[i].FieldType;
     case FieldVar.VarPos.MemPos of
-      mpMem:
+      mpGlobal:
         if UseCompiler and (FCompiler <> nil) then
           FieldVar.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset))))
         else
           FieldVar.VarPos.GlobalVar := FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset));
-      mpVar: FieldVar.IncOffset(FFieldMap.ItemsI[i].Offset);
+      mpLocal, mpLocalPointer: FieldVar.IncOffset(FFieldMap.ItemsI[i].Offset);
       else LapeException(lpeImpossible);
     end;
 
@@ -536,7 +536,7 @@ begin
     else if NeedFinalization then
       FieldVar.VarType.Finalize(FieldVar, Offset, UseCompiler, Pos);
   finally
-    if ((not UseCompiler) or (FCompiler = nil)) and (FieldVar.VarPos.MemPos = mpMem) and (FieldVar.VarPos.GlobalVar <> nil) then
+    if ((not UseCompiler) or (FCompiler = nil)) and (FieldVar.VarPos.MemPos = mpGlobal) and (FieldVar.VarPos.GlobalVar <> nil) then
       FreeAndNil(FieldVar.VarPos.GlobalVar);
   end;
 end;

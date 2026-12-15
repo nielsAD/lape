@@ -2484,7 +2484,7 @@ function TLapeCompiler.ParseMethodHeader(out Name: lpString; addToScope: Boolean
 
   procedure addVar(ParType: ELapeParameterType; VarType: TLapeType; AVar: lpString);
   var
-    StackVar: TLapeStackVar;
+    LocalVar: TLapeLocalVar;
   begin
     if addToScope then
       if (FStackInfo = nil) then
@@ -2493,9 +2493,9 @@ function TLapeCompiler.ParseMethodHeader(out Name: lpString; addToScope: Boolean
         LapeExceptionFmt(lpeDuplicateDeclaration, [AVar], Tokenizer.DocPos)
       else
       begin
-        StackVar := FStackInfo.addVar(ParType, VarType, AVar);
+        LocalVar := FStackInfo.addVar(ParType, VarType, AVar);
         if (lcoHints in FOptions) then
-          StackVar.Used := duFalse;
+          LocalVar.Used := duFalse;
       end;
   end;
 
@@ -2678,7 +2678,7 @@ var
     if (not isExternal) then
     begin
       FStackInfo.addSelfVar(Param, VarType);
-      FStackInfo.VarStack.MoveItem(FStackInfo.VarStack.Count - 1, 0);
+      FStackInfo.LocalVars.MoveItem(FStackInfo.LocalVars.Count - 1, 0);
     end;
   end;
 
@@ -2695,11 +2695,11 @@ var
       end;
   end;
 
-  procedure InheritVarStack(AMethod: TLapeType_Method; AStackInfo: TLapeStackInfo; Count: Integer; addToScope: Boolean);
+  procedure InheritLocalVars(AMethod: TLapeType_Method; AStackInfo: TLapeStackInfo; Count: Integer; addToScope: Boolean);
   var
     i: Integer;
     Param: TLapeParameter;
-    SVar: TLapeStackVar;
+    SVar: TLapeLocalVar;
   begin
     if (AMethod = nil) or (AStackInfo = nil) or (AStackInfo.VarCount < Count) then
       Exit;
@@ -2707,7 +2707,7 @@ var
     for i := 0 to Count - 1 do
     begin
       SVar := AStackInfo[i];
-      if (SVar is TLapeStackTempVar) or (SVar.Name = '') then
+      if (SVar is TLapeTempVar) or (SVar.Name = '') then
         Continue;
 
       Param := NullParameter;
@@ -2725,7 +2725,7 @@ var
       if addToScope then
       begin
         FStackInfo.inheritVar(SVar);
-        FStackInfo.VarStack.MoveItem(FStackInfo.VarStack.Count - 1, i);
+        FStackInfo.LocalVars.MoveItem(FStackInfo.LocalVars.Count - 1, i);
       end;
     end;
   end;
@@ -2736,7 +2736,7 @@ var
       Exit(AMethod);
 
     AMethod := TLapeType_Method.Create(AMethod);
-    InheritVarStack(AMethod, AStackInfo, AStackInfo.VarCount, True);
+    InheritLocalVars(AMethod, AStackInfo, AStackInfo.VarCount, True);
     Result := TLapeType_Method(addManagedType(AMethod));
   end;
 
@@ -2752,7 +2752,7 @@ var
     NewMethod := TLapeType_Method.Create(AMethod);
 
     if MethodOfObject(AMethod) then
-      InheritVarStack(NewMethod, FStackInfo, 1, False);
+      InheritLocalVars(NewMethod, FStackInfo, 1, False);
 
     for i := 0 to NewMethod.Params.Count - 1 do
     begin

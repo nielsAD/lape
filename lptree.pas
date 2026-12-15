@@ -2278,8 +2278,8 @@ var
     NullVar := NullResVar;
     Temp := NullResVar;
     Temp.VarType := Param.VarType;
-    Temp.VarPos.MemPos := mpVar;
-    Temp.VarPos.StackVar := FCompiler.getTempVar(Param.VarType);
+    Temp.VarPos.MemPos := mpLocal;
+    Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
     ParamVar := Param.VarType.Eval(op_Assign, NullVar, Temp, ParamVar, [lefAssigningParam], Offset, @Self._DocPos);
@@ -2420,7 +2420,7 @@ var
     if (Header.ParamSize = 0) then
       FCompiler.Emitter._CallScript(IdentVar, 0, 0, Offset, @Self._DocPos)
     else
-      FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+      FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
   end;
 
   // An imported method gets the block as its PParamArray, and a function's Result apart: where the call's value goes
@@ -2434,7 +2434,7 @@ var
     if (Header.Res = nil) then
     begin
       Dest := NullResVar;
-      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
       Exit;
     end;
 
@@ -2457,7 +2457,7 @@ var
       end;
     end;
 
-    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
   end;
 
   function DoMethod(var Vars: TResVarArray; IsScriptMethod: Boolean): TResVar;
@@ -3138,7 +3138,7 @@ begin
 
   FResType := FResVar.VarType;
   FRes := FResVar.VarPos.GlobalVar;
-  if (FResVar.VarPos.MemPos = mpMem) and (FResVar.VarPos.GlobalVar <> nil) and FResVar.VarPos.GlobalVar.Readable then
+  if (FResVar.VarPos.MemPos = mpGlobal) and (FResVar.VarPos.GlobalVar <> nil) and FResVar.VarPos.GlobalVar.Readable then
     FConstant := bTrue
   else
     FConstant := bFalse;
@@ -3153,7 +3153,7 @@ end;
 
 function TLapeTree_ResVar.Evaluate: TLapeGlobalVar;
 begin
-  if (FResVar.VarPos.MemPos <> mpMem) then
+  if (FResVar.VarPos.MemPos <> mpGlobal) then
     LapeException(lpeInvalidEvaluation, DocPos)
   else
     Result := inherited;
@@ -3242,7 +3242,7 @@ end;
 function TLapeTree_WithVar.isConstant: Boolean;
 begin
   Result := (FWithDeclRec.WithVar <> nil) and
-    (FWithDeclRec.WithVar^.VarPos.MemPos = mpMem) and
+    (FWithDeclRec.WithVar^.VarPos.MemPos = mpGlobal) and
     (FWithDeclRec.WithVar^.VarPos.GlobalVar <> nil) and
     FWithDeclRec.WithVar^.VarPos.GlobalVar.Readable;
 end;
