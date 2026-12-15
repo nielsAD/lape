@@ -5,12 +5,19 @@ type
     x, y: Integer;
   end;
   TPointArray = array of TPoint;
+  TEnum = (eFirst, eSecond);
 
 var str: String;
 var arr: TPointArray;
 var i: Int32;
 var v: Variant;
 var rec: TPoint;
+var wb: WordBool;
+var lb: LongBool;
+var p: Pointer;
+var d: Double;
+var c: Char;
+var e: TEnum;
 begin
   // string
   str := '';
@@ -76,4 +83,69 @@ begin
     Assert(rec <> [])
   else
     Assert(rec = []);
+
+  // bools wider than a byte, with only high bits set
+  wb := WordBool($100);
+  if wb then
+    Assert(Int16(wb) <> 0)
+  else
+    Assert(Int16(wb) = 0);
+  lb := LongBool($10000);
+  if lb then
+    Assert(Int32(lb) <> 0)
+  else
+    Assert(Int32(lb) = 0);
+  lb := False;
+  if lb then
+    Assert(Int32(lb) <> 0)
+  else
+    Assert(Int32(lb) = 0);
+
+  // pointer
+  p := nil;
+  if p then
+    Assert(p <> nil)
+  else
+    Assert(p = nil);
+  p := @i;
+  if p then
+    Assert(p <> nil)
+  else
+    Assert(p = nil);
+
+  // real
+  d := 0;
+  if d then
+    Assert(d <> 0)
+  else
+    Assert(d = 0);
+  d := 0.5;
+  if d then
+    Assert(d <> 0)
+  else
+    Assert(d = 0);
+
+  // char
+  c := #0;
+  if c then
+    Assert(c <> #0)
+  else
+    Assert(c = #0);
+  c := 'a';
+  if c then
+    Assert(c <> #0)
+  else
+    Assert(c = #0);
+
+  // enum
+  e := eFirst;
+  if e then
+    Assert(e <> eFirst)
+  else
+    Assert(e = eFirst);
+  e := eSecond;
+  if e then
+    Assert(e <> eFirst)
+  else
+    Assert(e = eFirst);
 end;

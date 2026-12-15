@@ -1,0 +1,51 @@
+type
+  TRec = record
+    i: Int32;
+    s: string;
+  end;
+
+var
+  NotZero: Int32;
+
+procedure Dirty(n: Int32);
+var
+  i: Int32;
+  s: string;
+  r: TRec;
+begin
+  if (i <> 0) or (s <> '') or (r.i <> 0) or (r.s <> '') then
+    Inc(NotZero);
+  i := n;
+  s := IntToStr(n);
+  r.i := n;
+  r.s := s;
+  if (n > 0) then
+    Dirty(n - 1);
+end;
+
+procedure ByValue(s: string; r: TRec);
+begin
+  s := s + '!';
+  r.s := r.s + '?';
+end;
+
+var
+  i: Int32;
+  s: string;
+  r: TRec;
+begin
+  // The second call gets the frames the first one left values in.
+  Dirty(10);
+  Dirty(10);
+  WriteLn('frames that did not start zeroed: ', NotZero);
+
+  // Each call's args are moved out of the args block, which must be left zeroed for the next call.
+  for i := 1 to 100 do
+  begin
+    s := IntToStr(i);
+    r.s := s;
+    ByValue(s, r);
+    ByValue(IntToStr(i), r);
+  end;
+  WriteLn('caller kept its values: ', s, ', ', r.s);
+end.

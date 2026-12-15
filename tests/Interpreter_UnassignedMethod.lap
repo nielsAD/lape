@@ -1,0 +1,47 @@
+type
+  TProc = procedure;
+  TFunc = function(x: Int32): Int32;
+  THolder = record
+    p: TProc;
+  end;
+
+var
+  GlobalProc: TProc;
+  GlobalFunc: TFunc;
+  Holder: THolder;
+  PHolder: ^THolder;
+
+procedure Locals();
+var
+  LocalProc: TProc;
+begin
+  try
+    LocalProc();
+  except
+    WriteLn('local: ', GetExceptionMessage());
+  end;
+end;
+
+begin
+  try
+    GlobalProc();
+  except
+    WriteLn('global: ', GetExceptionMessage());
+  end;
+
+  try
+    WriteLn(GlobalFunc(1));
+  except
+    WriteLn('global function: ', GetExceptionMessage());
+  end;
+
+  PHolder := @Holder;
+  try
+    PHolder^.p();
+  except
+    WriteLn('through a pointer: ', GetExceptionMessage());
+  end;
+
+  Locals();
+  WriteLn('still running');
+end.

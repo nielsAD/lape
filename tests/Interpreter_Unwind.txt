@@ -1,0 +1,35 @@
+finally of level 0
+finally of level 1
+finally of level 2
+finally of level 3
+caught raised three calls deep
+body 1
+finally 1
+finally 2
+body 3
+finally 3
+finally 4
+after the loop
+finally of the exit
+caught second
+exit from a try: 12
+caught at level 0, raising it again
+caught at level 1, raising it again
+caught at level 2, raising it again
+caught raised again
+except of body
+finally after the except
+after the try
+except of body
+finally after the except
+caught from the except
+inner: inner
+outer again: outer
+caught in the loop 1
+caught in the loop 2
+caught inside the finally
+caught pending
+caught from level 0
+caught 2000 deep raises
+caught "x" is an invalid integer
+still running

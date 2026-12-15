@@ -1,0 +1,5 @@
+global: Invalid jump
+global function: Invalid jump
+through a pointer: Invalid jump
+local: Invalid jump
+still running

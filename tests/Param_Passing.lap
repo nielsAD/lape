@@ -43,11 +43,34 @@ end;
 function MakeRec(a: Int32; s: string): TRec; begin Result.a := a; Result.s := s; Result.arr := [a, a]; end;
 function Concat(Depth: Int32; s: string): string; begin if (Depth = 0) then Exit(s); Result := Concat(Depth - 1, s + IntToStr(Depth)) + '|' + s; end;
 
+// Params and results of each size, mixed so that each param is at a different place in the args block
+type
+  TSmall = record a, b, c: Int8; end;
+  TLetters = set of (lA, lB, lC);
+
+procedure Mixed(a: Int8; b: Double; c: Int8; d: string; e: Int16; f: Int64; g: Single; h: Boolean; i: Char; j: ShortString; k: TLetters; l: Variant; m: TSmall);
+begin
+  WriteLn('Mixed: ', a, ' ', Round(b * 100), ' ', c, ' ', d, ' ', e, ' ', f, ' ', Round(g * 100), ' ', h, ' ', i, ' ', j, ' ', k, ' ', l, ' ', m.a, m.b, m.c);
+end;
+
+function Inc8(x: Int8): Int8; begin Result := x + 1; end;
+function Inc16(x: Int16): Int16; begin Result := x + 1; end;
+function Inc64(x: Int64): Int64; begin Result := x + 1; end;
+function HalfS(x: Single): Single; begin Result := x / 2; end;
+function HalfD(x: Double): Double; begin Result := x / 2; end;
+function Flip(x: Boolean): Boolean; begin Result := not x; end;
+function NextChar(x: Char): Char; begin Result := Succ(x); end;
+function Shout(x: ShortString): ShortString; begin Result := x + '!'; end;
+function AddB(x: TLetters): TLetters; begin Result := x + [lB]; end;
+function Twice(x: Variant): Variant; begin Result := x * 2; end;
+function Bump(x: TSmall): TSmall; begin Result.a := x.a + 1; Result.b := x.b + 1; Result.c := x.c + 1; end;
+
 var
   i: Int32;
   s: string;
   r: TRec;
   rs: array of TRec;
+  sm: TSmall;
 begin
   gr := MakeRec(1, 'gr');
   Value(g, gs, gr, ['x', 'y']);
@@ -71,4 +94,10 @@ begin
   i := 10; g := 20;
   WriteLn('Nested: ', Nested(i, g), ' / ', i, ' ', g);
   WriteLn('Concat: ', Concat(3, 's'));
+
+  sm.a := 1; sm.b := 2; sm.c := 3;
+  Mixed(-100, 1.5, 100, 'str', -12345, $123456789A, 2.25, True, 'z', 'short', [lA, lC], 'variant', sm);
+  sm := Bump(sm);
+  WriteLn('Results: ', Inc8(-100), ' ', Inc16(-12345), ' ', Inc64($123456789A), ' ', Round(HalfS(4.5) * 100), ' ', Round(HalfD(2.5) * 100), ' ', Flip(True), ' ',
+    NextChar('a'), ' ', Shout('short'), ' ', AddB([lA]), ' ', Twice(21), ' ', sm.a, sm.b, sm.c);
 end.

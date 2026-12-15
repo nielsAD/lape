@@ -1,0 +1,223 @@
+procedure Level(n: Int32);
+begin
+  try
+    if (n = 0) then
+      raise 'raised three calls deep'
+    else
+      Level(n - 1);
+    WriteLn('WRONG: after the raise ', n);
+  finally
+    WriteLn('finally of level ', n);
+  end;
+end;
+
+procedure LoopWithTry();
+var
+  i: Int32;
+begin
+  for i := 1 to 5 do
+  try
+    if (i = 2) then
+      Continue;
+    if (i = 4) then
+      Break;
+    WriteLn('body ', i);
+  finally
+    WriteLn('finally ', i);
+  end;
+  WriteLn('after the loop');
+
+  try
+    Exit;
+  finally
+    WriteLn('finally of the exit');
+  end;
+  WriteLn('WRONG: after the exit');
+end;
+
+procedure RaiseInFinally();
+begin
+  try
+    try
+      raise 'first';
+    finally
+      raise 'second';
+    end;
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+end;
+
+function ExitFromTry(): Int32;
+begin
+  Result := 1;
+  try
+    Exit(2);
+  finally
+    Result := Result + 10;
+  end;
+end;
+
+procedure ReRaise(n: Int32);
+begin
+  try
+    if (n = 0) then
+      raise 'raised again'
+    else
+      ReRaise(n - 1);
+  except
+    WriteLn('caught at level ', n, ', raising it again');
+    raise;
+  end;
+end;
+
+procedure ExceptAndFinally(RaiseInExcept: Boolean);
+begin
+  try
+    try
+      raise 'body';
+    except
+      WriteLn('except of ', GetExceptionMessage());
+      if RaiseInExcept then
+        raise 'from the except';
+    finally
+      WriteLn('finally after the except');
+    end;
+    WriteLn('after the try');
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+end;
+
+procedure NestedHandled();
+begin
+  try
+    raise 'outer';
+  except
+    try
+      raise 'inner';
+    except
+      WriteLn('inner: ', GetExceptionMessage());
+    end;
+    WriteLn('outer again: ', GetExceptionMessage());
+  end;
+end;
+
+procedure LeaveExcept();
+var
+  i: Int32;
+begin
+  for i := 1 to 3 do
+  try
+    raise 'in the loop ' + IntToStr(i);
+  except
+    WriteLn('caught ', GetExceptionMessage());
+    if (i = 2) then
+      Break;
+  end;
+
+  try
+    raise 'before the exit';
+  except
+    Exit;
+  end;
+  WriteLn('WRONG: after the exit');
+end;
+
+procedure RaiseAndCatch();
+begin
+  try
+    raise 'inside the finally';
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+end;
+
+procedure PendingInFinally();
+begin
+  try
+    try
+      raise 'pending';
+    finally
+      RaiseAndCatch();
+    end;
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+end;
+
+procedure NoTry(n: Int32);
+var
+  s: string;
+begin
+  s := 'level ' + IntToStr(n);
+  if (n = 0) then
+    raise 'from ' + s;
+  NoTry(n - 1);
+  WriteLn('WRONG: after the raise ', s);
+end;
+
+procedure Deep(n: Int32);
+begin
+  if (n = 0) then
+    raise 'deep';
+  Deep(n - 1);
+end;
+
+procedure ImportedRaise(n: Int32);
+begin
+  if (n = 0) then
+    StrToInt('x');
+  ImportedRaise(n - 1);
+end;
+
+var
+  i, Count: Int32;
+
+begin
+  try
+    Level(3);
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+
+  LoopWithTry();
+  RaiseInFinally();
+  WriteLn('exit from a try: ', ExitFromTry());
+
+  try
+    ReRaise(2);
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+
+  ExceptAndFinally(False);
+  ExceptAndFinally(True);
+  NestedHandled();
+  LeaveExcept();
+  PendingInFinally();
+
+  try
+    NoTry(3);
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+
+  // Frames or try entries left behind by unwinding would run out of stack.
+  Count := 0;
+  for i := 1 to 2000 do
+  try
+    Deep(1000);
+  except
+    Inc(Count);
+  end;
+  WriteLn('caught ', Count, ' deep raises');
+
+  try
+    ImportedRaise(3);
+  except
+    WriteLn('caught ', GetExceptionMessage());
+  end;
+
+  WriteLn('still running');
+end.
