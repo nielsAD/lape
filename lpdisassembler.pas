@@ -66,11 +66,11 @@ var
     _WriteLn(Format(s, args));
   end;
 
-  procedure DoGetInterpreterInfo;
+  procedure DoInterpreterCall(const Name: string);
   begin
-    with POC_InterpreterInfo(PtrUInt(Code) + ocSize)^ do
-      _WriteLn('GetInterpreterInfo %d VarStack[VarStackPos + %d] VarStack[VarStackPos + %d]', [Ord(Kind), VOffsetD, VOffsetS]);
-    Inc(Code, ocSize + SizeOf(TOC_InterpreterInfo));
+    with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+      _WriteLn('%s VarStack[VarStackPos + %d] VarStack[VarStackPos + %d]', [Name, VOffsetD, VOffsetS]);
+    Inc(Code, ocSize + SizeOf(TOC_InterpreterCall));
   end;
 
   procedure DoDynArrayRangeCheck; {$IFDEF Lape_Inline}inline;{$ENDIF}

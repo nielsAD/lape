@@ -7,63 +7,63 @@
 }
 {%MainUnit lpinterpreter.pas}
 
-procedure DoJmpR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpR(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
-  JumpToRelative(PCodeOffset(PtrUInt(Code) + ocSize)^);
+  Result := Code + PCodeOffset(PtrUInt(Code) + ocSize)^;
 end;
 
 //jump relative if
-procedure DoJmpRIf_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIf_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Var(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(FFrame + VarStackOffset)^ <> 0) then
-      JumpToRelative(Offset)
+    if (PUInt8(Frame + VarStackOffset)^ <> 0) then
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_Var) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_Var) + ocSize;
 end;
 
-procedure DoJmpRIf_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIf_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Ptr(PtrUInt(Code) + ocSize)^ do
     if (PUInt8(Ptr)^ <> 0) then
-      JumpToRelative(Offset)
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_Ptr) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_Ptr) + ocSize;
 end;
 
-procedure DoJmpRIf_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIf_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_PVar(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(PtrInt(PPointer(FFrame + VarStackOffset)^) + PointerOffset)^ <> 0) then
-      JumpToRelative(Offset)
+    if (PUInt8(PtrInt(PPointer(Frame + VarStackOffset)^) + PointerOffset)^ <> 0) then
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_PVar) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_PVar) + ocSize;
 end;
 
 //jump relative if not
-procedure DoJmpRIfNot_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIfNot_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Var(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(FFrame + VarStackOffset)^ = 0) then
-      JumpToRelative(Offset)
+    if (PUInt8(Frame + VarStackOffset)^ = 0) then
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_Var) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_Var) + ocSize;
 end;
 
-procedure DoJmpRIfNot_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIfNot_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Ptr(PtrUInt(Code) + ocSize)^ do
     if (PUInt8(Ptr)^ = 0) then
-      JumpToRelative(Offset)
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_Ptr) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_Ptr) + ocSize;
 end;
 
-procedure DoJmpRIfNot_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function DoJmpRIfNot_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_PVar(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(PtrInt(PPointer(FFrame + VarStackOffset)^) + PointerOffset)^ = 0) then
-      JumpToRelative(Offset)
+    if (PUInt8(PtrInt(PPointer(Frame + VarStackOffset)^) + PointerOffset)^ = 0) then
+      Result := Code + Offset
     else
-      Inc(Code, SizeOf(TOC_JmpR_PVar) + ocSize);
+      Result := Code + SizeOf(TOC_JmpR_PVar) + ocSize;
 end;

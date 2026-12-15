@@ -31,6 +31,7 @@ procedure _LapeRaiseStringWithDocPos(const Params: PParamArray); {$IFDEF Lape_CD
 procedure _LapeAssert(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 procedure _LapeAssertMsg(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 procedure _LapeRangeCheck(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+procedure _LapeDocPosToStr(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 
 procedure _LapeGetMem(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 procedure _LapeAllocMem(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -575,6 +576,24 @@ procedure _LapeRangeCheck(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{
 begin
   if (PSizeInt(Params^[0])^ < PSizeInt(Params^[1])^) or (PSizeInt(Params^[0])^ > PSizeInt(Params^[2])^) then
     LapeExceptionFmt(lpeIndexOutOfRange, [PSizeInt(Params^[0])^, PSizeInt(Params^[1])^, PSizeInt(Params^[2])^]);
+end;
+
+procedure _LapeDocPosToStr(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+var
+  Pos: PDocPos;
+begin
+  Pos := PPointer(Params^[0])^;
+  if (Pos = nil) then
+  begin
+    PlpString(Result)^ := 'Unknown';
+    Exit;
+  end;
+
+  PlpString(Result)^ := '';
+  if (Pos^.Line > 0) and (Pos^.Col > 0) then
+    PlpString(Result)^ := 'Line ' + lpString(IntToStr(Pos^.Line)) + ', Column ' + lpString(IntToStr(Pos^.Col));
+  if (Pos^.FileName <> '') then
+    PlpString(Result)^ := PlpString(Result)^ + ' in file "' + Pos^.FileName + '"';
 end;
 
 procedure _LapeGetMem(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

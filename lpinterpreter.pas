@@ -3,7 +3,7 @@
   Project: Lape (https://github.com/nielsAD/lape)
   License: Mozilla Public License (http://mozilla.org/MPL/2.0)
 
-  Opcodes and bytecode interpreter.
+  The bytecode interpreter.
 }
 unit lpinterpreter;
 
@@ -70,7 +70,44 @@ type
     FDefTryStackSize: SizeUInt;
     FDefCallStackSize: SizeUInt;
 
+    // RunLoop saves its position here as each instruction starts, so an exception can be handled from it.
+    FCode: PByte;
+    FCodeBase: PByte;
+
+    FPreviousException: record
+      Exists: Boolean;
+      Msg: lpString;
+      Loc: TDocPos;
+    end;
+
     function ReserveStack(const Size: SizeUInt): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function ScriptDocPos(At: PByte): PDocPos;
+    function HandleException: PByte;
+    function HandleSafeJump(const Code: PByte): PByte;
+    function DoExceptionMessage(const Code: PByte): PByte;
+    function DoExceptionLocation(const Code: PByte): PByte;
+    function DoCallerAddress(const Code: PByte): PByte;
+    function DoIsScriptMethod(const Code: PByte): PByte;
+    function DoScriptMethodName(const Code: PByte): PByte;
+    function DoCallStack(const Code: PByte): PByte;
+    function DoReRaiseException(const Code: PByte): PByte;
+    function DoFrame(const Code: PByte): PByte;
+    function DoJmpVar(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoJmpSafe(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoJmpSafeR(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoIncTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoDecTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoEndTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoCatchException(const Code: PByte): PByte;
+    function DoIncCall(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
+    function DoDecCall(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoDecCall_EndTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoIncCall_Var(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoIncCall_PVar(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoIncCall_Ptr(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+
+    procedure RunLoop;
+
 
     function getRunning: Boolean;
     function getPaused: Boolean;
@@ -101,10 +138,13 @@ uses
   lpmessages;
 
 {$OverflowChecks Off}
+{$CODEALIGN PROC=64, JUMP=32, LOOP=32}
 
 {$i extensions/fastzero.inc}
 
 const
+  // Its ocNone leaves the loop.
+  opNone: opCode = ocNone;
   InEmptyJump: TInJump = (JumpException: nil; JumpSafe: nil);
 
 function GetStackTrace(Emitter: TLapeCodeEmitter; StackTraceInfo: TStackTraceInfo; Pos: PDocPos): lpString;
@@ -168,7 +208,7 @@ end;
 
 function IsLapeException(const E: Exception): Boolean;
 begin
-  Result := (E <> nil) and (E.ClassType = lpException) and (lpException(e).DocPos.Col <> NullDocPos.Col) and (lpException(e).DocPos.Line <> NullDocPos.Line);
+  Result := (E <> nil) and (E.ClassType = lpException) and (lpException(E).DocPos.Col <> NullDocPos.Col) and (lpException(E).DocPos.Line <> NullDocPos.Line);
 end;
 
 // Code Lape generated (helpers, methods added with addGlobalFunc or addDelayedCode) is in a file whose name starts
@@ -212,358 +252,404 @@ begin
   Inc(FVarStackTop, Size);
 end;
 
-procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
-const
-  opNone: opCode = ocNone;
+// Where the instruction at At is in the script. In code Lape generated, that's where the script called into it.
+function TLapeCodeRunner.ScriptDocPos(At: PByte): PDocPos;
 var
-  Code: PByte;
-  CodeBase: PByte;
-  CodeUpper: PByte;
-
-  PreviousException: record
-    Exists: Boolean;
-    Msg: lpString;
-    Loc: TDocPos;
-  end;
-
-  procedure JumpToRelative(const Offset: TCodeOffset); {$IFDEF Lape_Inline}inline;{$ENDIF}
+  i: Integer;
+begin
+  Result := FEmitter.DocPosAt(At - FCodeBase);
+  i := FCallStackPos;
+  while (Result <> nil) and IsInternalDocPos(Result^) and (i > 0) do
   begin
-    Inc(Code, Offset);
+    Dec(i);
+    Result := FEmitter.DocPosAt(FCallStack[i].CalledFrom - FCodeBase);
   end;
+end;
 
-  procedure HandleException;
-  begin
-    if (FTryStackPos > 0) then
-    begin
-      Dec(FTryStackPos);
-      Code := FTryStack[FTryStackPos].Jmp;
-    end else
-      raise FInJump.JumpException.Obj;
-  end;
-
-  procedure HandleSafeJump; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    IsEndJump: Boolean;
-  begin
-    IsEndJump := (CodeBase = PByte(PtrUInt(FInJump.JumpSafe) - EndJump));
-
-    while (FTryStackPos > 0) and (IsEndJump or (FTryStack[FTryStackPos - 1].Jmp < FInJump.JumpSafe)) and (FTryStack[FTryStackPos - 1].JmpFinally = nil) do
-      Dec(FTryStackPos);
-
-    if (FTryStackPos > 0) and (IsEndJump or (FTryStack[FTryStackPos - 1].Jmp < FInJump.JumpSafe)) and  (FTryStack[FTryStackPos - 1].JmpFinally <> nil) then
-    begin
-      Assert(IsEndJump or (FTryStack[FTryStackPos - 1].JmpFinally >= Code));
-      Dec(FTryStackPos);
-      Code := FTryStack[FTryStackPos].JmpFinally;
-    end
-    else if (CodeBase = PByte(PtrUInt(FInJump.JumpSafe) - EndJump)) then
-      Code := @opNone
-    else
-    begin
-      Code := FInJump.JumpSafe;
-      FInJump.JumpSafe := nil;
-    end;
-  end;
-
-  // GetExceptionMessage, GetCallerAddress, DumpCallStack, ...: writes the state of the interpreter Kind names to the
-  // result variable.
-  // Where the instruction at At is in the script. In code Lape generated, that's where the script called into it.
-  function ScriptDocPos(At: PByte): PDocPos;
-  var
-    i: Integer;
-  begin
-    Result := FEmitter.DocPosAt(At - CodeBase);
-    i := FCallStackPos;
-    while (Result <> nil) and IsInternalDocPos(Result^) and (i > 0) do
-    begin
-      Dec(i);
-      Result := FEmitter.DocPosAt(FCallStack[i].CalledFrom - CodeBase);
-    end;
-  end;
-
-  procedure DoGetInterpreterInfo;
-  var
-    Dest, Param: Pointer;
-    Check: PtrUInt;
-    StackTraceInfo: TStackTraceInfo;
-    SkipCalls, i: Integer;
-    Pos: PDocPos;
-  begin
-    with POC_InterpreterInfo(PtrUInt(Code) + ocSize)^ do
-    begin
-      Dest := FFrame + VOffsetD;
-      Param := FFrame + VOffsetS;
-
-      case Kind of
-        iiExceptionMessage:
-          if PreviousException.Exists then
-            PlpString(Dest)^ := PreviousException.Msg
-          else
-            PlpString(Dest)^ := '';
-
-        iiExceptionLocation:
-          if PreviousException.Exists then
-            PPointer(Dest)^ := @PreviousException.Loc
-          else
-            PPointer(Dest)^ := nil;
-
-        iiExceptionLocationStr:
-          if PreviousException.Exists then
-            with PreviousException.Loc do
-            begin
-              PlpString(Dest)^ := '';
-              if (Line > 0) and (Col > 0) then
-                PlpString(Dest)^ := 'Line ' + IntToStr(Line) + ', Column ' + IntToStr(Col);
-              if (FileName <> '') then
-                PlpString(Dest)^ := PlpString(Dest)^ + ' in file "' + FileName + '"';
-            end
-          else
-            PlpString(Dest)^ := 'Unknown';
-
-        iiCallerAddress:
-          if (FCallStackPos < 2) then
-            PPointer(Dest)^ := nil
-          else
-            PPointer(Dest)^ := Pointer(FCallStack[FCallStackPos - 2].Address);
-
-        iiIsScriptMethod:
-          begin
-            Check := PtrUInt(CodeBase) + PtrUInt(PCodePos(Param)^);
-            PBoolean(Dest)^ := (Check >= PtrUInt(CodeBase)) and (Check < PtrUInt(CodeUpper)) and (opCodeP(Check)^ = ocFrame);
-          end;
-
-        iiScriptMethodName:
-          {$IFDEF Delphi}
-          PShortString(Dest)^ := UTF8EncodeToShortString(FEmitter.CodePointerName[PCodePos(Param)^]);
-          {$ELSE}
-          PShortString(Dest)^ := FEmitter.CodePointerName[PCodePos(Param)^];
-          {$ENDIF}
-
-        iiCallStack:
-          begin
-            SkipCalls := PInt32(Param)^;
-            if (SkipCalls >= 0) and (SkipCalls <= Integer(FCallStackPos)) then
-            begin
-              SetLength(StackTraceInfo, Integer(FCallStackPos) - SkipCalls);
-              for i := 0 to High(StackTraceInfo) do
-              begin
-                StackTraceInfo[i].Address := FCallStack[i].Address;
-                StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
-              end;
-
-              if (SkipCalls > 0) then
-                Pos := FEmitter.DocPosAt(FCallStack[Integer(FCallStackPos) - SkipCalls].CalledFrom - CodeBase)
-              else
-                Pos := FEmitter.DocPosAt(Code - CodeBase);
-
-              PlpString(Dest)^ := GetStackTrace(FEmitter, StackTraceInfo, Pos);
-            end;
-          end;
-      end;
-    end;
-
-    Inc(Code, ocSize + SizeOf(TOC_InterpreterInfo));
-  end;
-
-  procedure DoReRaiseException;
-  begin
-    Inc(Code, ocSize);
-
-    if (not PreviousException.Exists) then
-      LapeException(lpeImpossible)
-    else
-      LapeException(PreviousException.Msg, PreviousException.Loc);
-  end;
-
-  procedure DoCatchException;
-  begin
-    if (FInJump.JumpException <> nil) then
-    begin
-      PreviousException.Exists := True;
-
-      if IsLapeException(FInJump.JumpException.Obj) then
-      begin
-        PreviousException.Msg := lpException(FInJump.JumpException.Obj).Error;
-        PreviousException.Loc := lpException(FInJump.JumpException.Obj).DocPos;
-      end else
-      begin
-        PreviousException.Msg := FInJump.JumpException.Obj.Message;
-        if (FInJump.JumpException.Pos <> nil) then
-          PreviousException.Loc := FInJump.JumpException.Pos^;
-      end;
-
-      FInJump.JumpException.Obj.Free();
-
-      FreeAndNil(FInJump.JumpException);
-    end;
-
-    Inc(Code, ocSize);
-  end;
-
-  procedure DoFrame; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Frame(PtrUInt(Code) + ocSize)^ do
-      ZeroMem(ReserveStack(Size)^, Size);
-    Inc(Code, SizeOf(TOC_Frame) + ocSize);
-  end;
-
-  procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    Target: TCodePos;
-  begin
-    Target := PCodePos(FFrame + POC_VarOperand(PtrUInt(Code) + ocSize)^.VOffset)^;
-    if (Target = 0) then
-      LapeException(lpeInvalidJump);
-
-    FInJump.JumpSafe := PByte(PtrUInt(CodeBase) + Target);
-    HandleSafeJump();
-  end;
-
-  procedure DoJmpSafe; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    FInJump.JumpSafe := PByte(PtrUInt(CodeBase) + PCodePos(PtrUInt(Code) + ocSize)^);
-    HandleSafeJump();
-  end;
-
-  procedure DoJmpSafeR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    FInJump.JumpSafe := PByte(PtrInt(Code) + PCodeOffset(PtrUInt(Code) + ocSize)^);
-    HandleSafeJump();
-  end;
-
-  procedure DoIncTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    if (FTryStackPos >= UInt32(Length(FTryStack))) then
-      SetLength(FTryStack, FTryStackPos + FDefTryStackSize);
-
-    with POC_IncTry(PtrUInt(Code) + ocSize)^ do
-    begin
-      FTryStack[FTryStackPos].Jmp := PByte(PtrInt(Code) + Jmp);
-      if (JmpFinally = Try_NoFinally) then
-        FTryStack[FTryStackPos].JmpFinally := nil
-      else if (JmpFinally = Try_NoExcept) then
-        FTryStack[FTryStackPos].JmpFinally := FTryStack[FTryStackPos].Jmp
-      else
-        FTryStack[FTryStackPos].JmpFinally := PByte(PtrInt(Code) + Int32(JmpFinally) + Jmp);
-    end;
-
-    Inc(FTryStackPos);
-    Inc(Code, ocSize + SizeOf(TOC_IncTry));
-  end;
-
-  procedure DoDecTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function TLapeCodeRunner.HandleException: PByte;
+begin
+  if (FTryStackPos > 0) then
   begin
     Dec(FTryStackPos);
-    Inc(Code, ocSize);
-  end;
+    Result := FTryStack[FTryStackPos].Jmp;
+  end else
+    raise FInJump.JumpException.Obj;
+end;
 
-  procedure DoEndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function TLapeCodeRunner.HandleSafeJump(const Code: PByte): PByte;
+var
+  IsEndJump: Boolean;
+begin
+  IsEndJump := (FCodeBase = PByte(PtrUInt(FInJump.JumpSafe) - EndJump));
+
+  while (FTryStackPos > 0) and (IsEndJump or (FTryStack[FTryStackPos - 1].Jmp < FInJump.JumpSafe)) and (FTryStack[FTryStackPos - 1].JmpFinally = nil) do
+    Dec(FTryStackPos);
+
+  if (FTryStackPos > 0) and (IsEndJump or (FTryStack[FTryStackPos - 1].Jmp < FInJump.JumpSafe)) and  (FTryStack[FTryStackPos - 1].JmpFinally <> nil) then
   begin
-    if (FInJump.JumpException <> nil) then
-      HandleException()
-    else if (FInJump.JumpSafe <> nil) then
-      HandleSafeJump()
+    Assert(IsEndJump or (FTryStack[FTryStackPos - 1].JmpFinally >= Code));
+    Dec(FTryStackPos);
+    Result := FTryStack[FTryStackPos].JmpFinally;
+  end
+  else if IsEndJump then
+    Result := @opNone
+  else
+  begin
+    Result := FInJump.JumpSafe;
+    FInJump.JumpSafe := nil;
+  end;
+end;
+
+function TLapeCodeRunner.DoExceptionMessage(const Code: PByte): PByte;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+    if FPreviousException.Exists then
+      PlpString(FFrame + VOffsetD)^ := FPreviousException.Msg
     else
-      Inc(Code, ocSize);
+      PlpString(FFrame + VOffsetD)^ := '';
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
 
-    PreviousException.Exists := False;
+function TLapeCodeRunner.DoExceptionLocation(const Code: PByte): PByte;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+    if FPreviousException.Exists then
+      PPointer(FFrame + VOffsetD)^ := @FPreviousException.Loc
+    else
+      PPointer(FFrame + VOffsetD)^ := nil;
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
+
+function TLapeCodeRunner.DoCallerAddress(const Code: PByte): PByte;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+    if (FCallStackPos < 2) then
+      PPointer(FFrame + VOffsetD)^ := nil
+    else
+      PPointer(FFrame + VOffsetD)^ := Pointer(FCallStack[FCallStackPos - 2].Address);
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
+
+function TLapeCodeRunner.DoIsScriptMethod(const Code: PByte): PByte;
+var
+  Check: PtrUInt;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  begin
+    Check := PtrUInt(FCodeBase) + PtrUInt(PCodePos(FFrame + VOffsetS)^);
+    PBoolean(FFrame + VOffsetD)^ := (Check >= PtrUInt(FCodeBase)) and (Check < PtrUInt(FCodeBase + FEmitter.CodeLen)) and
+      (opCodeP(Check)^ = ocFrame);
+  end;
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
+
+function TLapeCodeRunner.DoScriptMethodName(const Code: PByte): PByte;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+    {$IFDEF Delphi}
+    PShortString(FFrame + VOffsetD)^ := UTF8EncodeToShortString(FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^]);
+    {$ELSE}
+    PShortString(FFrame + VOffsetD)^ := FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^];
+    {$ENDIF}
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
+
+function TLapeCodeRunner.DoCallStack(const Code: PByte): PByte;
+var
+  StackTraceInfo: TStackTraceInfo;
+  SkipCalls, i: Integer;
+  Pos: PDocPos;
+begin
+  with POC_InterpreterCall(PtrUInt(Code) + ocSize)^ do
+  begin
+    SkipCalls := PInt32(FFrame + VOffsetS)^;
+    if (SkipCalls >= 0) and (SkipCalls <= Integer(FCallStackPos)) then
+    begin
+      SetLength(StackTraceInfo, Integer(FCallStackPos) - SkipCalls);
+      for i := 0 to High(StackTraceInfo) do
+      begin
+        StackTraceInfo[i].Address := FCallStack[i].Address;
+        StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
+      end;
+
+      if (SkipCalls > 0) then
+        Pos := FEmitter.DocPosAt(FCallStack[Integer(FCallStackPos) - SkipCalls].CalledFrom - FCodeBase)
+      else
+        Pos := FEmitter.DocPosAt(Code - FCodeBase);
+
+      PlpString(FFrame + VOffsetD)^ := GetStackTrace(FEmitter, StackTraceInfo, Pos);
+    end;
+  end;
+  Result := Code + ocSize + SizeOf(TOC_InterpreterCall);
+end;
+
+function TLapeCodeRunner.DoReRaiseException(const Code: PByte): PByte;
+begin
+  if (not FPreviousException.Exists) then
+    LapeException(lpeImpossible);
+
+  LapeException(FPreviousException.Msg, FPreviousException.Loc);
+  Result := Code + ocSize;
+end;
+
+function TLapeCodeRunner.DoFrame(const Code: PByte): PByte;
+begin
+  with POC_Frame(PtrUInt(Code) + ocSize)^ do
+    ZeroMem(ReserveStack(Size)^, Size);
+  Result := Code + SizeOf(TOC_Frame) + ocSize;
+end;
+
+function TLapeCodeRunner.DoJmpVar(const Code: PByte): PByte;
+var
+  Target: TCodePos;
+begin
+  Target := PCodePos(FFrame + POC_VarOperand(PtrUInt(Code) + ocSize)^.VOffset)^;
+  if (Target = 0) then
+    LapeException(lpeInvalidJump);
+
+  FInJump.JumpSafe := FCodeBase + Target;
+  Result := HandleSafeJump(Code);
+end;
+
+function TLapeCodeRunner.DoJmpSafe(const Code: PByte): PByte;
+begin
+  FInJump.JumpSafe := FCodeBase + PCodePos(PtrUInt(Code) + ocSize)^;
+  Result := HandleSafeJump(Code);
+end;
+
+function TLapeCodeRunner.DoJmpSafeR(const Code: PByte): PByte;
+begin
+  FInJump.JumpSafe := Code + PCodeOffset(PtrUInt(Code) + ocSize)^;
+  Result := HandleSafeJump(Code);
+end;
+
+function TLapeCodeRunner.DoIncTry(const Code: PByte): PByte;
+begin
+  if (FTryStackPos >= UInt32(Length(FTryStack))) then
+    SetLength(FTryStack, FTryStackPos + FDefTryStackSize);
+
+  with POC_IncTry(PtrUInt(Code) + ocSize)^ do
+  begin
+    FTryStack[FTryStackPos].Jmp := Code + Jmp;
+    if (JmpFinally = Try_NoFinally) then
+      FTryStack[FTryStackPos].JmpFinally := nil
+    else if (JmpFinally = Try_NoExcept) then
+      FTryStack[FTryStackPos].JmpFinally := FTryStack[FTryStackPos].Jmp
+    else
+      FTryStack[FTryStackPos].JmpFinally := Code + Int32(JmpFinally) + Jmp;
   end;
 
-  procedure DoIncCall(const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte); {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    Target: PByte;
+  Inc(FTryStackPos);
+  Result := Code + ocSize + SizeOf(TOC_IncTry);
+end;
+
+function TLapeCodeRunner.DoDecTry(const Code: PByte): PByte;
+begin
+  Dec(FTryStackPos);
+  Result := Code + ocSize;
+end;
+
+function TLapeCodeRunner.DoEndTry(const Code: PByte): PByte;
+begin
+  if (FInJump.JumpException <> nil) then
+    Result := HandleException()
+  else if (FInJump.JumpSafe <> nil) then
+    Result := HandleSafeJump(Code)
+  else
+    Result := Code + ocSize;
+
+  FPreviousException.Exists := False;
+end;
+
+function TLapeCodeRunner.DoCatchException(const Code: PByte): PByte;
+begin
+  if (FInJump.JumpException <> nil) then
   begin
-    if (FCallStackPos >= UInt32(Length(FCallStack))) then
-      SetLength(FCallStack, FCallStackPos + FDefCallStackSize);
+    FPreviousException.Exists := True;
 
-    if (Jmp = 0) then
-      LapeException(lpeInvalidJump);
-    Target := CodeBase + Jmp;
-    Assert(opCodeP(Target)^ = ocFrame);
+    if IsLapeException(FInJump.JumpException.Obj) then
+    begin
+      FPreviousException.Msg := lpException(FInJump.JumpException.Obj).Error;
+      FPreviousException.Loc := lpException(FInJump.JumpException.Obj).DocPos;
+    end else
+    begin
+      FPreviousException.Msg := FInJump.JumpException.Obj.Message;
+      if (FInJump.JumpException.Pos <> nil) then
+        FPreviousException.Loc := FInJump.JumpException.Pos^;
+    end;
 
+    FInJump.JumpException.Obj.Free();
+
+    FreeAndNil(FInJump.JumpException);
+  end;
+
+  Result := Code + ocSize;
+end;
+
+function TLapeCodeRunner.DoIncCall(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
+var
+  Target: PByte;
+begin
+  if (FCallStackPos >= UInt32(Length(FCallStack))) then
+    SetLength(FCallStack, FCallStackPos + FDefCallStackSize);
+
+  if (Jmp = 0) then
+    LapeException(lpeInvalidJump);
+  Target := FCodeBase + Jmp;
+  Assert(opCodeP(Target)^ = ocFrame);
+
+  with FCallStack[FCallStackPos] do
+  begin
+    Address := Jmp;
+    CalledFrom := Code;
+    JumpBack := Code + ocSize + RecSize;
+    CallerFrame := FFrame;
+  end;
+
+  with POC_Frame(Target + ocSize)^ do
+  begin
+    FFrame := ReserveStack(ParamSize + Size);
+
+    // Zeroed, so the next call's values aren't assigned over them.
+    if (ParamSize > 0) then
+      MoveAndZeroMem(Args^, FFrame^, ParamSize);
+    if (Size > 0) then
+      ZeroMem(FFrame[ParamSize], Size);
+  end;
+
+  FCallStack[FCallStackPos].Jump := FInJump;
+  FInJump := InEmptyJump;
+  Inc(FCallStackPos);
+  Result := Target + ocSize + SizeOf(TOC_Frame);
+end;
+
+function TLapeCodeRunner.DoDecCall(const Code: PByte): PByte;
+begin
+  if (FCallStackPos <= 0) then
+    Result := @opNone
+  else
+  begin
+    FVarStackTop := FFrame;
+    Dec(FCallStackPos);
     with FCallStack[FCallStackPos] do
     begin
-      Address := Jmp;
-      CalledFrom := Code;
-      JumpBack := PByte(PtrInt(Code) + ocSize + RecSize);
-      CallerFrame := FFrame;
-    end;
-
-    with POC_Frame(Target + ocSize)^ do
-    begin
-      FFrame := ReserveStack(ParamSize + Size);
-
-      // Zeroed, so the next call's values aren't assigned over them.
-      if (ParamSize > 0) then
-        MoveAndZeroMem(Args^, FFrame^, ParamSize);
-      if (Size > 0) then
-        ZeroMem(FFrame[ParamSize], Size);
-    end;
-
-    FCallStack[FCallStackPos].Jump := FInJump;
-    FInJump := InEmptyJump;
-    Inc(FCallStackPos);
-    Code := Target + ocSize + SizeOf(TOC_Frame);
-  end;
-
-  procedure DoDecCall; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    if (FCallStackPos <= 0) then
-      Code := @opNone
-    else
-    begin
-      FVarStackTop := FFrame;
-      Dec(FCallStackPos);
-      with FCallStack[FCallStackPos] do
-      begin
-        Code := JumpBack;
-        FFrame := CallerFrame;
-        MergeJumps(FInJump, Jump);
-      end;
+      Result := JumpBack;
+      FFrame := CallerFrame;
+      MergeJumps(FInJump, Jump);
     end;
   end;
+end;
 
-  procedure DoDecCall_EndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    tmp: TInJump;
+function TLapeCodeRunner.DoDecCall_EndTry(const Code: PByte): PByte;
+var
+  tmp: TInJump;
+begin
+  tmp := FInJump;
+  Result := DoDecCall(Code);
+  if (tmp.JumpException = FInJump.JumpException) and (FInJump.JumpException <> nil) then
+    Result := HandleException()
+  else if (tmp.JumpSafe = FInJump.JumpSafe) and (FInJump.JumpSafe <> nil) then
+    Result := HandleSafeJump(Result);
+end;
+
+{$I lpinterpreter_doinvoke.inc}
+{$I lpinterpreter_dojump.inc}
+{$I lpinterpreter_doeval.inc}
+
+procedure TLapeCodeRunner.RunLoop;
+var
+  Code: PByte;
+begin
+  // FRunning is only checked here and after each jump or call.
+  if (FRunning <> bTrue) then
+    Exit;
+
+  Code := FCode;
+  while True do
   begin
-    tmp := FInJump;
-    DoDecCall();
-    if (tmp.JumpException = FInJump.JumpException) and (FInJump.JumpException <> nil) then
-      HandleException()
-    else if (tmp.JumpSafe = FInJump.JumpSafe) and (FInJump.JumpSafe <> nil) then
-      HandleSafeJump();
+    FCode := Code;
+
+    case opCodeP(Code)^ of
+      ocNone: Break;
+      ocExceptionMessage: Code := DoExceptionMessage(Code);
+      ocExceptionLocation: Code := DoExceptionLocation(Code);
+      ocCallerAddress: Code := DoCallerAddress(Code);
+      ocIsScriptMethod: Code := DoIsScriptMethod(Code);
+      ocScriptMethodName: Code := DoScriptMethodName(Code);
+      ocCallStack: Code := DoCallStack(Code);
+      ocFrame: Code := DoFrame(Code);
+      ocJmpVar: begin Code := DoJmpVar(Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpSafe: Code := DoJmpSafe(Code);
+      ocJmpSafeR: begin Code := DoJmpSafeR(Code); if (FRunning <> bTrue) then Break; end;
+      ocIncTry: Code := DoIncTry(Code);
+      ocDecTry: Code := DoDecTry(Code);
+      ocEndTry: Code := DoEndTry(Code);
+      ocCatchException: Code := DoCatchException(Code);
+      ocReRaiseException: Code := DoReRaiseException(Code);
+      ocDecCall: Code := DoDecCall(Code);
+      ocDecCall_EndTry: Code := DoDecCall_EndTry(Code);
+      ocIncCall_Var: begin Code := DoIncCall_Var(Code); if (FRunning <> bTrue) then Break; end;
+      ocIncCall_PVar: begin Code := DoIncCall_PVar(Code); if (FRunning <> bTrue) then Break; end;
+      ocIncCall_Ptr: begin Code := DoIncCall_Ptr(Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Var: begin Code := DoInvokeImported_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_PVar: begin Code := DoInvokeImported_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Ptr: begin Code := DoInvokeImported_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Var_Var: begin Code := DoInvokeImported_Var_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Var_PVar: begin Code := DoInvokeImported_Var_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Var_Ptr: begin Code := DoInvokeImported_Var_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_PVar_Var: begin Code := DoInvokeImported_PVar_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_PVar_PVar: begin Code := DoInvokeImported_PVar_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_PVar_Ptr: begin Code := DoInvokeImported_PVar_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Ptr_Var: begin Code := DoInvokeImported_Ptr_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Ptr_PVar: begin Code := DoInvokeImported_Ptr_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocInvokeImported_Ptr_Ptr: begin Code := DoInvokeImported_Ptr_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpR: begin Code := DoJmpR(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIf_Var: begin Code := DoJmpRIf_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIf_Ptr: begin Code := DoJmpRIf_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIf_PVar: begin Code := DoJmpRIf_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIfNot_Var: begin Code := DoJmpRIfNot_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIfNot_Ptr: begin Code := DoJmpRIfNot_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpRIfNot_PVar: begin Code := DoJmpRIfNot_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocEval_PtrD_PtrL_PtrR: Code := DoEval__PtrD_PtrL_PtrR(FFrame, Code);
+      ocEval_PtrD_PtrL_VarR: Code := DoEval__PtrD_PtrL_VarR(FFrame, Code);
+      ocEval_PtrD_PtrL_PVarR: Code := DoEval__PtrD_PtrL_PVarR(FFrame, Code);
+      ocEval_PtrD_VarL_PtrR: Code := DoEval__PtrD_VarL_PtrR(FFrame, Code);
+      ocEval_PtrD_VarL_VarR: Code := DoEval__PtrD_VarL_VarR(FFrame, Code);
+      ocEval_PtrD_VarL_PVarR: Code := DoEval__PtrD_VarL_PVarR(FFrame, Code);
+      ocEval_PtrD_PVarL_PtrR: Code := DoEval__PtrD_PVarL_PtrR(FFrame, Code);
+      ocEval_PtrD_PVarL_VarR: Code := DoEval__PtrD_PVarL_VarR(FFrame, Code);
+      ocEval_PtrD_PVarL_PVarR: Code := DoEval__PtrD_PVarL_PVarR(FFrame, Code);
+      ocEval_VarD_PtrL_PtrR: Code := DoEval__VarD_PtrL_PtrR(FFrame, Code);
+      ocEval_VarD_PtrL_VarR: Code := DoEval__VarD_PtrL_VarR(FFrame, Code);
+      ocEval_VarD_PtrL_PVarR: Code := DoEval__VarD_PtrL_PVarR(FFrame, Code);
+      ocEval_VarD_VarL_PtrR: Code := DoEval__VarD_VarL_PtrR(FFrame, Code);
+      ocEval_VarD_VarL_VarR: Code := DoEval__VarD_VarL_VarR(FFrame, Code);
+      ocEval_VarD_VarL_PVarR: Code := DoEval__VarD_VarL_PVarR(FFrame, Code);
+      ocEval_VarD_PVarL_PtrR: Code := DoEval__VarD_PVarL_PtrR(FFrame, Code);
+      ocEval_VarD_PVarL_VarR: Code := DoEval__VarD_PVarL_VarR(FFrame, Code);
+      ocEval_VarD_PVarL_PVarR: Code := DoEval__VarD_PVarL_PVarR(FFrame, Code);
+      ocEval_PVarD_PtrL_PtrR: Code := DoEval__PVarD_PtrL_PtrR(FFrame, Code);
+      ocEval_PVarD_PtrL_VarR: Code := DoEval__PVarD_PtrL_VarR(FFrame, Code);
+      ocEval_PVarD_PtrL_PVarR: Code := DoEval__PVarD_PtrL_PVarR(FFrame, Code);
+      ocEval_PVarD_VarL_PtrR: Code := DoEval__PVarD_VarL_PtrR(FFrame, Code);
+      ocEval_PVarD_VarL_VarR: Code := DoEval__PVarD_VarL_VarR(FFrame, Code);
+      ocEval_PVarD_VarL_PVarR: Code := DoEval__PVarD_VarL_PVarR(FFrame, Code);
+      ocEval_PVarD_PVarL_PtrR: Code := DoEval__PVarD_PVarL_PtrR(FFrame, Code);
+      ocEval_PVarD_PVarL_VarR: Code := DoEval__PVarD_PVarL_VarR(FFrame, Code);
+      ocEval_PVarD_PVarL_PVarR: Code := DoEval__PVarD_PVarL_PVarR(FFrame, Code);
+
+      else
+        LapeException(lpeUnknownOC);
+    end;
   end;
+  FCode := Code;
+end;
 
-  procedure DoInvokeImportedProc(const RecSize: Integer; const Ptr: Pointer; const Args: PByte); {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    TLapeImportedProc(Ptr)(PParamArray(Args));
-    Inc(Code, RecSize + ocSize);
-  end;
-
-  procedure DoInvokeImportedFunc(const RecSize: Integer; const Ptr, Res: Pointer; const Args: PByte); {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    TLapeImportedFunc(Ptr)(PParamArray(Args), Res);
-    Inc(Code, RecSize + ocSize);
-  end;
-
-  {$I lpinterpreter_doinvoke.inc}
-  {$I lpinterpreter_dojump.inc}
-  {$I lpinterpreter_doeval.inc}
-
+procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
 var
   StackTrace: lpString;
-  GoBack: Boolean;
   i: Integer;
-label
-  Start;
 begin
-  FRunning := bTrue;
-
-  Code := PByte(PtrUInt(FEmitter.Code) + InitialJump);
-  CodeBase := FEmitter.Code;
-  CodeUpper := FEmitter.Code + FEmitter.CodeLen;
-
   if (SizeUInt(Length(FVarStack)) <> FDefVarStackSize) then
     SetLength(FVarStack, FDefVarStackSize);
   if (SizeUInt(Length(FTryStack)) < FDefTryStackSize) then
@@ -579,59 +665,53 @@ begin
   if (Length(InitialVarStack) > 0) then
     Move(InitialVarStack[0], FFrame^, Length(InitialVarStack));
 
-  PreviousException.Exists := False;
-  PreviousException.Msg := '';
-  PreviousException.Loc := NullDocPos;
+  FRunning := bTrue;
+
+  FCodeBase := FEmitter.Code;
+  FCode := FCodeBase + InitialJump;
+
+  FPreviousException.Exists := False;
+  FPreviousException.Msg := '';
+  FPreviousException.Loc := NullDocPos;
 
   FTryStackPos := 0;
   FCallStackPos := 0;
   FInJump := InEmptyJump;
 
   try
-    Start:
-    GoBack := False;
-
-    try
-      while (FRunning = bTrue) do
-      begin
-        {$I lpinterpreter_opcodecase.inc}
-      end;
-    except
-      if (FInJump.JumpException = nil) or (ExceptObject <> FInJump.JumpException.Obj) then
-      begin
-        if (FInJump.JumpException = nil) then
-          FInJump.JumpException := TJumpException.Create();
-
-        SetLength(FInJump.JumpException.StackTraceInfo, FCallStackPos);
-        for i := 0 to FCallStackPos - 1 do
+    // The try is here, not in RunLoop, so no instruction pays for it.
+    repeat
+      try
+        RunLoop();
+      except
+        if (FInJump.JumpException = nil) or (ExceptObject <> FInJump.JumpException.Obj) then
         begin
-          FInJump.JumpException.StackTraceInfo[i].Address    := FCallStack[i].Address;
-          FInJump.JumpException.StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
+          if (FInJump.JumpException = nil) then
+            FInJump.JumpException := TJumpException.Create();
+
+          SetLength(FInJump.JumpException.StackTraceInfo, FCallStackPos);
+          for i := 0 to FCallStackPos - 1 do
+          begin
+            FInJump.JumpException.StackTraceInfo[i].Address    := FCallStack[i].Address;
+            FInJump.JumpException.StackTraceInfo[i].CalledFrom := FCallStack[i].CalledFrom;
+          end;
+
+          FInJump.JumpException.Pos := ScriptDocPos(FCode);
         end;
+        FInJump.JumpException.Obj := Exception(AcquireExceptionObject());
 
-        FInJump.JumpException.Pos := ScriptDocPos(Code);
+        FCode := HandleException();
       end;
-      FInJump.JumpException.Obj := Exception(AcquireExceptionObject());
 
-      HandleException();
-      GoBack := True;
-    end;
-
-    if (FRunning = bUnknown) then
-    begin
-      Sleep(1);
-      goto Start;
-    end
-    else if (FRunning = bFalse) then
-    begin
-      FRunning := bTrue;
-      FInJump.JumpSafe := PByte(PtrUInt(CodeBase) + EndJump);
-      HandleSafeJump();
-      goto Start;
-    end;
-
-    if GoBack then
-      goto Start;
+      if (FRunning = bUnknown) then
+        Sleep(1)
+      else if (FRunning = bFalse) then
+      begin
+        FRunning := bTrue;
+        FInJump.JumpSafe := FCodeBase + EndJump;
+        FCode := HandleSafeJump(FCode);
+      end;
+    until (opCodeP(FCode)^ = ocNone);
   except
     on E: Exception do
     begin

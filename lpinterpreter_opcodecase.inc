@@ -9,7 +9,12 @@
 
 case opCodeP(Code)^ of
   ocNone: Break;
-  ocGetInterpreterInfo: DoGetInterpreterInfo();
+  ocExceptionMessage: DoInterpreterCall('ExceptionMessage');
+  ocExceptionLocation: DoInterpreterCall('ExceptionLocation');
+  ocCallerAddress: DoInterpreterCall('CallerAddress');
+  ocIsScriptMethod: DoInterpreterCall('IsScriptMethod');
+  ocScriptMethodName: DoInterpreterCall('ScriptMethodName');
+  ocCallStack: DoInterpreterCall('CallStack');
   ocFrame: DoFrame();
   ocJmpVar: DoJmpVar();
   ocJmpSafe: DoJmpSafe();

@@ -23,7 +23,14 @@ type
   opCodeP = ^opCode;
   opCode = (
     ocNone,
-    ocGetInterpreterInfo,                                      //GetInterpreterInfo TOC_InterpreterInfo
+
+    ocExceptionMessage,                                        //ExceptionMessage TOC_InterpreterCall
+    ocExceptionLocation,                                       //ExceptionLocation TOC_InterpreterCall
+    ocCallerAddress,                                           //CallerAddress TOC_InterpreterCall
+    ocIsScriptMethod,                                          //IsScriptMethod TOC_InterpreterCall
+    ocScriptMethodName,                                        //ScriptMethodName TOC_InterpreterCall
+    ocCallStack,                                               //CallStack TOC_InterpreterCall
+
     ocFrame,                                                   //Frame TOC_Frame
     ocJmpVar,                                                  //JmpVar TOC_VarOperand
     ocJmpSafe,                                                 //JmpSafe TCodePos
@@ -43,21 +50,8 @@ type
     {$I lpinterpreter_evalopcodes.inc}
   );
 
-  // What GetInterpreterInfo writes to its result variable
-  EInterpreterInfo = (
-    iiExceptionMessage,  // string: message of the exception being handled
-    iiExceptionLocation, // PDocPos: where the exception being handled was raised
-    iiExceptionLocationStr, // string: iiExceptionLocation as text, or 'Unknown'
-    iiCallerAddress,     // Pointer: the method that called the current method
-    iiIsScriptMethod,    // Boolean: if the code position in Param starts a script method
-    iiScriptMethodName,  // ShortString: name of the script method at the code position in Param
-    iiCallStack          // string: stack trace, skipping the number of calls in Param (Int32)
-  );
-
-  // Variables in the frame: GetInterpreterInfo writes Kind to VOffsetD, reading VOffsetS when Kind takes a param
-  POC_InterpreterInfo = ^TOC_InterpreterInfo;
-  TOC_InterpreterInfo = record
-    Kind: EInterpreterInfo;
+  POC_InterpreterCall = ^TOC_InterpreterCall;
+  TOC_InterpreterCall = record
     VOffsetD: TVarStackOffset;
     VOffsetS: TVarStackOffset;
   end;

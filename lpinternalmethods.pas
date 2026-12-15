@@ -316,16 +316,13 @@ type
   __TLapeTree_Operator = class(TLapeTree_Operator);
   __TLapeTree_ResVar = class(TLapeTree_ResVar);
 
-// Where a variable is in the frame, for the opcodes that take one (GetInterpreterInfo, JmpVar)
 function VarOffset(AVar: TResVar): TVarStackOffset;
 begin
   Assert((AVar.VarPos.MemPos = mpVar) and (not AVar.VarPos.isPointer));
   Result := AVar.VarPos.StackVar.Offset + AVar.VarPos.Offset;
 end;
 
-// Emits GetInterpreterInfo, which writes the state of the interpreter Kind names to a new temporary of ResType.
-// Kinds that take a param get Param, copied as ParamType to a temporary of the frame for the opcode to read.
-function CompileInterpreterInfo(Node: TLapeTree_DestExprBase; Kind: EInterpreterInfo; ResType: TLapeType;
+function CompileInterpreterCall(Node: TLapeTree_DestExprBase; Op: opCode; ResType: TLapeType;
   Param: TResVar; ParamType: TLapeType; var Offset: Integer; Pos: PDocPos): TResVar;
 var
   ParamVar, tmpVar: TResVar;
@@ -348,7 +345,7 @@ begin
   if ResType.NeedInitialization then
     Node.Compiler.VarToDefault(Result, Offset, Pos);
 
-  Node.Compiler.Emitter._GetInterpreterInfo(Kind, VarOffset(Result), ParamOffset, Offset, Pos);
+  Node.Compiler.Emitter._InterpreterCall(Op, VarOffset(Result), ParamOffset, Offset, Pos);
   Result.isConstant := True;
 
 end;
@@ -783,7 +780,7 @@ begin
     LapeException(lpeInvalidCondition, DocPos);
 
   // A method variable starts with its code position
-  Result := CompileInterpreterInfo(Self, iiIsScriptMethod, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocIsScriptMethod, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetExceptionMessage.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -817,7 +814,7 @@ begin
   if (not InExceptBlock()) then
     LapeException(lpeOutsideExceptBlock, DocPos);
 
-  Result := CompileInterpreterInfo(Self, iiExceptionMessage, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocExceptionMessage, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_Break.Compile(var Offset: Integer): TResVar;
@@ -2641,7 +2638,7 @@ end;
 
 function TLapeTree_InternalMethod_GetCallerAddress.Compile(var Offset: Integer): TResVar;
 begin
-  Result := CompileInterpreterInfo(Self, iiCallerAddress, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocCallerAddress, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetCallerName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2659,7 +2656,7 @@ end;
 
 function TLapeTree_InternalMethod_GetExceptionLocation.Compile(var Offset: Integer): TResVar;
 begin
-  Result := CompileInterpreterInfo(Self, iiExceptionLocation, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocExceptionLocation, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_GetExceptionLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2670,7 +2667,13 @@ end;
 
 function TLapeTree_InternalMethod_GetExceptionLocationStr.Compile(var Offset: Integer): TResVar;
 begin
-  Result := CompileInterpreterInfo(Self, iiExceptionLocationStr, resType(), NullResVar, nil, Offset, @_DocPos);
+  with TLapeTree_Invoke.Create('_DocPosToStr', Self) do
+  try
+    addParam(TLapeTree_InternalMethod_GetExceptionLocation.Create(Self));
+    Result := Compile(Offset);
+  finally
+    Free();
+  end;
 end;
 
 constructor TLapeTree_InternalMethod_GetScriptMethodName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2691,7 +2694,7 @@ begin
   if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltScriptMethod, ltPointer])) then
     LapeException(lpeInvalidCondition, DocPos);
 
-  Result := CompileInterpreterInfo(Self, iiScriptMethodName, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocScriptMethodName, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
 end;
 
 constructor TLapeTree_InternalMethod_DumpCallStack.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -2723,7 +2726,7 @@ begin
 
   end;
 
-  Result := CompileInterpreterInfo(Self, iiCallStack, resType(), OffsetVar, FCompiler.getBaseType(ltInt32), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocCallStack, resType(), OffsetVar, FCompiler.getBaseType(ltInt32), Offset, @_DocPos);
 end;
 
 procedure TLapeTree_InternalMethod_DeepCopy.ClearCache;

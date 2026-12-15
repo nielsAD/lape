@@ -112,8 +112,8 @@ type
     function _VarOperand(op: opCode; AVar: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
     function _op(op: opCode; Pos: PDocPos = nil): Integer; overload;
 
-    function _GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(Pos: PDocPos = nil): Integer; overload;
     function _Frame(ASize: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
@@ -504,17 +504,17 @@ begin
   Inc(Offset, SizeOf(TOC_VarOperand));
 end;
 
-function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
+function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; var Offset: Integer; Pos: PDocPos): Integer;
 begin
-  Result := _op(ocGetInterpreterInfo, Offset, Pos);
-  CheckOffset(Offset, SizeOf(TOC_InterpreterInfo));
-  POC_InterpreterInfo(@FCode[Offset])^.Kind := Kind;
-  with POC_InterpreterInfo(@FCode[Offset])^ do
+  Assert(Op in [ocExceptionMessage..ocCallStack]);
+  Result := _op(Op, Offset, Pos);
+  CheckOffset(Offset, SizeOf(TOC_InterpreterCall));
+  with POC_InterpreterCall(@FCode[Offset])^ do
   begin
     _VarStackOffset(AResult, @VOffsetD);
     _VarStackOffset(AParam, @VOffsetS);
   end;
-  Inc(Offset, SizeOf(TOC_InterpreterInfo));
+  Inc(Offset, SizeOf(TOC_InterpreterCall));
 end;
 
 
@@ -589,8 +589,8 @@ function TLapeCodeEmitterBase.CheckOffset(Len: Word = 0): Integer;
   var o: Integer; begin o := -1; Result := CheckOffset(o, Len); end;
 function TLapeCodeEmitterBase._op(op: opCode; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _op(op, o, Pos); end;
-function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GetInterpreterInfo(Kind, AResult, AParam, o, Pos); end;
+function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _InterpreterCall(Op, AResult, AParam, o, Pos); end;
 function TLapeCodeEmitterBase._ReRaiseException(Pos: PDocPos): Integer;
   var o: Integer; begin o := -1; Result := _ReRaiseException(o, Pos); end;
 function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer;

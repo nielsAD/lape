@@ -1540,6 +1540,7 @@ begin
   addGlobalFunc('procedure _Assert(Expr: Boolean); overload;', @_LapeAssert);
   addGlobalFunc('procedure _Assert(Expr: Boolean; Msg: string); overload;', @_LapeAssertMsg);
   addGlobalFunc('procedure _RangeCheck(Idx, Lo, Hi: SizeInt);', @_LapeRangeCheck);
+  addGlobalFunc('function _DocPosToStr(Pos: Pointer): string;', @_LapeDocPosToStr);
 
   addGlobalFunc('procedure _SStr_SetLen(var s; l, m: UInt8);', @_LapeSStr_SetLen);
   addGlobalFunc('procedure _AStr_SetLen(var s: AnsiString; l: SizeInt);', @_LapeAStr_SetLen);
