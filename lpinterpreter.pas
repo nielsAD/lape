@@ -95,11 +95,11 @@ type
     function DoJmpSafeR(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoIncTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoEndTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function DoIncCall(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
-    function DoDecCall_EndTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function DoIncCall_Var(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function DoIncCall_PVar(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function DoIncCall_Ptr(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoCallScript(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
+    function DoReturn(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoCallScript_Var(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoCallScript_PVar(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoCallScript_Ptr(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 
     procedure RunLoop;
 
@@ -506,7 +506,7 @@ begin
     Result := Code + SizeOf(TOC_None);
 end;
 
-function TLapeCodeRunner.DoIncCall(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
+function TLapeCodeRunner.DoCallScript(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
 var
   Target: PByte;
 begin
@@ -541,7 +541,7 @@ begin
   Result := Target + SizeOf(TOC_Frame);
 end;
 
-function TLapeCodeRunner.DoDecCall_EndTry(const Code: PByte): PByte;
+function TLapeCodeRunner.DoReturn(const Code: PByte): PByte;
 var
   Pending: TUnwind;
   At: PByte;
@@ -560,22 +560,22 @@ begin
     Result := Unwind(Pending, At);
 end;
 
-function TLapeCodeRunner.DoIncCall_Var(const Code: PByte): PByte;
+function TLapeCodeRunner.DoCallScript_Var(const Code: PByte): PByte;
 begin
-  with POC_Invoke_Var(Code)^ do
-    Result := DoIncCall(Code, SizeOf(TOC_Invoke_Var), PCodePos(FFrame + VOffset)^, ParamSize, FFrame + AOffset);
+  with POC_Call_Var(Code)^ do
+    Result := DoCallScript(Code, SizeOf(TOC_Call_Var), PCodePos(FFrame + VOffset)^, ParamSize, FFrame + AOffset);
 end;
 
-function TLapeCodeRunner.DoIncCall_PVar(const Code: PByte): PByte;
+function TLapeCodeRunner.DoCallScript_PVar(const Code: PByte): PByte;
 begin
-  with POC_Invoke_PVar(Code)^ do
-    Result := DoIncCall(Code, SizeOf(TOC_Invoke_PVar), PCodePos(PtrInt(PPointer(FFrame + VOffset)^) + POffset)^, ParamSize, FFrame + AOffset);
+  with POC_Call_PVar(Code)^ do
+    Result := DoCallScript(Code, SizeOf(TOC_Call_PVar), PCodePos(PtrInt(PPointer(FFrame + VOffset)^) + POffset)^, ParamSize, FFrame + AOffset);
 end;
 
-function TLapeCodeRunner.DoIncCall_Ptr(const Code: PByte): PByte;
+function TLapeCodeRunner.DoCallScript_Ptr(const Code: PByte): PByte;
 begin
-  with POC_Invoke_Ptr(Code)^ do
-    Result := DoIncCall(Code, SizeOf(TOC_Invoke_Ptr), PCodePos(Ptr)^, ParamSize, FFrame + AOffset);
+  with POC_Call_Ptr(Code)^ do
+    Result := DoCallScript(Code, SizeOf(TOC_Call_Ptr), PCodePos(Ptr)^, ParamSize, FFrame + AOffset);
 end;
 
 procedure TLapeCodeRunner.RunLoop;
@@ -606,22 +606,22 @@ begin
       ocIncTry: Code := DoIncTry(Code);
       ocEndTry: Code := DoEndTry(Code);
       ocReRaiseException: Code := DoReRaiseException(Code);
-      ocDecCall_EndTry: Code := DoDecCall_EndTry(Code);
-      ocIncCall_Var: begin Code := DoIncCall_Var(Code); if (FRunning <> bTrue) then Break; end;
-      ocIncCall_PVar: begin Code := DoIncCall_PVar(Code); if (FRunning <> bTrue) then Break; end;
-      ocIncCall_Ptr: begin Code := DoIncCall_Ptr(Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Var: begin Code := DoInvokeImported_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_PVar: begin Code := DoInvokeImported_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Ptr: begin Code := DoInvokeImported_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Var_Var: begin Code := DoInvokeImported_Var_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Var_PVar: begin Code := DoInvokeImported_Var_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Var_Ptr: begin Code := DoInvokeImported_Var_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_PVar_Var: begin Code := DoInvokeImported_PVar_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_PVar_PVar: begin Code := DoInvokeImported_PVar_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_PVar_Ptr: begin Code := DoInvokeImported_PVar_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Ptr_Var: begin Code := DoInvokeImported_Ptr_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Ptr_PVar: begin Code := DoInvokeImported_Ptr_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocInvokeImported_Ptr_Ptr: begin Code := DoInvokeImported_Ptr_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocReturn: Code := DoReturn(Code);
+      ocCallScript_Var: begin Code := DoCallScript_Var(Code); if (FRunning <> bTrue) then Break; end;
+      ocCallScript_PVar: begin Code := DoCallScript_PVar(Code); if (FRunning <> bTrue) then Break; end;
+      ocCallScript_Ptr: begin Code := DoCallScript_Ptr(Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Var: begin Code := DoCallImported_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_PVar: begin Code := DoCallImported_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Ptr: begin Code := DoCallImported_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Var_Var: begin Code := DoCallImported_Var_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Var_PVar: begin Code := DoCallImported_Var_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Var_Ptr: begin Code := DoCallImported_Var_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_PVar_Var: begin Code := DoCallImported_PVar_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_PVar_PVar: begin Code := DoCallImported_PVar_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_PVar_Ptr: begin Code := DoCallImported_PVar_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Ptr_Var: begin Code := DoCallImported_Ptr_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Ptr_PVar: begin Code := DoCallImported_Ptr_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallImported_Ptr_Ptr: begin Code := DoCallImported_Ptr_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
       ocJmpR: begin Code := DoJmpR(FFrame, Code); if (FRunning <> bTrue) then Break; end;
       ocJmpRIf_Var: begin Code := DoJmpRIf_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
       ocJmpRIf_Ptr: begin Code := DoJmpRIf_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
@@ -629,33 +629,33 @@ begin
       ocJmpRIfNot_Var: begin Code := DoJmpRIfNot_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
       ocJmpRIfNot_Ptr: begin Code := DoJmpRIfNot_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
       ocJmpRIfNot_PVar: begin Code := DoJmpRIfNot_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocEval_PtrD_PtrL_PtrR: Code := DoEval__PtrD_PtrL_PtrR(FFrame, Code);
-      ocEval_PtrD_PtrL_VarR: Code := DoEval__PtrD_PtrL_VarR(FFrame, Code);
-      ocEval_PtrD_PtrL_PVarR: Code := DoEval__PtrD_PtrL_PVarR(FFrame, Code);
-      ocEval_PtrD_VarL_PtrR: Code := DoEval__PtrD_VarL_PtrR(FFrame, Code);
-      ocEval_PtrD_VarL_VarR: Code := DoEval__PtrD_VarL_VarR(FFrame, Code);
-      ocEval_PtrD_VarL_PVarR: Code := DoEval__PtrD_VarL_PVarR(FFrame, Code);
-      ocEval_PtrD_PVarL_PtrR: Code := DoEval__PtrD_PVarL_PtrR(FFrame, Code);
-      ocEval_PtrD_PVarL_VarR: Code := DoEval__PtrD_PVarL_VarR(FFrame, Code);
-      ocEval_PtrD_PVarL_PVarR: Code := DoEval__PtrD_PVarL_PVarR(FFrame, Code);
-      ocEval_VarD_PtrL_PtrR: Code := DoEval__VarD_PtrL_PtrR(FFrame, Code);
-      ocEval_VarD_PtrL_VarR: Code := DoEval__VarD_PtrL_VarR(FFrame, Code);
-      ocEval_VarD_PtrL_PVarR: Code := DoEval__VarD_PtrL_PVarR(FFrame, Code);
-      ocEval_VarD_VarL_PtrR: Code := DoEval__VarD_VarL_PtrR(FFrame, Code);
-      ocEval_VarD_VarL_VarR: Code := DoEval__VarD_VarL_VarR(FFrame, Code);
-      ocEval_VarD_VarL_PVarR: Code := DoEval__VarD_VarL_PVarR(FFrame, Code);
-      ocEval_VarD_PVarL_PtrR: Code := DoEval__VarD_PVarL_PtrR(FFrame, Code);
-      ocEval_VarD_PVarL_VarR: Code := DoEval__VarD_PVarL_VarR(FFrame, Code);
-      ocEval_VarD_PVarL_PVarR: Code := DoEval__VarD_PVarL_PVarR(FFrame, Code);
-      ocEval_PVarD_PtrL_PtrR: Code := DoEval__PVarD_PtrL_PtrR(FFrame, Code);
-      ocEval_PVarD_PtrL_VarR: Code := DoEval__PVarD_PtrL_VarR(FFrame, Code);
-      ocEval_PVarD_PtrL_PVarR: Code := DoEval__PVarD_PtrL_PVarR(FFrame, Code);
-      ocEval_PVarD_VarL_PtrR: Code := DoEval__PVarD_VarL_PtrR(FFrame, Code);
-      ocEval_PVarD_VarL_VarR: Code := DoEval__PVarD_VarL_VarR(FFrame, Code);
-      ocEval_PVarD_VarL_PVarR: Code := DoEval__PVarD_VarL_PVarR(FFrame, Code);
-      ocEval_PVarD_PVarL_PtrR: Code := DoEval__PVarD_PVarL_PtrR(FFrame, Code);
-      ocEval_PVarD_PVarL_VarR: Code := DoEval__PVarD_PVarL_VarR(FFrame, Code);
-      ocEval_PVarD_PVarL_PVarR: Code := DoEval__PVarD_PVarL_PVarR(FFrame, Code);
+      ocEval_PtrD_PtrL_PtrR: Code := DoEval_PtrD_PtrL_PtrR(FFrame, Code);
+      ocEval_PtrD_PtrL_VarR: Code := DoEval_PtrD_PtrL_VarR(FFrame, Code);
+      ocEval_PtrD_PtrL_PVarR: Code := DoEval_PtrD_PtrL_PVarR(FFrame, Code);
+      ocEval_PtrD_VarL_PtrR: Code := DoEval_PtrD_VarL_PtrR(FFrame, Code);
+      ocEval_PtrD_VarL_VarR: Code := DoEval_PtrD_VarL_VarR(FFrame, Code);
+      ocEval_PtrD_VarL_PVarR: Code := DoEval_PtrD_VarL_PVarR(FFrame, Code);
+      ocEval_PtrD_PVarL_PtrR: Code := DoEval_PtrD_PVarL_PtrR(FFrame, Code);
+      ocEval_PtrD_PVarL_VarR: Code := DoEval_PtrD_PVarL_VarR(FFrame, Code);
+      ocEval_PtrD_PVarL_PVarR: Code := DoEval_PtrD_PVarL_PVarR(FFrame, Code);
+      ocEval_VarD_PtrL_PtrR: Code := DoEval_VarD_PtrL_PtrR(FFrame, Code);
+      ocEval_VarD_PtrL_VarR: Code := DoEval_VarD_PtrL_VarR(FFrame, Code);
+      ocEval_VarD_PtrL_PVarR: Code := DoEval_VarD_PtrL_PVarR(FFrame, Code);
+      ocEval_VarD_VarL_PtrR: Code := DoEval_VarD_VarL_PtrR(FFrame, Code);
+      ocEval_VarD_VarL_VarR: Code := DoEval_VarD_VarL_VarR(FFrame, Code);
+      ocEval_VarD_VarL_PVarR: Code := DoEval_VarD_VarL_PVarR(FFrame, Code);
+      ocEval_VarD_PVarL_PtrR: Code := DoEval_VarD_PVarL_PtrR(FFrame, Code);
+      ocEval_VarD_PVarL_VarR: Code := DoEval_VarD_PVarL_VarR(FFrame, Code);
+      ocEval_VarD_PVarL_PVarR: Code := DoEval_VarD_PVarL_PVarR(FFrame, Code);
+      ocEval_PVarD_PtrL_PtrR: Code := DoEval_PVarD_PtrL_PtrR(FFrame, Code);
+      ocEval_PVarD_PtrL_VarR: Code := DoEval_PVarD_PtrL_VarR(FFrame, Code);
+      ocEval_PVarD_PtrL_PVarR: Code := DoEval_PVarD_PtrL_PVarR(FFrame, Code);
+      ocEval_PVarD_VarL_PtrR: Code := DoEval_PVarD_VarL_PtrR(FFrame, Code);
+      ocEval_PVarD_VarL_VarR: Code := DoEval_PVarD_VarL_VarR(FFrame, Code);
+      ocEval_PVarD_VarL_PVarR: Code := DoEval_PVarD_VarL_PVarR(FFrame, Code);
+      ocEval_PVarD_PVarL_PtrR: Code := DoEval_PVarD_PVarL_PtrR(FFrame, Code);
+      ocEval_PVarD_PVarL_VarR: Code := DoEval_PVarD_PVarL_VarR(FFrame, Code);
+      ocEval_PVarD_PVarL_PVarR: Code := DoEval_PVarD_PVarL_PVarR(FFrame, Code);
 
       else
         LapeException(lpeUnknownOC);

@@ -126,115 +126,115 @@ var
     Inc(Code, SizeOf(TOC_None));
   end;
 
-  procedure DoDecCall_EndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoReturn; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('DecCall_EndTry');
+    _WriteLn('Return');
     Inc(Code, SizeOf(TOC_None));
   end;
 
-  procedure DoIncCall_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallScript_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Var(Code)^ do
-      _WriteLn('IncCall '+'VarStack[VarStackPos + '+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Var));
+    with POC_Call_Var(Code)^ do
+      _WriteLn('CallScript '+'VarStack[VarStackPos + '+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Var));
   end;
 
-  procedure DoIncCall_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallScript_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_PVar(Code)^ do
-      _WriteLn('IncCall '+'(VarStack[VarStackPos + '+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_PVar));
+    with POC_Call_PVar(Code)^ do
+      _WriteLn('CallScript '+'(VarStack[VarStackPos + '+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_PVar));
   end;
 
-  procedure DoIncCall_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallScript_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Ptr(Code)^ do
-      _WriteLn('IncCall '+IntToStr(Ptr)+' ($' + IntToHex(PCodePos(Ptr)^, 0) + ')'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Ptr));
+    with POC_Call_Ptr(Code)^ do
+      _WriteLn('CallScript '+IntToStr(Ptr)+' ($' + IntToHex(PCodePos(Ptr)^, 0) + ')'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Ptr));
   end;
 
-  procedure DoInvokeImported_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Var(Code)^ do
-      _WriteLn('InvokeImportedProc '+'VarStack[VarStackPos + '+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Var));
+    with POC_Call_Var(Code)^ do
+      _WriteLn('CallImportedProc '+'VarStack[VarStackPos + '+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Var));
   end;
 
-  procedure DoInvokeImported_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_PVar(Code)^ do
-      _WriteLn('InvokeImportedProc '+'(VarStack[VarStackPos + '+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_PVar));
+    with POC_Call_PVar(Code)^ do
+      _WriteLn('CallImportedProc '+'(VarStack[VarStackPos + '+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_PVar));
   end;
 
-  procedure DoInvokeImported_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Ptr(Code)^ do
-      _WriteLn('InvokeImportedProc '+IntToStr(Ptr)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Ptr));
+    with POC_Call_Ptr(Code)^ do
+      _WriteLn('CallImportedProc '+IntToStr(Ptr)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Ptr));
   end;
 
-  procedure DoInvokeImported_Var_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Var_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Var_Var(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Var_Var));
+    with POC_Call_Var_Var(Code)^ do
+      _WriteLn('CallImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Var_Var));
   end;
 
-  procedure DoInvokeImported_Var_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Var_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Var_PVar(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Var_PVar));
+    with POC_Call_Var_PVar(Code)^ do
+      _WriteLn('CallImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Var_PVar));
   end;
 
-  procedure DoInvokeImported_Var_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Var_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Var_Ptr(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Var_Ptr));
+    with POC_Call_Var_Ptr(Code)^ do
+      _WriteLn('CallImportedFunc '+'VarStack[VarStackPos + '+IntToStr(VOffsetS)+']'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Var_Ptr));
   end;
 
-  procedure DoInvokeImported_PVar_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_PVar_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_PVar_Var(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_PVar_Var));
+    with POC_Call_PVar_Var(Code)^ do
+      _WriteLn('CallImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_PVar_Var));
   end;
 
-  procedure DoInvokeImported_PVar_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_PVar_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_PVar_PVar(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_PVar_PVar));
+    with POC_Call_PVar_PVar(Code)^ do
+      _WriteLn('CallImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_PVar_PVar));
   end;
 
-  procedure DoInvokeImported_PVar_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_PVar_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_PVar_Ptr(Code)^ do
-      _WriteLn('InvokeImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_PVar_Ptr));
+    with POC_Call_PVar_Ptr(Code)^ do
+      _WriteLn('CallImportedFunc '+'(VarStack[VarStackPos + '+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_PVar_Ptr));
   end;
 
-  procedure DoInvokeImported_Ptr_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Ptr_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Ptr_Var(Code)^ do
-      _WriteLn('InvokeImportedFunc '+IntToStr(PtrS)+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Ptr_Var));
+    with POC_Call_Ptr_Var(Code)^ do
+      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Ptr_Var));
   end;
 
-  procedure DoInvokeImported_Ptr_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Ptr_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Ptr_PVar(Code)^ do
-      _WriteLn('InvokeImportedFunc '+IntToStr(PtrS)+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Ptr_PVar));
+    with POC_Call_Ptr_PVar(Code)^ do
+      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+'(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Ptr_PVar));
   end;
 
-  procedure DoInvokeImported_Ptr_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCallImported_Ptr_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Invoke_Ptr_Ptr(Code)^ do
-      _WriteLn('InvokeImportedFunc '+IntToStr(PtrS)+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Invoke_Ptr_Ptr));
+    with POC_Call_Ptr_Ptr(Code)^ do
+      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args[VarStackPos + '+IntToStr(AOffset)+']');
+    Inc(Code, SizeOf(TOC_Call_Ptr_Ptr));
   end;
 
   procedure DoJmpR; {$IFDEF FPC}{$IFDEF Lape_Inline}inline;{$ENDIF}{$ENDIF}
@@ -247,7 +247,7 @@ var
   procedure DoJmpRIf_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     with POC_JmpR_Var(Code)^ do
-      _WriteLn('JumpToRelativeIf VarStack[VarStackPos + %d] $%x', [VarStackOffset, PtrInt(Code - CodeBase) + Offset]);
+      _WriteLn('JumpToRelativeIf VarStack[VarStackPos + %d] $%x', [VOffset, PtrInt(Code - CodeBase) + Offset]);
     Inc(Code, SizeOf(TOC_JmpR_Var));
   end;
 
@@ -261,7 +261,7 @@ var
   procedure DoJmpRIf_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     with POC_JmpR_PVar(Code)^ do
-      _WriteLn('JumpToRelativeIf (VarStack[VarStackPos + %d])^+%d $%x', [VarStackOffset, PointerOffset, PtrInt(Code - CodeBase) + Offset]);
+      _WriteLn('JumpToRelativeIf (VarStack[VarStackPos + %d])^+%d $%x', [VOffset, POffset, PtrInt(Code - CodeBase) + Offset]);
     Inc(Code, SizeOf(TOC_JmpR_PVar));
   end;
 
@@ -269,7 +269,7 @@ var
   procedure DoJmpRIfNot_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     with POC_JmpR_Var(Code)^ do
-      _WriteLn('JumpToRelativeIfNot VarStack[VarStackPos + %d] $%x', [VarStackOffset, PtrInt(Code - CodeBase) + Offset]);
+      _WriteLn('JumpToRelativeIfNot VarStack[VarStackPos + %d] $%x', [VOffset, PtrInt(Code - CodeBase) + Offset]);
     Inc(Code, SizeOf(TOC_JmpR_Var));
   end;
 
@@ -283,197 +283,197 @@ var
   procedure DoJmpRIfNot_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     with POC_JmpR_PVar(Code)^ do
-      _WriteLn('JumpToRelativeIfNot (VarStack[VarStackPos + %d])^+%d $%x', [VarStackOffset, PointerOffset, PtrInt(Code - CodeBase) + Offset]);
+      _WriteLn('JumpToRelativeIfNot (VarStack[VarStackPos + %d])^+%d $%x', [VOffset, POffset, PtrInt(Code - CodeBase) + Offset]);
     Inc(Code, SizeOf(TOC_JmpR_PVar));
   end;
 
-  procedure DoEval__PtrD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PtrL_PtrR(Code)^ do
+    with POC_Eval_PtrD_PtrL_PtrR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PtrL_PtrR));
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_PtrR));
   end;
 
-  procedure DoEval__PtrD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PtrL_VarR(Code)^ do
+    with POC_Eval_PtrD_PtrL_VarR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PtrL_VarR));
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_VarR));
   end;
 
-  procedure DoEval__PtrD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PtrL_PVarR));
+    with POC_Eval_PtrD_PtrL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_PVarR));
   end;
 
-  procedure DoEval__PtrD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_VarL_PtrR(Code)^ do
+    with POC_Eval_PtrD_VarL_PtrR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_VarL_PtrR));
+    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_PtrR));
   end;
 
-  procedure DoEval__PtrD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_VarL_VarR(Code)^ do
+    with POC_Eval_PtrD_VarL_VarR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_VarL_VarR));
+    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_VarR));
   end;
 
-  procedure DoEval__PtrD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_VarL_PVarR));
+    with POC_Eval_PtrD_VarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_PVarR));
   end;
 
-  procedure DoEval__PtrD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PVarL_PtrR));
+    with POC_Eval_PtrD_PVarL_PtrR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_PtrR));
   end;
 
-  procedure DoEval__PtrD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PVarL_VarR));
+    with POC_Eval_PtrD_PVarL_VarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_VarR));
   end;
 
-  procedure DoEval__PtrD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PtrD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PtrD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PtrD_PVarL_PVarR));
+    with POC_Eval_PtrD_PVarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_PVarR));
   end;
 
-  procedure DoEval__VarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PtrL_PtrR(Code)^ do
+    with POC_Eval_VarD_PtrL_PtrR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PtrL_PtrR));
+    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_PtrR));
   end;
 
-  procedure DoEval__VarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PtrL_VarR(Code)^ do
+    with POC_Eval_VarD_PtrL_VarR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', IntToStr(PtrL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PtrL_VarR));
+    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_VarR));
   end;
 
-  procedure DoEval__VarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PtrL_PVarR));
+    with POC_Eval_VarD_PtrL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_PVarR));
   end;
 
-  procedure DoEval__VarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_VarL_PtrR(Code)^ do
+    with POC_Eval_VarD_VarL_PtrR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_VarL_PtrR));
+    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_PtrR));
   end;
 
-  procedure DoEval__VarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_VarL_VarR(Code)^ do
+    with POC_Eval_VarD_VarL_VarR(Code)^ do
       _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__VarD_VarL_VarR));
+    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_VarR));
   end;
 
-  procedure DoEval__VarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_VarL_PVarR));
+    with POC_Eval_VarD_VarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_PVarR));
   end;
 
-  procedure DoEval__VarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PVarL_PtrR));
+    with POC_Eval_VarD_PVarL_PtrR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
+    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_PtrR));
   end;
 
-  procedure DoEval__VarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PVarL_VarR));
+    with POC_Eval_VarD_PVarL_VarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
+    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_VarR));
   end;
 
-  procedure DoEval__VarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_VarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__VarD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__VarD_PVarL_PVarR));
+    with POC_Eval_VarD_PVarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'VarStack[VarStackPos + '+IntToStr(VOffsetD)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_PVarR));
   end;
 
-  procedure DoEval__PVarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PtrL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PtrL_PtrR));
+    with POC_Eval_PVarD_PtrL_PtrR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), IntToStr(PtrR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_PtrR));
   end;
 
-  procedure DoEval__PVarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PtrL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), IntToStr(PtrL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PtrL_VarR));
+    with POC_Eval_PVarD_PtrL_VarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_VarR));
   end;
 
-  procedure DoEval__PVarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PtrL_PVarR));
+    with POC_Eval_PVarD_PtrL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_PVarR));
   end;
 
-  procedure DoEval__PVarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_VarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_VarL_PtrR));
+    with POC_Eval_PVarD_VarL_PtrR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_PtrR));
   end;
 
-  procedure DoEval__PVarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_VarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_VarL_VarR));
+    with POC_Eval_PVarD_VarL_VarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_VarR));
   end;
 
-  procedure DoEval__PVarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_VarL_PVarR));
+    with POC_Eval_PVarD_VarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'VarStack[VarStackPos + '+IntToStr(VOffsetL)+']', '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_PVarR));
   end;
 
-  procedure DoEval__PVarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PVarL_PtrR));
+    with POC_Eval_PVarD_PVarL_PtrR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_PtrR));
   end;
 
-  procedure DoEval__PVarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PVarL_VarR));
+    with POC_Eval_PVarD_PVarL_VarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'VarStack[VarStackPos + '+IntToStr(VOffsetR)+']']);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_VarR));
   end;
 
-  procedure DoEval__PVarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEval_PVarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    with POC_Eval__PVarD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(PDestOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(PLeftOffset), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(PRightOffset)]);
-    Inc(Code, SizeOf(TOC_Eval__PVarD_PVarL_PVarR));
+    with POC_Eval_PVarD_PVarL_PVarR(Code)^ do
+      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(VarStack[VarStackPos + '+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(VarStack[VarStackPos + '+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(VarStack[VarStackPos + '+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
+    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_PVarR));
   end;
 
 begin
@@ -514,27 +514,27 @@ begin
         ocEndTry: DoEndTry();
         ocReRaiseException: DoReRaiseException();
 
-        ocDecCall_EndTry: DoDecCall_EndTry();
+        ocReturn: DoReturn();
 
-        ocIncCall_Var: DoIncCall_Var();
-        ocIncCall_PVar: DoIncCall_PVar();
-        ocIncCall_Ptr: DoIncCall_Ptr();
+        ocCallScript_Var: DoCallScript_Var();
+        ocCallScript_PVar: DoCallScript_PVar();
+        ocCallScript_Ptr: DoCallScript_Ptr();
 
-        ocInvokeImported_Var: DoInvokeImported_Var();
-        ocInvokeImported_PVar: DoInvokeImported_PVar();
-        ocInvokeImported_Ptr: DoInvokeImported_Ptr();
+        ocCallImported_Var: DoCallImported_Var();
+        ocCallImported_PVar: DoCallImported_PVar();
+        ocCallImported_Ptr: DoCallImported_Ptr();
 
-        ocInvokeImported_Var_Var: DoInvokeImported_Var_Var();
-        ocInvokeImported_Var_PVar: DoInvokeImported_Var_PVar();
-        ocInvokeImported_Var_Ptr: DoInvokeImported_Var_Ptr();
+        ocCallImported_Var_Var: DoCallImported_Var_Var();
+        ocCallImported_Var_PVar: DoCallImported_Var_PVar();
+        ocCallImported_Var_Ptr: DoCallImported_Var_Ptr();
 
-        ocInvokeImported_PVar_Var: DoInvokeImported_PVar_Var();
-        ocInvokeImported_PVar_PVar: DoInvokeImported_PVar_PVar();
-        ocInvokeImported_PVar_Ptr: DoInvokeImported_PVar_Ptr();
+        ocCallImported_PVar_Var: DoCallImported_PVar_Var();
+        ocCallImported_PVar_PVar: DoCallImported_PVar_PVar();
+        ocCallImported_PVar_Ptr: DoCallImported_PVar_Ptr();
 
-        ocInvokeImported_Ptr_Var: DoInvokeImported_Ptr_Var();
-        ocInvokeImported_Ptr_PVar: DoInvokeImported_Ptr_PVar();
-        ocInvokeImported_Ptr_Ptr: DoInvokeImported_Ptr_Ptr();
+        ocCallImported_Ptr_Var: DoCallImported_Ptr_Var();
+        ocCallImported_Ptr_PVar: DoCallImported_Ptr_PVar();
+        ocCallImported_Ptr_Ptr: DoCallImported_Ptr_Ptr();
         ocJmpR: DoJmpR();
 
         //jump relative if
@@ -546,33 +546,33 @@ begin
         ocJmpRIfNot_Var: DoJmpRIfNot_Var();
         ocJmpRIfNot_Ptr: DoJmpRIfNot_Ptr();
         ocJmpRIfNot_PVar: DoJmpRIfNot_PVar();
-        ocEval_PtrD_PtrL_PtrR: DoEval__PtrD_PtrL_PtrR();
-        ocEval_PtrD_PtrL_VarR: DoEval__PtrD_PtrL_VarR();
-        ocEval_PtrD_PtrL_PVarR: DoEval__PtrD_PtrL_PVarR();
-        ocEval_PtrD_VarL_PtrR: DoEval__PtrD_VarL_PtrR();
-        ocEval_PtrD_VarL_VarR: DoEval__PtrD_VarL_VarR();
-        ocEval_PtrD_VarL_PVarR: DoEval__PtrD_VarL_PVarR();
-        ocEval_PtrD_PVarL_PtrR: DoEval__PtrD_PVarL_PtrR();
-        ocEval_PtrD_PVarL_VarR: DoEval__PtrD_PVarL_VarR();
-        ocEval_PtrD_PVarL_PVarR: DoEval__PtrD_PVarL_PVarR();
-        ocEval_VarD_PtrL_PtrR: DoEval__VarD_PtrL_PtrR();
-        ocEval_VarD_PtrL_VarR: DoEval__VarD_PtrL_VarR();
-        ocEval_VarD_PtrL_PVarR: DoEval__VarD_PtrL_PVarR();
-        ocEval_VarD_VarL_PtrR: DoEval__VarD_VarL_PtrR();
-        ocEval_VarD_VarL_VarR: DoEval__VarD_VarL_VarR();
-        ocEval_VarD_VarL_PVarR: DoEval__VarD_VarL_PVarR();
-        ocEval_VarD_PVarL_PtrR: DoEval__VarD_PVarL_PtrR();
-        ocEval_VarD_PVarL_VarR: DoEval__VarD_PVarL_VarR();
-        ocEval_VarD_PVarL_PVarR: DoEval__VarD_PVarL_PVarR();
-        ocEval_PVarD_PtrL_PtrR: DoEval__PVarD_PtrL_PtrR();
-        ocEval_PVarD_PtrL_VarR: DoEval__PVarD_PtrL_VarR();
-        ocEval_PVarD_PtrL_PVarR: DoEval__PVarD_PtrL_PVarR();
-        ocEval_PVarD_VarL_PtrR: DoEval__PVarD_VarL_PtrR();
-        ocEval_PVarD_VarL_VarR: DoEval__PVarD_VarL_VarR();
-        ocEval_PVarD_VarL_PVarR: DoEval__PVarD_VarL_PVarR();
-        ocEval_PVarD_PVarL_PtrR: DoEval__PVarD_PVarL_PtrR();
-        ocEval_PVarD_PVarL_VarR: DoEval__PVarD_PVarL_VarR();
-        ocEval_PVarD_PVarL_PVarR: DoEval__PVarD_PVarL_PVarR();
+        ocEval_PtrD_PtrL_PtrR: DoEval_PtrD_PtrL_PtrR();
+        ocEval_PtrD_PtrL_VarR: DoEval_PtrD_PtrL_VarR();
+        ocEval_PtrD_PtrL_PVarR: DoEval_PtrD_PtrL_PVarR();
+        ocEval_PtrD_VarL_PtrR: DoEval_PtrD_VarL_PtrR();
+        ocEval_PtrD_VarL_VarR: DoEval_PtrD_VarL_VarR();
+        ocEval_PtrD_VarL_PVarR: DoEval_PtrD_VarL_PVarR();
+        ocEval_PtrD_PVarL_PtrR: DoEval_PtrD_PVarL_PtrR();
+        ocEval_PtrD_PVarL_VarR: DoEval_PtrD_PVarL_VarR();
+        ocEval_PtrD_PVarL_PVarR: DoEval_PtrD_PVarL_PVarR();
+        ocEval_VarD_PtrL_PtrR: DoEval_VarD_PtrL_PtrR();
+        ocEval_VarD_PtrL_VarR: DoEval_VarD_PtrL_VarR();
+        ocEval_VarD_PtrL_PVarR: DoEval_VarD_PtrL_PVarR();
+        ocEval_VarD_VarL_PtrR: DoEval_VarD_VarL_PtrR();
+        ocEval_VarD_VarL_VarR: DoEval_VarD_VarL_VarR();
+        ocEval_VarD_VarL_PVarR: DoEval_VarD_VarL_PVarR();
+        ocEval_VarD_PVarL_PtrR: DoEval_VarD_PVarL_PtrR();
+        ocEval_VarD_PVarL_VarR: DoEval_VarD_PVarL_VarR();
+        ocEval_VarD_PVarL_PVarR: DoEval_VarD_PVarL_PVarR();
+        ocEval_PVarD_PtrL_PtrR: DoEval_PVarD_PtrL_PtrR();
+        ocEval_PVarD_PtrL_VarR: DoEval_PVarD_PtrL_VarR();
+        ocEval_PVarD_PtrL_PVarR: DoEval_PVarD_PtrL_PVarR();
+        ocEval_PVarD_VarL_PtrR: DoEval_PVarD_VarL_PtrR();
+        ocEval_PVarD_VarL_VarR: DoEval_PVarD_VarL_VarR();
+        ocEval_PVarD_VarL_PVarR: DoEval_PVarD_VarL_PVarR();
+        ocEval_PVarD_PVarL_PtrR: DoEval_PVarD_PVarL_PtrR();
+        ocEval_PVarD_PVarL_VarR: DoEval_PVarD_PVarL_VarR();
+        ocEval_PVarD_PVarL_PVarR: DoEval_PVarD_PVarL_PVarR();
 
         else
           LapeException(lpeUnknownOC);

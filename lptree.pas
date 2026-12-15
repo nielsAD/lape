@@ -2418,9 +2418,9 @@ var
 
     Assert(ArgPos = Header.ParamSize);
     if (Header.ParamSize = 0) then
-      FCompiler.Emitter._IncCall(IdentVar, 0, 0, Offset, @Self._DocPos)
+      FCompiler.Emitter._CallScript(IdentVar, 0, 0, Offset, @Self._DocPos)
     else
-      FCompiler.Emitter._IncCall(IdentVar, Header.ParamSize, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+      FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
   end;
 
   // An imported method gets the block as its PParamArray, and a function's Result apart: where the call's value goes
@@ -2434,7 +2434,7 @@ var
     if (Header.Res = nil) then
     begin
       Dest := NullResVar;
-      FCompiler.Emitter._InvokeImportedProc(IdentVar, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
       Exit;
     end;
 
@@ -2457,7 +2457,7 @@ var
       end;
     end;
 
-    FCompiler.Emitter._InvokeImportedFunc(IdentVar, Result, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, Args.VarPos.StackVar.Offset, Offset, @Self._DocPos);
   end;
 
   function DoMethod(var Vars: TResVarArray; IsScriptMethod: Boolean): TResVar;

@@ -1153,7 +1153,7 @@ begin
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, Pos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, Pos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), _ResVar.New(IndexHigh), True, Offset, Pos);
-        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, Pos);
+        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, Pos);
         Result := Left;
       end;
     end

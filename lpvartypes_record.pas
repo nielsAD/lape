@@ -423,7 +423,7 @@ begin
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
-        FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -470,7 +470,7 @@ begin
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
         Dest := NullResVar;
 
-        FCompiler.Emitter._InvokeImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
+        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
         if (op = op_cmp_NotEqual) then
           FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
       end;

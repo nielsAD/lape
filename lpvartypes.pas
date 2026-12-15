@@ -559,13 +559,13 @@ type
 
   TLapeCodeEmitter = class(TLapeCodeEmitterBase)
   public
-    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
 
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer; overload; virtual;
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer; overload; virtual;
@@ -3635,49 +3635,49 @@ begin
   end;
 end;
 
-function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(ACodePos.HasType());
 
   case getMemoryPos(ACodePos.VarPos) of
-    mmpVar: Result := _IncCall_Var(ACodePos.VarPos.StackVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPVar: Result := _IncCall_PVar(ACodePos.VarPos.StackVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPtr: Result := _IncCall_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+    mmpVar: Result := _CallScript_Var(ACodePos.VarPos.StackVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPVar: Result := _CallScript_PVar(ACodePos.VarPos.StackVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPtr: Result := _CallScript_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
 end;
 
-function TLapeCodeEmitter._IncCall(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _IncCall(ACodePos, AParamSize, AArgs, Offset, Pos);
+  Result := _CallScript(ACodePos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(AMemPos.HasType());
 
   case getMemoryPos(AMemPos.VarPos) of
-    mmpVar: Result := _InvokeImported_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPVar: Result := _InvokeImported_PVar(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
-    mmpPtr: Result := _InvokeImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
+    mmpVar: Result := _CallImported_Var(AMemPos.VarPos.StackVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPVar: Result := _CallImported_PVar(AMemPos.VarPos.StackVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Offset, Pos);
+    mmpPtr: Result := _CallImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
 end;
 
-function TLapeCodeEmitter._InvokeImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _InvokeImportedProc(AMemPos, AParamSize, AArgs, Offset, Pos);
+  Result := _CallImportedProc(AMemPos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   e: Boolean;
   MVOffset, RVOffset: TVarStackOffset;
@@ -3707,29 +3707,29 @@ begin
 
   case getMemoryPos(AMemPos.VarPos) of
     mmpVar: case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _InvokeImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
-      else Result := _InvokeImported_Var_Ptr(MVOffset, RPtr, AParamSize, AArgs, Offset, Pos);
+      mmpVar: Result := _CallImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _CallImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _CallImported_Var_Ptr(MVOffset, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
     mmpPVar: case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _InvokeImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
-      else Result := _InvokeImported_PVar_Ptr(MVOffset, MPOffset, RPtr, AParamSize, AArgs, Offset, Pos);
+      mmpVar: Result := _CallImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _CallImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _CallImported_PVar_Ptr(MVOffset, MPOffset, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
     else case getMemoryPos(AResPos.VarPos) of
-      mmpVar: Result := _InvokeImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Offset, Pos);
-      mmpPVar: Result := _InvokeImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
-      else Result := _InvokeImported_Ptr_Ptr(MPtr, RPtr, AParamSize, AArgs, Offset, Pos);
+      mmpVar: Result := _CallImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Offset, Pos);
+      mmpPVar: Result := _CallImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Offset, Pos);
+      else Result := _CallImported_Ptr_Ptr(MPtr, RPtr, AParamSize, AArgs, Offset, Pos);
     end;
   end;
 end;
 
-function TLapeCodeEmitter._InvokeImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TVarStackOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
   Offset := -1;
-  Result := _InvokeImportedFunc(AMemPos, AResPos, AParamSize, AArgs, Offset, Pos);
+  Result := _CallImportedFunc(AMemPos, AResPos, AParamSize, AArgs, Offset, Pos);
 end;
 
 function TLapeCodeEmitter._JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -3798,72 +3798,72 @@ begin
   case d of
     mmpPtr: case l of
       mmpPtr: case r of
-        mmpNone: Result := _Eval__PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpVar: case r of
-        mmpNone: Result := _Eval__PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpPVar: case r of
-        mmpNone: Result := _Eval__PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       else e := True;
     end;
     mmpVar: case l of
       mmpPtr: case r of
-        mmpNone: Result := _Eval__VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__VarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__VarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_VarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_VarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpVar: case r of
-        mmpNone: Result := _Eval__VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__VarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__VarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_VarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_VarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpPVar: case r of
-        mmpNone: Result := _Eval__VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__VarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__VarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_VarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_VarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset + Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       else e := True;
     end;
     mmpPVar: case l of
       mmpPtr: case r of
-        mmpNone: Result := _Eval__PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PVarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PVarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PVarD_PtrL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PVarD_PtrL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpVar: case r of
-        mmpNone: Result := _Eval__PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PVarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PVarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PVarD_VarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PVarD_VarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset + Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       mmpPVar: case r of
-        mmpNone: Result := _Eval__PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
-        mmpPtr: Result := _Eval__PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
-        mmpVar: Result := _Eval__PVarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
-        mmpPVar: Result := _Eval__PVarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
+        mmpNone: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, nil, Offset, Pos);
+        mmpPtr: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Offset, Pos);
+        mmpVar: Result := _Eval_PVarD_PVarL_VarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset + Right.VarPos.Offset, Offset, Pos);
+        mmpPVar: Result := _Eval_PVarD_PVarL_PVarR(AProc, Dest.VarPos.StackVar.Offset, Dest.VarPos.Offset, Left.VarPos.StackVar.Offset, Left.VarPos.Offset, Right.VarPos.StackVar.Offset, Right.VarPos.Offset, Offset, Pos);
         else e := True;
       end;
       else e := True;
@@ -4105,7 +4105,7 @@ begin
       FinalizeVars();
 
       JmpEnd := Offset - CodePos;
-      Emitter._DecCall_EndTry(Offset, Pos);
+      Emitter._Return(Offset, Pos);
       Emitter._IncTry(0, JmpFinally, JmpEnd, CodePos, Pos);
 
       // Only now is the frame's size known: finalizing a param can need a temporary.
@@ -4265,7 +4265,7 @@ begin
 end;
 
 // A script method's block of arguments, Size bytes: by-value params are written into it as values, which needs it to
-// start zeroed. The frame is zeroed on entry, and IncCall zeroes the block once it has moved it to the new frame. Its
+// start zeroed. The frame is zeroed on entry, and CallScript zeroes the block once it has moved it to the new frame. Its
 // type is an array of bytes, so a block of pointers for an imported method (getArgsVar) is never reused for it.
 function TLapeCompilerBase.getValueArgsVar(Size: Integer): TResVar;
 var
