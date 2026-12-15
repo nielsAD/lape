@@ -109,6 +109,7 @@
 			<DCCReference Include="..\lpeval.pas"/>
 			<DCCReference Include="..\lpmessages.pas"/>
 			<DCCReference Include="..\lpinterpreter.pas"/>
+			<DCCReference Include="..\lpinterpreter_handlers.pas"/>
 			<DCCReference Include="..\lpparser.pas"/>
 			<DCCReference Include="..\lptree.pas"/>
 			<DCCReference Include="..\lptypes.pas"/>
@@ -118,16 +119,7 @@
 			<DCCReference Include="..\lpvartypes_ord.pas"/>
 			<DCCReference Include="..\lpvartypes_record.pas"/>
 			<None Include="..\lape.inc"/>
-			<None Include="..\lpcodeemitter_evalbody.inc"/>
-			<None Include="..\lpcodeemitter_evalcase.inc"/>
-			<None Include="..\lpcodeemitter_evalheader.inc"/>
-			<None Include="..\lpcodeemitter_invokebody.inc"/>
-			<None Include="..\lpcodeemitter_invokeheader.inc"/>
-			<None Include="..\lpcodeemitter_jumpbody.inc"/>
-			<None Include="..\lpcodeemitter_jumpheader.inc"/>
-			<None Include="..\lpdisassembler_doeval.inc"/>
-			<None Include="..\lpdisassembler_doinvoke.inc"/>
-			<None Include="..\lpdisassembler_dojump.inc"/>
+			<None Include="..\lpcodeemitter_instructions.inc"/>
 			<None Include="..\lpeval_arr.inc"/>
 			<None Include="..\lpeval_functions.inc"/>
 			<None Include="..\lpeval_headers_datetime.inc"/>
@@ -143,19 +135,6 @@
 			<None Include="..\lpeval_wrappers_math.inc"/>
 			<None Include="..\lpeval_wrappers_string.inc"/>
 			<None Include="..\lpeval_wrappers_variant.inc"/>
-			<None Include="..\lpinterpreter_doeval.inc"/>
-			<None Include="..\lpinterpreter_doinvoke.inc"/>
-			<None Include="..\lpinterpreter_dojump.inc"/>
-			<None Include="..\lpinterpreter_evalcase.inc"/>
-			<None Include="..\lpinterpreter_evalopcodes.inc"/>
-			<None Include="..\lpinterpreter_evalrecords.inc"/>
-			<None Include="..\lpinterpreter_invokecase.inc"/>
-			<None Include="..\lpinterpreter_invokeopcodes.inc"/>
-			<None Include="..\lpinterpreter_invokerecords.inc"/>
-			<None Include="..\lpinterpreter_jumpcase.inc"/>
-			<None Include="..\lpinterpreter_jumpopcodes.inc"/>
-			<None Include="..\lpinterpreter_jumprecords.inc"/>
-			<None Include="..\lpinterpreter_opcodecase.inc"/>
 			<BuildConfiguration Include="Debug">
 				<Key>Cfg_2</Key>
 				<CfgParent>Base</CfgParent>

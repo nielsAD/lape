@@ -16,7 +16,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpinterpreter_types;
+  lptypes, lpvartypes, lpinterpreter_types, lpinterpreter_handlers;
 
 type
   TCallStack = array of record
@@ -102,7 +102,6 @@ type
     function DoIncCall_Ptr(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 
     procedure RunLoop;
-
 
     function getRunning: Boolean;
     function getPaused: Boolean;
@@ -561,9 +560,23 @@ begin
     Result := Unwind(Pending, At);
 end;
 
-{$I lpinterpreter_doinvoke.inc}
-{$I lpinterpreter_dojump.inc}
-{$I lpinterpreter_doeval.inc}
+function TLapeCodeRunner.DoIncCall_Var(const Code: PByte): PByte;
+begin
+  with POC_Invoke_Var(Code)^ do
+    Result := DoIncCall(Code, SizeOf(TOC_Invoke_Var), PCodePos(FFrame + VOffset)^, ParamSize, FFrame + AOffset);
+end;
+
+function TLapeCodeRunner.DoIncCall_PVar(const Code: PByte): PByte;
+begin
+  with POC_Invoke_PVar(Code)^ do
+    Result := DoIncCall(Code, SizeOf(TOC_Invoke_PVar), PCodePos(PtrInt(PPointer(FFrame + VOffset)^) + POffset)^, ParamSize, FFrame + AOffset);
+end;
+
+function TLapeCodeRunner.DoIncCall_Ptr(const Code: PByte): PByte;
+begin
+  with POC_Invoke_Ptr(Code)^ do
+    Result := DoIncCall(Code, SizeOf(TOC_Invoke_Ptr), PCodePos(Ptr)^, ParamSize, FFrame + AOffset);
+end;
 
 procedure TLapeCodeRunner.RunLoop;
 var
