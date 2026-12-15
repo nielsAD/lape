@@ -404,7 +404,7 @@ begin
     'Result := System.Contains(Param0, Self);',
     VarType,
     [TLapeType_DynArray(VarType).PType],
-    FCompiler.getBaseType(ltEvalBool)
+    FCompiler.getBaseType(ltBoolean)
   );
 end;
 
@@ -604,7 +604,7 @@ begin
        Result := CreateFunction(
          'System.Sort(Self, Param0, Param1);',
          VarType,
-         [FCompiler.addManagedType(TLapeType_DynArray.Create(WeightType, FCompiler)), FCompiler.getBaseType(ltEvalBool)]
+         [FCompiler.addManagedType(TLapeType_DynArray.Create(WeightType, FCompiler)), FCompiler.getBaseType(ltBoolean)]
        );
      end;
   end;
@@ -650,7 +650,7 @@ begin
         Result := CreateFunction(
             'Result := System.Sorted(Self, Param0, Param1);',
             VarType,
-            [FCompiler.addManagedType(TLapeType_DynArray.Create(WeightType, FCompiler)), FCompiler.getBaseType(ltEvalBool)],
+            [FCompiler.addManagedType(TLapeType_DynArray.Create(WeightType, FCompiler)), FCompiler.getBaseType(ltBoolean)],
             ResType
           );
       end;

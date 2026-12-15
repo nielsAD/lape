@@ -476,7 +476,7 @@ var
         iiIsScriptMethod:
           begin
             Check := PtrUInt(CodeBase) + PtrUInt(PCodePos(Param)^);
-            PEvalBool(Dest)^ := (Check >= PtrUInt(CodeBase)) and (Check < PtrUInt(CodeUpper)) and (opCodeP(Check)^ = ocIncTry);
+            PBoolean(Dest)^ := (Check >= PtrUInt(CodeBase)) and (Check < PtrUInt(CodeUpper)) and (opCodeP(Check)^ = ocIncTry);
           end;
 
         iiScriptMethodName:

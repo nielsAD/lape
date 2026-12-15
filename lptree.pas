@@ -2835,7 +2835,7 @@ begin
   try
     if (FLeft <> nil) then
       if (FLeft is TLapeTree_If) then
-        Exit(FCompiler.getBaseType(ltEvalBool))
+        Exit(FCompiler.getBaseType(ltBoolean))
       else
         LeftType := TLapeTree_ExprBase(FLeft).resType()
     else
@@ -2858,7 +2858,7 @@ begin
       if HasOperatorOverload(FCompiler, op_In, LeftType, RightType, Result) then
         FOverloadOp := True
       else
-        Result := FCompiler.getBaseType(ltEvalBool)
+        Result := FCompiler.getBaseType(ltBoolean)
     end
     else if (FRight is TLapeTree_GlobalVar) then
       Result := LeftType.EvalRes(FOperatorType, TLapeTree_GlobalVar(FRight).GlobalVar, EvalFlags())
@@ -2872,7 +2872,7 @@ begin
     begin
       FRestructure := bTrue;
       if (Result = nil) then
-        Result := FCompiler.getBaseType(ltEvalBool);
+        Result := FCompiler.getBaseType(ltBoolean);
     end
     else
       FRestructure := bFalse;
@@ -3856,7 +3856,7 @@ begin
       if (Result.VarType.BaseType in LapeIntegerTypes + [ltPointer]) then
         Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0), Self)
       else if (Result.VarType.BaseType = ltVariant) then
-        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0, ltEvalBool), Self)
+        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0, ltBoolean), Self)
       else
         Right := TLapeTree_GlobalVar.Create(Result.VarType.NewGlobalVarP(), Self);
 

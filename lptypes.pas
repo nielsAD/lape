@@ -126,20 +126,17 @@ type
   TVarStackOffset = UInt16;
   TPointerOffset = Int16;
   TParamSize = UInt16;
-  EvalBool = Boolean;
   {$ELSE}
   TStackOffset = NativeUInt;
   TVarStackOffset = NativeUInt;
   TPointerOffset = NativeInt;
   TParamSize = NativeUInt;
-  EvalBool = LongBool;
   {$ENDIF}
 
   PStackOffset = ^TStackOffset;
   PVarStackOffset = ^TVarStackOffset;
   PPointerOffset = ^TPointerOffset;
   PParamSize = ^TParamSize;
-  PEvalBool = ^EvalBool;
 
   EMemoryPos = (mpNone, mpMem, mpVar);
   TLapeEvalProc = procedure(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -702,12 +699,6 @@ const
 
   ltSizeInt = ltNativeInt;
   ltSizeUInt = ltNativeUInt;
-
-  {$IFDEF Lape_SmallCode}
-  ltEvalBool = ltBoolean;
-  {$ELSE}
-  ltEvalBool = ltLongBool;
-  {$ENDIF}
 
   {$IFDEF Lape_NoExtended}
   ltFloat = ltDouble;

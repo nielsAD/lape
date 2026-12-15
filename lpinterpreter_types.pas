@@ -53,7 +53,7 @@ type
     iiExceptionLocation, // PDocPos: where the exception being handled was raised
     iiExceptionLocationStr, // string: iiExceptionLocation as text, or 'Unknown'
     iiCallerAddress,     // Pointer: the method that called the current method
-    iiIsScriptMethod,    // EvalBool: if the code position in Param starts a script method
+    iiIsScriptMethod,    // Boolean: if the code position in Param starts a script method
     iiScriptMethodName,  // ShortString: name of the script method at the code position in Param
     iiCallStack          // string: stack trace, skipping the number of calls in Param (Int32)
   );

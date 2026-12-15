@@ -301,7 +301,7 @@ begin
           Result := inherited;
           Exit;
         end;
-      Result := FCompiler.getBaseType(ltEvalBool);
+      Result := FCompiler.getBaseType(ltBoolean);
     end
     else
       Result := inherited
@@ -464,20 +464,20 @@ begin
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
 
         //Result := NullResVar;
-        //Result.VarType := Compiler.getBaseType(ltEvalBool);
+        //Result.VarType := Compiler.getBaseType(ltBoolean);
         //FCompiler.getDestVar(Dest, Result, op);
 
-        Result := _ResVar.New(FCompiler.getTempVar(ltEvalBool));
+        Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
         Dest := NullResVar;
 
         FCompiler.Emitter._InvokeImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
         if (op = op_cmp_NotEqual) then
-          FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltEvalBool, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
+          FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
       end;
     end
     else
     begin
-      Result := _ResVar.New(FCompiler.getTempVar(ltEvalBool));
+      Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
       Dest := NullResVar;
 
       SetLength(LoopOffset, FFieldMap.Count);
@@ -502,7 +502,7 @@ begin
         FCompiler.Emitter._JmpRIfNot(Offset - LoopOffset[i], Result, LoopOffset[i], Pos);
 
       if (op = op_cmp_NotEqual) then
-        FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltEvalBool, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
+        FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
     end
   else
     Result := inherited;
