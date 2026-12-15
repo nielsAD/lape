@@ -3852,7 +3852,7 @@ begin
     with TLapeTree_Operator.Create(op_cmp_NotEqual, Self) do
     try
       Left := TLapeTree_ResVar.Create(Result, Self);
-      if (Result.VarType.BaseType in LapeIntegerTypes + [ltPointer]) then
+      if (Result.VarType.BaseType in LapeIntegerTypes) then
         Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0), Self)
       else if (Result.VarType.BaseType = ltVariant) then
         Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0, ltBoolean), Self)
