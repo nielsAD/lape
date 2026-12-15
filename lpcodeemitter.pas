@@ -116,16 +116,8 @@ type
     function _GetInterpreterInfo(Kind: EInterpreterInfo; AResult, AParam: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _ReRaiseException(Pos: PDocPos = nil): Integer; overload;
-    function _ExpandVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _ExpandVar(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _ExpandVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _ExpandVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _GrowVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GrowVar(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _GrowVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _GrowVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer; overload;
-    function _PopVar(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _PopVar(Pos: PDocPos = nil): Integer; overload;
+    function _Frame(ASize: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafe(Target: TCodePos; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
@@ -531,33 +523,12 @@ begin
   Result := _op(ocReRaiseException, Offset, Pos);
 end;
 
-function TLapeCodeEmitterBase._ExpandVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocExpandVar, Offset, Pos);
-  _StackOffset(Len, Offset);
-end;
-
-function TLapeCodeEmitterBase._ExpandVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocExpandVarAndInit, Offset, Pos);
-  _StackOffset(Len, Offset);
-end;
-
-function TLapeCodeEmitterBase._GrowVar(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGrowVar, Offset, Pos);
-  _StackOffset(Len, Offset);
-end;
-
-function TLapeCodeEmitterBase._GrowVarAndInit(Len: TStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocGrowVarAndInit, Offset, Pos);
-  _StackOffset(Len, Offset);
-end;
-
-function TLapeCodeEmitterBase._PopVar(var Offset: Integer; Pos: PDocPos = nil): Integer;
-begin
-  Result := _op(ocPopVar, Offset, Pos);
+  Result := _op(ocFrame, Offset, Pos);
+  CheckOffset(Offset, SizeOf(TOC_Frame));
+  POC_Frame(@FCode[Offset])^.Size := ASize;
+  Inc(Offset, SizeOf(TOC_Frame));
 end;
 
 function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -622,16 +593,8 @@ function TLapeCodeEmitterBase._GetInterpreterInfo(Kind: EInterpreterInfo; AResul
   var o: Integer; begin o := -1; Result := _GetInterpreterInfo(Kind, AResult, AParam, o, Pos); end;
 function TLapeCodeEmitterBase._ReRaiseException(Pos: PDocPos): Integer;
   var o: Integer; begin o := -1; Result := _ReRaiseException(o, Pos); end;
-function TLapeCodeEmitterBase._ExpandVar(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _ExpandVar(Len, o, Pos); end;
-function TLapeCodeEmitterBase._ExpandVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _ExpandVarAndInit(Len, o, Pos); end;
-function TLapeCodeEmitterBase._GrowVar(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _ExpandVar(Len, o, Pos); end;
-function TLapeCodeEmitterBase._GrowVarAndInit(Len: TStackOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _GrowVarAndInit(Len, o, Pos); end;
-function TLapeCodeEmitterBase._PopVar(Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _PopVar(o, Pos); end;
+function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _Frame(ASize, o, Pos); end;
 function TLapeCodeEmitterBase._JmpVar(ATarget: TVarStackOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpVar(ATarget, o, Pos); end;
 function TLapeCodeEmitterBase._JmpSafe(Target: TCodePos; Pos: PDocPos = nil): Integer;

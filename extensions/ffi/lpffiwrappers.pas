@@ -1057,8 +1057,7 @@ begin
     Result.UserData.CodeRunner := TLapeCodeRunner.Create(Emitter);
     with Result.UserData.CodeRunner do
     begin
-      DefVarStackSize := 128 * SizeOf(Pointer);
-      DefVarStackStackSize := 4;
+      DefVarStackSize := 256 * 1024;
       DefTryStackSize := 8;
       DefCallStackSize := 8;
     end;

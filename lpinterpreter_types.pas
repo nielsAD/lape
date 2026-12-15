@@ -24,11 +24,7 @@ type
   opCode = (
     ocNone,
     ocGetInterpreterInfo,                                      //GetInterpreterInfo TOC_InterpreterInfo
-    ocExpandVar,                                               //ExpandVar TStackOffset
-    ocExpandVarAndInit,                                        //ExpandVarAndInit TStackOffset
-    ocGrowVar,                                                 //GrowVar TStackOffset
-    ocGrowVarAndInit,                                          //GrowVarAndInit TStackOffset
-    ocPopVar,                                                  //PopVar
+    ocFrame,                                                   //Frame TOC_Frame
     ocJmpVar,                                                  //JmpVar TOC_VarOperand
     ocJmpSafe,                                                 //JmpSafe TCodePos
     ocJmpSafeR,                                                //JmpSafeR TCodeOffset
@@ -69,6 +65,12 @@ type
   POC_VarOperand = ^TOC_VarOperand;
   TOC_VarOperand = record
     VOffset: TVarStackOffset;
+  end;
+
+  // Calls skip it: they make the whole frame from its Size and go on after it.
+  POC_Frame = ^TOC_Frame;
+  TOC_Frame = record
+    Size: TStackOffset;
   end;
 
   POC_IncTry = ^TOC_IncTry;

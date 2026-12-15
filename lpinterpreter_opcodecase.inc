@@ -10,11 +10,7 @@
 case opCodeP(Code)^ of
   ocNone: Break;
   ocGetInterpreterInfo: DoGetInterpreterInfo();
-  ocExpandVar: DoExpandVar();
-  ocExpandVarAndInit: DoExpandVarAndInit();
-  ocGrowVar: DoGrowVar();
-  ocGrowVarAndInit: DoGrowVarAndInit();
-  ocPopVar: DoPopVar();
+  ocFrame: DoFrame();
   ocJmpVar: DoJmpVar();
   ocJmpSafe: DoJmpSafe();
   ocJmpSafeR: DoJmpSafeR();

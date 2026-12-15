@@ -30,11 +30,6 @@ type
     StackTraceInfo: TStackTraceInfo;
   end;
 
-  TVarStackStack = array of record
-    Stack: TByteArray;
-    Pos: UInt32;
-  end;
-
   TTryStack = array of record
     Jmp: PByte;
     JmpFinally: PByte;
@@ -49,7 +44,7 @@ type
     Address: TCodePos;
     CalledFrom: PByte;
     JumpBack: PByte;
-    VarStackP: UInt32;
+    CallerFrame: PByte;
     Jump: TInJump;
   end;
 
@@ -58,9 +53,11 @@ type
     FEmitter: TLapeCodeEmitter;
     FRunning: TInitBool;
 
+    // Frames never move: each is after its caller's in one block, made once.
     FVarStack: TByteArray;
-    FVarStackIndex, FVarStackPos, FVarStackLen: UInt32;
-    FVarStackStack: TVarStackStack;
+    FFrame: PByte;
+    FVarStackTop: PByte;
+    FVarStackEnd: PByte;
 
     FTryStack: TTryStack;
     FTryStackPos: UInt32;
@@ -70,18 +67,16 @@ type
     FCallStackPos: UInt32;
 
     FDefVarStackSize: SizeUInt;
-    FDefVarStackStackSize: SizeUInt;
     FDefTryStackSize: SizeUInt;
     FDefCallStackSize: SizeUInt;
 
-    FStacksAllocated: Boolean;
+    function ReserveStack(const Size: SizeUInt): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 
     function getRunning: Boolean;
     function getPaused: Boolean;
     function getStopped: Boolean;
   public
     constructor Create(Emitter: TLapeCodeEmitter); reintroduce;
-    destructor Destroy; override;
 
     procedure Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
 
@@ -94,7 +89,6 @@ type
     property isPaused: Boolean read getPaused;
 
     property DefVarStackSize: SizeUInt read FDefVarStackSize write FDefVarStackSize;
-    property DefVarStackStackSize: SizeUInt read FDefVarStackStackSize write FDefVarStackStackSize;
     property DefTryStackSize: SizeUInt read FDefTryStackSize write FDefTryStackSize;
     property DefCallStackSize: SizeUInt read FDefCallStackSize write FDefCallStackSize;
   end;
@@ -205,15 +199,17 @@ begin
 
   FEmitter := Emitter;
 
-  FDefVarStackSize      := 1024*16;
-  FDefVarStackStackSize := 64;
-  FDefTryStackSize      := 128;
-  FDefCallStackSize     := 128;
+  FDefVarStackSize := 4*1024*1024;
+  FDefTryStackSize := 128;
+  FDefCallStackSize := 128;
 end;
 
-destructor TLapeCodeRunner.Destroy;
+function TLapeCodeRunner.ReserveStack(const Size: SizeUInt): PByte;
 begin
-  inherited Destroy();
+  if (Size > PtrUInt(FVarStackEnd - FVarStackTop)) then
+    LapeException(lpeOutOfStackRange);
+  Result := FVarStackTop;
+  Inc(FVarStackTop, Size);
 end;
 
 procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialVarStack: TByteArray = nil);
@@ -228,80 +224,6 @@ var
     Exists: Boolean;
     Msg: lpString;
     Loc: TDocPos;
-  end;
-
-  function NeedMoreVarStack(const Size: UInt32): Boolean; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    Result := FVarStackLen + Size > Length(FVarStack);
-    if not Result then
-    begin
-      FVarStackPos := FVarStackLen;
-      FVarStackLen := FVarStackLen + Size;
-    end;
-  end;
-
-  function NeedMoreGrowVarStack(const Size: UInt32): Boolean; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    Result := FVarStackLen + Size > Length(FVarStack);
-    if not Result then
-      FVarStackLen := FVarStackLen + Size;
-  end;
-
-  procedure ExpandVarStack(const Size: UInt32);
-  begin
-    Assert(FVarStackLen + Size > Length(FVarStack));
-    FVarStackStack[FVarStackIndex].Pos := FVarStackLen;
-
-    Inc(FVarStackIndex);
-    if (FVarStackIndex >= UInt32(Length(FVarStackStack))) then
-      SetLength(FVarStackStack, FVarStackIndex + FDefVarStackStackSize);
-
-    FVarStackPos := 0;
-    FVarStackLen := Size;
-    FVarStack := FVarStackStack[FVarStackIndex].Stack;
-
-    if (Size > Length(FVarStack)) then
-      if (Size > FDefVarStackSize) then
-        SetLength(FVarStack, Size)
-      else
-      if (FVarStack = nil) then
-        SetLength(FVarStack, FDefVarStackSize);
-
-    FVarStackStack[FVarStackIndex].Stack := FVarStack;
-  end;
-
-  procedure GrowVarStack(const Size: UInt32);
-  var
-    OldLen: UInt32;
-  begin
-    Assert(FVarStackLen + Size > Length(FVarStack));
-
-    if (FVarStackPos = 0) then
-    begin
-      Inc(FVarStackLen, Size);
-      SetLength(FVarStack, FVarStackLen);
-      FVarStackStack[FVarStackIndex].Stack := FVarStack;
-    end
-    else
-    if (FVarStackLen = FVarStackPos) then
-      ExpandVarStack(Size)
-    else
-    begin
-      OldLen := FVarStackLen - FVarStackPos;
-      ExpandVarStack(Size + OldLen);
-      with FVarStackStack[FVarStackIndex - 1] do
-      begin
-        Dec(Pos, OldLen);
-        Move(Stack[Pos], FVarStack[0], OldLen);
-      end;
-    end;
-  end;
-
-  procedure JumpTo(const Target: TCodePos); {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    if (Target = 0) then
-      LapeException(lpeInvalidJump);
-    Code := PByte(PtrUInt(CodeBase) + Target);
   end;
 
   procedure JumpToRelative(const Offset: TCodeOffset); {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -343,24 +265,6 @@ var
     end;
   end;
 
-  procedure PushToVar(const Size: TStackOffset; const Args: PByte); {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    // force inlining of:
-    // if NeedMoreVarStack(Size) then
-    //   ExpandVarStack(Size);
-    if FVarStackLen + Size <= Length(FVarStack) then
-    begin
-      FVarStackPos := FVarStackLen;
-      FVarStackLen := FVarStackLen + Size;
-    end else
-      ExpandVarStack(Size);
-
-    // Args is in the caller's frame, which stays where it is: a new frame that doesn't fit goes in a new block.
-    // The values in Args now belong to the new frame. Zeroed, so the next call's values aren't assigned over them.
-    if (Size > 0) then
-      MoveAndZeroMem(Args^, FVarStack[FVarStackPos], Size);
-  end;
-
   // GetExceptionMessage, GetCallerAddress, DumpCallStack, ...: writes the state of the interpreter Kind names to the
   // result variable.
   // Where the instruction at At is in the script. In code Lape generated, that's where the script called into it.
@@ -387,8 +291,8 @@ var
   begin
     with POC_InterpreterInfo(PtrUInt(Code) + ocSize)^ do
     begin
-      Dest := @FVarStack[FVarStackPos + VOffsetD];
-      Param := @FVarStack[FVarStackPos + VOffsetS];
+      Dest := FFrame + VOffsetD;
+      Param := FFrame + VOffsetS;
 
       case Kind of
         iiExceptionMessage:
@@ -425,7 +329,7 @@ var
         iiIsScriptMethod:
           begin
             Check := PtrUInt(CodeBase) + PtrUInt(PCodePos(Param)^);
-            PBoolean(Dest)^ := (Check >= PtrUInt(CodeBase)) and (Check < PtrUInt(CodeUpper)) and (opCodeP(Check)^ = ocIncTry);
+            PBoolean(Dest)^ := (Check >= PtrUInt(CodeBase)) and (Check < PtrUInt(CodeUpper)) and (opCodeP(Check)^ = ocFrame);
           end;
 
         iiScriptMethodName:
@@ -496,73 +400,18 @@ var
     Inc(Code, ocSize);
   end;
 
-  procedure DoExpandVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    ExpandSize: TStackOffset;
+  procedure DoFrame; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    ExpandSize := PStackOffset(PtrUInt(Code) + ocSize)^;
-    Assert(ExpandSize > 0);
-    if NeedMoreVarStack(ExpandSize) then
-      ExpandVarStack(ExpandSize);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoExpandVarAndInit; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    ExpandSize: TStackOffset;
-  begin
-    ExpandSize := PStackOffset(PtrUInt(Code) + ocSize)^;
-    Assert(ExpandSize > 0);
-    if NeedMoreVarStack(ExpandSize) then
-      ExpandVarStack(ExpandSize);
-    ZeroMem(FVarStack[FVarStackPos], ExpandSize);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoGrowVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    GrowSize: TStackOffset;
-  begin
-    GrowSize := PStackOffset(PtrUInt(Code) + ocSize)^;
-    Assert(GrowSize > 0);
-    if NeedMoreGrowVarStack(GrowSize) then
-      GrowVarStack(GrowSize);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoGrowVarAndInit; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    GrowSize: TStackOffset;
-  begin
-    GrowSize := PStackOffset(PtrUInt(Code) + ocSize)^;
-    Assert(GrowSize > 0);
-    if NeedMoreGrowVarStack(GrowSize) then
-      GrowVarStack(GrowSize);
-    ZeroMem(FVarStack[FVarStackLen - GrowSize], GrowSize);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoPopVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    if (FVarStackPos = 0) and (FVarStackIndex > 0) then
-    begin
-      Dec(FVarStackIndex);
-      with FVarStackStack[FVarStackIndex] do
-      begin
-        FVarStack := Stack;
-        FVarStackPos := Pos;
-      end;
-    end;
-
-    FVarStackLen := FVarStackPos;
-    Inc(Code, ocSize);
+    with POC_Frame(PtrUInt(Code) + ocSize)^ do
+      ZeroMem(ReserveStack(Size)^, Size);
+    Inc(Code, SizeOf(TOC_Frame) + ocSize);
   end;
 
   procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
   var
     Target: TCodePos;
   begin
-    Target := PCodePos(@FVarStack[FVarStackPos + POC_VarOperand(PtrUInt(Code) + ocSize)^.VOffset])^;
+    Target := PCodePos(FFrame + POC_VarOperand(PtrUInt(Code) + ocSize)^.VOffset)^;
     if (Target = 0) then
       LapeException(lpeInvalidJump);
 
@@ -621,23 +470,40 @@ var
   end;
 
   procedure DoIncCall(const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte); {$IFDEF Lape_Inline}inline;{$ENDIF}
+  var
+    Target: PByte;
   begin
     if (FCallStackPos >= UInt32(Length(FCallStack))) then
       SetLength(FCallStack, FCallStackPos + FDefCallStackSize);
+
+    if (Jmp = 0) then
+      LapeException(lpeInvalidJump);
+    Target := CodeBase + Jmp;
+    Assert(opCodeP(Target)^ = ocFrame);
 
     with FCallStack[FCallStackPos] do
     begin
       Address := Jmp;
       CalledFrom := Code;
       JumpBack := PByte(PtrInt(Code) + ocSize + RecSize);
-      VarStackP := FVarStackPos;
-      PushToVar(ParamSize, Args);
-
-      Jump := FInJump;
-      FInJump := InEmptyJump;
-      JumpTo(Jmp);
+      CallerFrame := FFrame;
     end;
+
+    with POC_Frame(Target + ocSize)^ do
+    begin
+      FFrame := ReserveStack(ParamSize + Size);
+
+      // Zeroed, so the next call's values aren't assigned over them.
+      if (ParamSize > 0) then
+        MoveAndZeroMem(Args^, FFrame^, ParamSize);
+      if (Size > 0) then
+        ZeroMem(FFrame[ParamSize], Size);
+    end;
+
+    FCallStack[FCallStackPos].Jump := FInJump;
+    FInJump := InEmptyJump;
     Inc(FCallStackPos);
+    Code := Target + ocSize + SizeOf(TOC_Frame);
   end;
 
   procedure DoDecCall; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -646,12 +512,12 @@ var
       Code := @opNone
     else
     begin
-      DoPopVar();
+      FVarStackTop := FFrame;
       Dec(FCallStackPos);
       with FCallStack[FCallStackPos] do
       begin
         Code := JumpBack;
-        FVarStackPos := VarStackP;
+        FFrame := CallerFrame;
         MergeJumps(FInJump, Jump);
       end;
     end;
@@ -698,31 +564,25 @@ begin
   CodeBase := FEmitter.Code;
   CodeUpper := FEmitter.Code + FEmitter.CodeLen;
 
-  if not FStacksAllocated then
-  begin
+  if (SizeUInt(Length(FVarStack)) <> FDefVarStackSize) then
+    SetLength(FVarStack, FDefVarStackSize);
+  if (SizeUInt(Length(FTryStack)) < FDefTryStackSize) then
     SetLength(FTryStack, FDefTryStackSize);
+  if (SizeUInt(Length(FCallStack)) < FDefCallStackSize) then
     SetLength(FCallStack, FDefCallStackSize);
-    SetLength(FVarStackStack, FDefVarStackStackSize);
-    SetLength(FVarStackStack[0].Stack, FDefVarStackSize);
 
-    FStacksAllocated := True;
-  end;
-
-  FVarStack := FVarStackStack[0].Stack;
-  FVarStackIndex := 0;
-  FVarStackLen := Length(InitialVarStack);
-  if (FVarStackLen > 0) then
-  begin
-    if (Length(FVarStack) < FVarStackLen) then
-      SetLength(FVarStack, FVarStackLen);
-    Move(InitialVarStack[0], FVarStack[0], FVarStackLen);
-  end;
+  if (Length(InitialVarStack) > Length(FVarStack)) then
+    LapeException(lpeOutOfStackRange);
+  FFrame := PByte(FVarStack);
+  FVarStackTop := FFrame + Length(InitialVarStack);
+  FVarStackEnd := FFrame + Length(FVarStack);
+  if (Length(InitialVarStack) > 0) then
+    Move(InitialVarStack[0], FFrame^, Length(InitialVarStack));
 
   PreviousException.Exists := False;
   PreviousException.Msg := '';
   PreviousException.Loc := NullDocPos;
 
-  FVarStackPos := 0;
   FTryStackPos := 0;
   FCallStackPos := 0;
   FInJump := InEmptyJump;

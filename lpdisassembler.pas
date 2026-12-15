@@ -86,34 +86,10 @@ var
     Inc(Code, SizeOf(TStackOffset) + ocSize);
   end;
 
-  procedure DoExpandVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoFrame; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
-    _WriteLn('ExpandVarStack %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoExpandVarAndInit; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('ExpandVarStackAndInit %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoGrowVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('GrowVarStack %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoGrowVarAndInit; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('GrowVarStackAndInit %d', [PStackOffset(PtrUInt(Code) + ocSize)^]);
-    Inc(Code, SizeOf(TStackOffset) + ocSize);
-  end;
-
-  procedure DoPopVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('PopVarStack');
-    Inc(Code, ocSize);
+    _WriteLn('Frame %d', [POC_Frame(PtrUInt(Code) + ocSize)^.Size]);
+    Inc(Code, SizeOf(TOC_Frame) + ocSize);
   end;
 
   procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}

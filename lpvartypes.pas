@@ -3956,11 +3956,12 @@ begin
     if (AStackInfo <> FStackInfo) then
       AStackInfo.Owner := FStackInfo;
 
+    // Both are patched with the size at the end (DecStackInfo).
     if (lsfEmit in Flags) then
     begin
       Emitter.FullEmit := False;
+      Emitter._Frame(0, Offset, Pos);
       AStackInfo.CodePos := Emitter._IncTry(0, Try_NoExcept, Offset, Pos);
-      Emitter._ExpandVar(0, Offset, Pos);
       Emitter.FullEmit := True;
     end;
   end;
@@ -3984,12 +3985,8 @@ end;
 
 function TLapeCompilerBase.DecStackInfo(var Offset: Integer; Flags: EStackFlagsSet; DoFree: Boolean = False; Pos: PDocPos = nil): TLapeStackInfo;
 var
-  CodePos, IncTryJump, FrameSize: Integer;
-
-  procedure RemoveExpandVar;
-  begin
-    Emitter.Delete(FStackInfo.CodePos + ocSize + SizeOf(TOC_IncTry), ocSize + SizeOf(TStackOffset), Offset);
-  end;
+  CodePos, IncTryJump, FramePos: Integer;
+  FrameSize: SizeInt;
 
   procedure FinalizeVars;
   var
@@ -4033,36 +4030,14 @@ begin
 
       FinalizeVars();
 
-      if (lsfFunction in Flags) then
-        Emitter._DecCall_EndTry(Offset, Pos)
-      else
-      begin
-        Emitter._PopVar(Offset, Pos);
-        Emitter._EndTry(Offset, Pos);
-      end;
+      Emitter._DecCall_EndTry(Offset, Pos);
 
-      // Only now is the frame's size known: finalizing a param can need a temporary (the block of a call). A method
-      // with no vars but its params needs no GrowVar. Any other frame is popped (PopVar), so it is always made, if
-      // empty with a byte.
-      FrameSize := FStackInfo.TotalSize;
-      if (FrameSize <= 0) then
-        FrameSize := 1;
-      if (not (lsfFunction in Flags)) then
-        if FStackInfo.NeedInitialization then
-          Emitter._ExpandVarAndInit(FrameSize, CodePos, Pos)
-        else
-          Emitter._ExpandVar(FrameSize, CodePos, Pos)
-      else if (FStackInfo.TotalNoParamSize <= 0) then
-      begin
-        RemoveExpandVar();
-        CodePos := FStackInfo.CodePos;
-        Emitter._IncTry(IncTryJump - (ocSize + SizeOf(TStackOffset)), Try_NoExcept, CodePos, Pos);
-      end
-      else
-        if FStackInfo.NeedInitialization then
-          Emitter._GrowVarAndInit(FStackInfo.TotalNoParamSize, CodePos, Pos)
-        else
-          Emitter._GrowVar(FStackInfo.TotalNoParamSize, CodePos, Pos);
+      // Only now is the frame's size known: finalizing a param can need a temporary.
+      FramePos := FStackInfo.CodePos - (ocSize + SizeOf(TOC_Frame));
+      FrameSize := FStackInfo.TotalNoParamSize;
+      if (FrameSize < 0) then
+        FrameSize := 0;
+      Emitter._Frame(FrameSize, FramePos, Pos);
     end;
 
     if DoFree then

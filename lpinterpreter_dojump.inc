@@ -16,7 +16,7 @@ end;
 procedure DoJmpRIf_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Var(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(@FVarStack[FVarStackPos + VarStackOffset])^ <> 0) then
+    if (PUInt8(FFrame + VarStackOffset)^ <> 0) then
       JumpToRelative(Offset)
     else
       Inc(Code, SizeOf(TOC_JmpR_Var) + ocSize);
@@ -34,7 +34,7 @@ end;
 procedure DoJmpRIf_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_PVar(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(PtrInt(PPointer(@FVarStack[FVarStackPos + VarStackOffset])^) + PointerOffset)^ <> 0) then
+    if (PUInt8(PtrInt(PPointer(FFrame + VarStackOffset)^) + PointerOffset)^ <> 0) then
       JumpToRelative(Offset)
     else
       Inc(Code, SizeOf(TOC_JmpR_PVar) + ocSize);
@@ -44,7 +44,7 @@ end;
 procedure DoJmpRIfNot_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_Var(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(@FVarStack[FVarStackPos + VarStackOffset])^ = 0) then
+    if (PUInt8(FFrame + VarStackOffset)^ = 0) then
       JumpToRelative(Offset)
     else
       Inc(Code, SizeOf(TOC_JmpR_Var) + ocSize);
@@ -62,7 +62,7 @@ end;
 procedure DoJmpRIfNot_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
 begin
   with POC_JmpR_PVar(PtrUInt(Code) + ocSize)^ do
-    if (PUInt8(PtrInt(PPointer(@FVarStack[FVarStackPos + VarStackOffset])^) + PointerOffset)^ = 0) then
+    if (PUInt8(PtrInt(PPointer(FFrame + VarStackOffset)^) + PointerOffset)^ = 0) then
       JumpToRelative(Offset)
     else
       Inc(Code, SizeOf(TOC_JmpR_PVar) + ocSize);
