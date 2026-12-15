@@ -396,7 +396,7 @@ begin
     with FFieldMap[PlpString(Right.VarPos.GlobalVar.Ptr)^] do
     begin
       Dest := NullResVar;
-      Result := Left.IncLock();
+      Result := Left;
       Result.VarType :=FieldType;
       case Left.VarPos.MemPos of
         mpMem: Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(Left.VarPos.GlobalVar.Ptr) + Offset))));
@@ -424,7 +424,6 @@ begin
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
         FCompiler.Emitter._InvokeImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
-        tmpVar.Spill(1);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -441,8 +440,6 @@ begin
         RightVar := Right.VarType.Eval(op_Dot, tmpVar, Right, RightFieldName, [], Offset, Pos);
         LeftVar.VarType.Eval(op_Assign, Dest, LeftVar, RightVar, [], Offset, Pos);
 
-        LeftVar.Spill(1);
-        RightVar.Spill(1);
       end;
       Result := Left;
     end
@@ -474,7 +471,6 @@ begin
         Dest := NullResVar;
 
         FCompiler.Emitter._InvokeImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.StackVar.Offset, Offset, @Self._DocPos);
-        tmpVar.Spill(1);
         if (op = op_cmp_NotEqual) then
           FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltEvalBool, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
       end;
@@ -500,8 +496,6 @@ begin
           Result.VarType.Eval(op_Assign, Dest, Result, tmpVar, [], Offset, Pos);
         LoopOffset[i] := FCompiler.Emitter._JmpRIfNot(0, Result, Offset, Pos);
 
-        LeftVar.Spill(1);
-        RightVar.Spill(1);
       end;
 
       for i := 0 to FFieldMap.Count - 1 do
@@ -544,7 +538,6 @@ begin
   finally
     if ((not UseCompiler) or (FCompiler = nil)) and (FieldVar.VarPos.MemPos = mpMem) and (FieldVar.VarPos.GlobalVar <> nil) then
       FreeAndNil(FieldVar.VarPos.GlobalVar);
-    FieldVar.Spill(1);
   end;
 end;
 

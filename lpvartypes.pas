@@ -80,17 +80,12 @@ type
     function getReadable: Boolean;
     function getWriteable: Boolean;
     function getConstant: Boolean;
-    function getLock: Integer;
   public
     VarType: TLapeType;
     VarPos: TVarPos;
 
     class function New(AVar: TLapeVar): TResVar; static;
     function HasType: Boolean;
-
-    procedure Spill(Unlock: Integer = 0);
-    function IncLock(Count: Integer = 1): TResVar;
-    function DecLock(Count: Integer = 1): TResVar;
 
     function InScope(AStack: TLapeStackInfo; Pos: PDocPos = nil): TResVar;
 
@@ -108,7 +103,6 @@ type
     property Readable: Boolean read getReadable write setReadable;
     property Writeable: Boolean read getWriteable write setWriteable;
     property isConstant: Boolean read getConstant write setConstant;
-    property Lock: Integer read getLock;
   end;
   TResVarArray = array of TResVar;
 
@@ -175,15 +169,8 @@ type
   end;
 
   TLapeStackTempVar = class(TLapeStackVar)
-  protected
-    FLock: Integer;
-    function getLocked: Boolean;
-    procedure setLocked(DoLock: Boolean);
   public
     constructor Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); override;
-    function IncLock(Count: Integer = 1): Integer; virtual;
-    function Declock(Count: Integer = 1): Integer; virtual;
-    property Locked: Boolean read getLocked write setLocked;
   end;
 
   TLapeParameterVar = class(TLapeStackVar)
@@ -504,7 +491,6 @@ type
   protected
     FVarStack: TLapeVarStack;
     FWithStack: TLapeWithDeclarationList;
-    FReuseVars: Boolean;
 
     function getVar(Index: Integer): TLapeStackVar; virtual;
     function getVarCount: Integer; virtual;
@@ -530,7 +516,7 @@ type
     function hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
     function hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
 
-    function getTempVar(VarType: TLapeType; Lock: Integer = 1): TLapeStackTempVar; virtual;
+    function getTempVar(VarType: TLapeType): TLapeStackTempVar; virtual;
     procedure addDeclaration(Decl: TLapeDeclaration); override;
     function addVar(StackVar: TLapeStackVar): TLapeStackVar; overload; virtual;
     function addVar(VarType: TLapeType; Name: lpString = ''): TLapeStackVar; overload; virtual;
@@ -552,7 +538,6 @@ type
     property TotalNoParamSize: SizeInt read getTotalNoParamSize;
     property NeedInitialization: Boolean read getInitialization;
     property NeedFinalization: Boolean read getFinalization;
-    property ReuseVars: Boolean read FReuseVars write FReuseVars;
   end;
 
   TLapeDeclStack = class(TLapeStackInfo)
@@ -663,8 +648,8 @@ type
     function getLabel(CodePos: Integer): TLapeGlobalVar; virtual;
 
     procedure getDestVar(var Dest, Res: TResVar; Op: EOperator); virtual;
-    function getTempVar(VarType: ELapeBaseType; Lock: Integer = 1): TLapeStackTempVar; overload; virtual;
-    function getTempVar(VarType: TLapeType; Lock: Integer = 1): TLapeStackTempVar; overload; virtual;
+    function getTempVar(VarType: ELapeBaseType): TLapeStackTempVar; overload; virtual;
+    function getTempVar(VarType: TLapeType): TLapeStackTempVar; overload; virtual;
     function getArgsVar(Count: Integer): TResVar; virtual;
     function getValueArgsVar(Size: Integer): TResVar; virtual;
     procedure setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
@@ -998,13 +983,6 @@ begin
   Result := Readable and (not Writeable);
 end;
 
-function TResVar.getLock: Integer;
-begin
-  Result := 0;
-  if (VarPos.MemPos = mpVar) and (VarPos.StackVar <> nil) and (VarPos.StackVar is TLapeStackTempVar) then
-    Result := TLapeStackTempVar(VarPos.StackVar).FLock;
-end;
-
 class function TResVar.New(AVar: TLapeVar): TResVar;
 begin
   Result := NullResVar;
@@ -1029,30 +1007,6 @@ end;
 function TResVar.HasType: Boolean;
 begin
   Result := VarType <> nil;
-end;
-
-procedure TResVar.Spill(Unlock: Integer = 0);
-begin
-  DecLock(Unlock);
-  Self := NullResVar;
-end;
-
-function TResVar.IncLock(Count: Integer = 1): TResVar;
-begin
-  Result := Self;
-  if (Count > 0) and (VarPos.MemPos = mpVar) and
-     (VarPos.StackVar <> nil) and (VarPos.StackVar is TLapeStackTempVar)
-  then
-    TLapeStackTempVar(VarPos.StackVar).IncLock(Count);
-end;
-
-function TResVar.DecLock(Count: Integer = 1): TResVar;
-begin
-  Result := Self;
-  if (Count > 0) and (VarPos.MemPos = mpVar) and
-     (VarPos.StackVar <> nil) and (VarPos.StackVar is TLapeStackTempVar)
-  then
-    TLapeStackTempVar(VarPos.StackVar).DecLock(Count);
 end;
 
 function TResVar.InScope(AStack: TLapeStackInfo; Pos: PDocPos = nil): TResVar;
@@ -1281,35 +1235,7 @@ end;
 constructor TLapeStackTempVar.Create(AVarType: TLapeType; AStack: TLapeVarStack; AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
 begin
   inherited;
-  FLock := 0;
   isConstant := False;
-end;
-
-function TLapeStackTempVar.getLocked: Boolean;
-begin
-  Result := (FLock > 0);
-end;
-
-procedure TLapeStackTempVar.setLocked(DoLock: Boolean);
-begin
-  if DoLock then
-    FLock := 1
-  else
-    FLock := 0;
-end;
-
-function TLapeStackTempVar.IncLock(Count: Integer = 1): Integer;
-begin
-  Inc(FLock, Count);
-  Result := FLock;
-end;
-
-function TLapeStackTempVar.DecLock(Count: Integer = 1): Integer;
-begin
-  Dec(FLock, Count);
-  if (FLock < 0) then
-    FLock := 0;
-  Result := FLock;
 end;
 
 function TLapeParameterVar.getSize: SizeInt;
@@ -1973,7 +1899,7 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
       CastVar.VarType := Right.VarType;
 
     try
-      CastVar.VarPos.StackVar := FCompiler.getTempVar(CastVar.VarType, 1);
+      CastVar.VarPos.StackVar := FCompiler.getTempVar(CastVar.VarType);
       try
         if DoRight then
           Res := Left.VarType.Eval(op, Dest, Left, CastVar.VarType.Eval(op_Assign, tmpVar, CastVar, Right, [], Offset, Pos), Flags, Offset, Pos)
@@ -1982,7 +1908,6 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
 
         Result := True;
       finally
-        CastVar.Spill(1);
       end;
     except
       Result := False;
@@ -2015,7 +1940,7 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
         if (not (lefInvoking in Flags)) and (not Left.Writeable) then
           LapeException(lpeVariableExpected);
 
-        FCompiler.Emitter._Eval(getEvalProc(op_Dot, ltUnknown, ltPointer), Res, Result, Left.IncLock(), Offset, Pos);
+        FCompiler.Emitter._Eval(getEvalProc(op_Dot, ltUnknown, ltPointer), Res, Result, Left, Offset, Pos);
         Result := Res;
         Result.Readable := Left.Writeable;
       end;
@@ -2488,7 +2413,6 @@ begin
           Pos
         );
 
-      IndexVar.Spill(1);
     end;
     Result.setConstant(wasConstant);
   end
@@ -2992,7 +2916,7 @@ begin
     begin
       with TLapeTree_InternalMethod_Objectify.Create(FCompiler, Pos) do
       try
-        addParam(TLapeTree_ResVar.Create(Right.IncLock(), FCompiler));
+        addParam(TLapeTree_ResVar.Create(Right, FCompiler));
 
         Right := Compile(Offset);
       finally
@@ -3425,7 +3349,7 @@ begin
       Dest := NullResVar;
 
       if Left.Writeable then
-        Res := Left.IncLock()
+        Res := Left
       else
         Res := _ResVar.New(FCompiler.getTempVar(Result.VarType));
 
@@ -3513,7 +3437,6 @@ begin
   Owner := AOwner;
   FVarStack := TLapeVarStack.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
-  FReuseVars := True;
   FreeVars := ManageVars;
   CodePos := -1;
 
@@ -3579,29 +3502,13 @@ begin
   Result := HasSubDeclaration(Decl, CheckParent);
 end;
 
-function TLapeStackInfo.getTempVar(VarType: TLapeType; Lock: Integer = 1): TLapeStackTempVar;
-var
-  i: Integer;
+// A new temporary of VarType. Temporaries are never reused: each lives until its frame ends, so nothing needs to say
+// when one is free.
+function TLapeStackInfo.getTempVar(VarType: TLapeType): TLapeStackTempVar;
 begin
-  Result := nil;
   if (VarType = nil) then
-    Exit;
-
-  try
-    if FReuseVars then
-      for i := 0 to FVarStack.Count - 1 do
-        if (FVarStack[i] is TLapeStackTempVar) and (not TLapeStackTempVar(FVarStack[i]).Locked) and FVarStack[i].VarType.Equals(VarType) then
-        begin
-          Result := FVarStack[i] as TLapeStackTempVar;
-          Result.VarType := VarType;
-          Result.isConstant := False;
-          Exit;
-        end;
-    Result := addVar(VarType) as TLapeStackTempVar;
-  finally
-    if (Result <> nil) then
-      TLapeStackTempVar(Result).IncLock(Lock);
-  end;
+    Exit(nil);
+  Result := addVar(VarType) as TLapeStackTempVar;
 end;
 
 procedure TLapeStackInfo.addDeclaration(Decl: TLapeDeclaration);
@@ -4132,13 +4039,9 @@ var
 
   procedure FinalizeVars;
   var
-    wasReuseVars: Boolean;
     GlobalVars: TLapeDeclArray;
     i: Integer;
   begin
-    wasReuseVars := FStackInfo.ReuseVars;
-
-    FStackInfo.ReuseVars := False; // dont allow reusing unlocked vars while doing all this
     i := 0;
     while (i < FStackInfo.VarCount) do
     begin
@@ -4157,7 +4060,6 @@ var
         if GlobalVars[i].HasDocPos and (not TLapeGlobalVar(GlobalVars[i]).isConstant) and hasObject(TLapeGlobalVar(GlobalVars[i]).VarType) then
           FinalizeVar(_ResVar.New(TLapeGlobalVar(GlobalVars[i])), Offset);
     end;
-    FStackInfo.ReuseVars := wasReuseVars;
   end;
 
 begin
@@ -4337,14 +4239,14 @@ begin
   end;
 end;
 
-function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType; Lock: Integer = 1): TLapeStackTempVar;
+function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType): TLapeStackTempVar;
 begin
-  Result := getTempVar(FBaseTypes[VarType], Lock);
+  Result := getTempVar(FBaseTypes[VarType]);
 end;
 
-function TLapeCompilerBase.getTempVar(VarType: TLapeType; Lock: Integer = 1): TLapeStackTempVar;
+function TLapeCompilerBase.getTempVar(VarType: TLapeType): TLapeStackTempVar;
 begin
-  Result := FStackInfo.getTempVar(VarType, Lock);
+  Result := FStackInfo.getTempVar(VarType);
 end;
 
 

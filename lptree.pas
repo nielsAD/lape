@@ -82,7 +82,7 @@ type
 
     function Compile(var Offset: Integer): TResVar; overload; virtual;
     function Compile: TResVar; overload; virtual;
-    function CompileToTempVar(var Offset: Integer; out v: TResVar; Lock: Integer = 0): Boolean; virtual;
+    function CompileToTempVar(var Offset: Integer; out v: TResVar): Boolean; virtual;
 
     property Parent: TLapeTree_Base read FParent write setParent;
     property Compiler: TLapeCompilerBase read FCompiler;
@@ -110,7 +110,7 @@ type
     FDest: TResVar;
     procedure setDest(ResVar: TResVar); virtual;
   public
-    function CompileToTempVar(var Offset: Integer; out v: TResVar; Lock: Integer = 0): Boolean; override;
+    function CompileToTempVar(var Offset: Integer; out v: TResVar): Boolean; override;
     property Dest: TResVar read FDest write setDest;
   end;
 
@@ -830,9 +830,9 @@ begin
   Result := Compile(Offset);
 end;
 
-function TLapeTree_Base.CompileToTempVar(var Offset: Integer; out v: TResVar; Lock: Integer = 0): Boolean;
+function TLapeTree_Base.CompileToTempVar(var Offset: Integer; out v: TResVar): Boolean;
 begin
-  v := Compile(Offset).IncLock(Lock);
+  v := Compile(Offset);
   Result := v.HasType();
 end;
 
@@ -921,11 +921,10 @@ end;
 
 procedure TLapeTree_DestExprBase.setDest(ResVar: TResVar);
 begin
-  FDest.Spill();
   FDest := ResVar;
 end;
 
-function TLapeTree_DestExprBase.CompileToTempVar(var Offset: Integer; out v: TResVar; Lock: Integer = 0): Boolean;
+function TLapeTree_DestExprBase.CompileToTempVar(var Offset: Integer; out v: TResVar): Boolean;
 var
   tmpDest: TResVar;
 begin
@@ -1412,7 +1411,7 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
         with TLapeTree_Operator.Create(op_Plus, FValues[i]) do
         try
           Dest := Result;
-          Left := TLapeTree_ResVar.Create(Result.IncLock(), FValues[i]);
+          Left := TLapeTree_ResVar.Create(Result, FValues[i]);
           Right := TLapeTree_ResVar.Create(FValues[i].Compile(Offset), FValues[i]);
           Result := Compile(Offset);
           Assert(Dest.VarPos.MemPos <> NullResVar.VarPos.MemPos);
@@ -1429,20 +1428,19 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
 
         with TLapeTree_For.Create(FValues[i]) do
         try
-          Counter := TLapeTree_ResVar.Create(tmpVar.IncLock(), FValues[i]);
+          Counter := TLapeTree_ResVar.Create(tmpVar, FValues[i]);
           Limit := TLapeTree_ResVar.Create(TLapeTree_Range(FValues[i]).Hi.Compile(Offset), FValues[i]);
           Body := TLapeTree_Operator.Create(op_Plus, FValues[i]);
           with TLapeTree_Operator(Body) do
           begin
             Dest := Result;
-            Left := TLapeTree_ResVar.Create(Result.IncLock(), FValues[i]);
-            Right := TLapeTree_ResVar.Create(tmpVar.IncLock(), FValues[i]);
+            Left := TLapeTree_ResVar.Create(Result, FValues[i]);
+            Right := TLapeTree_ResVar.Create(tmpVar, FValues[i]);
           end;
           Result := Compile(Offset);
           Assert(TLapeTree_Operator(Body).Dest.VarPos.MemPos <> NullResVar.VarPos.MemPos);
         finally
           Free();
-          tmpVar.Spill(1);
         end;
       end
       else
@@ -1467,11 +1465,11 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
 
           with TLapeTree_Operator(Left) do
           begin
-            Left := TLapeTree_ResVar.Create(Result.IncLock(), FValues[i]);
+            Left := TLapeTree_ResVar.Create(Result, FValues[i]);
             Right := TLapeTree_Integer.Create(i + TLapeType_StaticArray(FType).Range.Lo, FValues[i]);
           end;
           Right := TLapeTree_ResVar.Create(FValues[i].Compile(Offset), FValues[i]);
-          Compile(Offset).Spill(1);
+          Compile(Offset);
         finally
           Free();
         end;
@@ -1492,7 +1490,7 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
           Left := TLapeTree_Operator.Create(op_Dot, FValues[i]);
           with TLapeTree_Operator(Left) do
           begin
-            Left := TLapeTree_ResVar.Create(Result.IncLock(), FValues[i]);
+            Left := TLapeTree_ResVar.Create(Result, FValues[i]);
             Right := TLapeTree_Field.Create(TLapeType_Record(FType).FieldMap.Key[i], FValues[i]);
           end;
           Right := TLapeTree_ResVar.Create(FValues[i].Compile(Offset), FValues[i]);
@@ -1505,12 +1503,11 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
       else if (lcoAlwaysInitialize in FCompilerOptions) then
         with TLapeTree_Operator.Create(op_Dot, Self) do
         try
-          Left := TLapeTree_ResVar.Create(Result.IncLock(), Self);
+          Left := TLapeTree_ResVar.Create(Result, Self);
           Right := TLapeTree_Field.Create(TLapeType_Record(FType).FieldMap.Key[i], Self);
           Val := Compile(Offset);
 
           FCompiler.VarToDefault(Val, Offset, @_DocPos);
-          Val.Spill(1);
         finally
           Free();
         end;
@@ -1777,7 +1774,7 @@ end;
 
 function TLapeTree_Cast.Compile(var Offset: Integer): TResVar;
 var
-  tmpVar, DestVar, tmpRes: TResVar;
+  tmpVar, DestVar: TResVar;
 begin
   if not (FCastTo is TLapeTree_VarType) then
     LapeException(lpeImpossible, DocPos);
@@ -1821,9 +1818,7 @@ begin
         DestVar.VarType := FCompiler.getBaseType(DestVar.VarType.BaseIntType);
       end;
 
-      tmpRes := Result;
       Result := DestVar.VarType.Eval(op_Assign, tmpVar, DestVar, Result, [], Offset, @Self._DocPos);
-      tmpRes.Spill(1);
 
       Result.VarType := VarType;
       if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
@@ -2278,7 +2273,7 @@ var
 
   procedure AssignToTemp(var ParamVar: TResVar; Param: TLapeParameter);
   var
-    Temp, NullVar, OldVar: TResVar;
+    Temp, NullVar: TResVar;
   begin
     NullVar := NullResVar;
     Temp := NullResVar;
@@ -2287,9 +2282,7 @@ var
     Temp.VarPos.StackVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
-    OldVar := ParamVar;
     ParamVar := Param.VarType.Eval(op_Assign, NullVar, Temp, ParamVar, [lefAssigningParam], Offset, @Self._DocPos);
-    OldVar.Spill(1);
 
     SetLength(Temps, Length(Temps) + 1);
     Temps[High(Temps)] := ParamVar;
@@ -2494,18 +2487,17 @@ var
       if Temps[i].VarType.NeedFinalization then
         FCompiler.FinalizeVar(Temps[i], Offset, @Self._DocPos);
     Temps := nil;
-    Args.Spill(1);
   end;
 
   function DoPointerToMethod: TResVar;
   var
-    IfJump, ElseJump, i: Integer;
+    IfJump, ElseJump: Integer;
     IsScriptMethod, OldDest, ScriptResult: TResVar;
     ScriptParamVars: TResVarArray;
   begin
     with TLapeTree_InternalMethod_IsScriptMethod.Create(Self) do
     try
-      addParam(TLapeTree_ResVar.Create(IdentVar.IncLock(), Self));
+      addParam(TLapeTree_ResVar.Create(IdentVar, Self));
       IsScriptMethod := Compile(Offset);
     finally
       Free();
@@ -2519,8 +2511,6 @@ var
     ScriptResult := DoMethod(ScriptParamVars, True);
     OldDest := FDest;
     FDest := ScriptResult;
-    for i := 0 to High(ScriptParamVars) do
-      ScriptParamVars[i].Spill(1);
 
     ElseJump := FCompiler.Emitter._JmpR(0, Offset, @_DocPos);
     FCompiler.Emitter._JmpRIfNot(Offset - IfJump, IsScriptMethod, IfJump, @_DocPos);
@@ -2528,7 +2518,6 @@ var
     FCompiler.Emitter._JmpR(Offset - ElseJump, ElseJump, @_DocPos);
     FDest := OldDest;
 
-    IsScriptMethod.Spill(1);
     Assert(Result.VarPos.MemPos = ScriptResult.VarPos.MemPos);
   end;
 
@@ -2563,11 +2552,6 @@ begin
   for i := 1 to Header.ImplicitParams do
     FParams.Delete(0);
 
-  IdentVar.Spill(1);
-  for i := 0 to High(ParamVars) do
-    ParamVars[i].Spill(1);
-  if (SelfCopy.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
-    SelfCopy.Spill(1);
 end;
 
 function TLapeTree_InvokeProperty.Compile(var Offset: Integer): TResVar;
@@ -2606,8 +2590,6 @@ begin
   end;
   Result := inherited;
 
-  for i:=0 to High(ResVars) do
-    ResVars[i].Spill();
 end;
 
 constructor TLapeTree_InternalMethod.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -3030,8 +3012,8 @@ function TLapeTree_Operator.Compile(var Offset: Integer): TResVar;
 
       if (Result.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
       begin
-        TLapeTree_Operator(Body).Left := TLapeTree_ResVar.Create(Result.IncLock(), Self);
-        TLapeTree_Operator(ElseBody).Left := TLapeTree_ResVar.Create(Result.IncLock(), Self);
+        TLapeTree_Operator(Body).Left := TLapeTree_ResVar.Create(Result, Self);
+        TLapeTree_Operator(ElseBody).Left := TLapeTree_ResVar.Create(Result, Self);
       end;
 
       Result := Compile(Offset);
@@ -3134,13 +3116,9 @@ begin
   end;
 
   try
-    LeftVar.IncLock();
-    RightVar.IncLock();
     try
       Result := LeftVar.VarType.Eval(FOperatorType, FDest, LeftVar, RightVar, EvalFlags(), Offset, @_DocPos);
     finally
-      LeftVar.Spill(1);
-      RightVar.Spill(1);
     end;
   except
     on E: lpException do
@@ -3281,7 +3259,7 @@ function TLapeTree_WithVar.Compile(var Offset: Integer): TResVar;
 begin
   if (FWithDeclRec.WithVar = nil) or (FWithDeclRec.WithVar^.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     LapeException(lpeInvalidWithReference, DocPos);
-  Result := FWithDeclRec.WithVar^.InScope(FCompiler.StackInfo, @_DocPos).IncLock();
+  Result := FWithDeclRec.WithVar^.InScope(FCompiler.StackInfo, @_DocPos);
 end;
 
 constructor TLapeTree_VarType.Create(AVarType: TLapeType; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -3462,7 +3440,6 @@ begin
   for i := 0 to FStatements.Count - 1 do
     if (FStatements[i] <> nil) then
     begin
-      Result.Spill(1);
       FStatements[i].CompileToTempVar(Offset, Result);
     end;
 end;
@@ -3547,7 +3524,6 @@ begin
     if (AfterCompilation = FDelay[i]) and (FStatements[i] <> nil) then
       if (Filter = ldfAll) or ((Filter <> ldfMethods) xor (FStatements[i] is TLapeTree_Method)) then
       begin
-        Result.Spill(1);
         FStatements[i].CompileToTempVar(Offset, Result);
       end;
 
@@ -3595,7 +3571,6 @@ end;
 destructor TLapeTree_Method.Destroy;
 begin
   setStatements(nil);
-  SelfVar.Spill();
   if FreeStackInfo then
     FStackInfo.Free();
   FExitStatements.Free();
@@ -3622,7 +3597,7 @@ begin
 
   FCompiler.IncStackInfo(FStackInfo, Offset, [lsfEmit], @_DocPos);
   try
-    FStatements.Compile(Offset).Spill(1);
+    FStatements.Compile(Offset);
     for i := 0 to FExitStatements.Count - 1 do
       with FExitStatements[i] do
       begin
@@ -3819,14 +3794,11 @@ begin
       if (not FVarList[i].HasType()) or (FVarList[i].VarPos.MemPos = mpNone) then
         LapeException(lpeInvalidCondition, FWithList[i].DocPos);
     end;
-    FVarList[i] := FVarList[i].IncLock();
   end;
 
   if (FBody <> nil) then
     FBody.CompileToTempVar(Offset, Result);
 
-  for i := 0 to FWithList.Count - 1 do
-    FVarList[i] := FVarList[i].DecLock();
 end;
 
 procedure TLapeTree_If.setCondition(Node: TLapeTree_ExprBase);
@@ -3950,7 +3922,6 @@ begin
 
   if (FElse <> nil) then
   begin
-    Result.Spill(1);
     FElse.CompileToTempVar(Offset, Result);
 
     if (FBody <> nil) then
@@ -3959,7 +3930,6 @@ begin
       FCompiler.Emitter._JmpRIf(Offset - if_o, ConditionVar, if_o, @_DocPos);
   end;
 
-  ConditionVar.Spill(1);
 end;
 
 procedure TLapeTree_CaseBranch.DeleteChild(Node: TLapeTree_Base);
@@ -4208,7 +4178,7 @@ begin
   Result := NullResVar;
 
   Assert(FCondition <> nil);
-  if (not FCondition.CompileToTempVar(Offset, ConditionVar, 1)) then
+  if (not FCondition.CompileToTempVar(Offset, ConditionVar)) then
     LapeException(lpeInvalidCondition, DocPos);
 
   if (FBranches.Count > 0) then
@@ -4231,7 +4201,6 @@ begin
   for i := 0 to FBranches.Count - 1 do
     FBranches[i].CaseEndOffset := Offset;
 
-  ConditionVar.Spill(1);
 end;
 
 function TLapeTree_While.CompileBody(var Offset: Integer): TResVar;
@@ -4260,7 +4229,6 @@ begin
     LapeException(lpeInvalidCondition, [FCondition, Self]);
 
   FCompiler.Emitter._JmpRIf(FStartBodyOffset - Offset, ConditionVar, Offset, @_DocPos);
-  ConditionVar.Spill(1);
 end;
 
 constructor TLapeTree_While.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -4362,7 +4330,6 @@ begin
   if (not ConditionVar.HasType) then
     LapeException(lpeInvalidCondition, [FCondition, Self]);
   FCompiler.Emitter._JmpRIfNot(FStartBodyOffset - Offset, ConditionVar, Offset, @_DocPos);
-  ConditionVar.Spill(1);
 end;
 
 function TLapeTree_Repeat.Compile(var Offset: Integer): TResVar;
@@ -4489,15 +4456,15 @@ begin
     IncDec := TLapeTree_InternalMethod_Inc.Create(Self);
   
   try
-    IncDec.addParam(TLapeTree_ResVar.Create(TLapeTree_Operator(FCondition).Left.Compile(Offset).IncLock(), FCondition));
+    IncDec.addParam(TLapeTree_ResVar.Create(TLapeTree_Operator(FCondition).Left.Compile(Offset), FCondition));
     if (FStep <> nil) then
     begin
       IncDec.addParam(FStep);
-      IncDec.Compile(Offset).Spill(1);
+      IncDec.Compile(Offset);
       Step := IncDec.Params.Delete(1);
     end
     else
-      IncDec.Compile(Offset).Spill(1);
+      IncDec.Compile(Offset);
   finally
     IncDec.Free();
   end;
@@ -4524,14 +4491,14 @@ begin
 
   with TLapeTree_Operator.Create(op_Assign, FCounter) do
   try
-    Left := TLapeTree_ResVar.Create(counterVar.IncLock(), FCounter);
+    Left := TLapeTree_ResVar.Create(counterVar, FCounter);
     Right := TLapeTree_Operator.Create(op_Index, FCounter);
     with TLapeTree_Operator(Right) do
     begin
       CompilerOptions := CompilerOptions - [lcoRangeCheck];
-      Left := TLapeTree_ResVar.Create(Container.IncLock(), FLimit);
+      Left := TLapeTree_ResVar.Create(Container, FLimit);
       Right := TLapeTree_ResVar.Create(
-        TLapeTree_Operator(FCondition).Left.Compile(Offset).IncLock(2), FCondition
+        TLapeTree_Operator(FCondition).Left.Compile(Offset), FCondition
       );
     end;
     Compile(Offset);
@@ -4543,8 +4510,8 @@ begin
     with TLapeTree_If.Create(FLimit) do
     try
       Condition := TLapeTree_Operator.Create(op_IN, Self);
-      TLapeTree_Operator(Condition).Left := TLapeTree_ResVar.Create(counterVar.IncLock(), Self);
-      TLapeTree_Operator(Condition).Right := TLapeTree_ResVar.Create(CheckInVar.IncLock(), Self);
+      TLapeTree_Operator(Condition).Left := TLapeTree_ResVar.Create(counterVar, Self);
+      TLapeTree_Operator(Condition).Right := TLapeTree_ResVar.Create(CheckInVar, Self);
 
       ElseBody := TLapeTree_InternalMethod_Continue.Create(Self);
       ElseBody.FParent := Self;
@@ -4586,7 +4553,7 @@ begin
     Exit(CompileForIn(Offset));
 
   CounterVar := nil;
-  Count := FCounter.Compile(Offset).IncLock();
+  Count := FCounter.Compile(Offset);
   try
     if (not FLimit.CompileToTempVar(Offset, Lim)) or (not Lim.HasType()) or (not Lim.VarType.IsOrdinal(True)) then
       LapeException(lpeInvalidEvaluation, FLimit.DocPos);
@@ -4603,14 +4570,12 @@ begin
       FCondition := TLapeTree_Operator.Create(op_cmp_GreaterThanOrEqual, Self)
     else
       FCondition := TLapeTree_Operator.Create(op_cmp_LessThanOrEqual, Self);
-    TLapeTree_Operator(FCondition).Left := TLapeTree_ResVar.Create(Count.IncLock(), FCounter);
-    TLapeTree_Operator(FCondition).Right := TLapeTree_ResVar.Create(Lim.IncLock(), FLimit);
+    TLapeTree_Operator(FCondition).Left := TLapeTree_ResVar.Create(Count, FCounter);
+    TLapeTree_Operator(FCondition).Right := TLapeTree_ResVar.Create(Lim, FLimit);
 
     Result := inherited;
   finally
     setCondition(nil);
-    Count.Spill(1);
-    Lim.Spill(1);
   end;
 end;
 
@@ -4650,14 +4615,14 @@ begin
       end;
   end;
 
-  lower := _ResVar.New(FCompiler.getTempVar(ltSizeInt)).IncLock();
-  upper := _ResVar.New(FCompiler.getTempVar(ltSizeInt)).IncLock();
+  lower := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
+  upper := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
 
   method := TLapeTree_InternalMethod_Low.Create(FCounter);
-  TLapeTree_InternalMethod_Low(method).addParam(TLapeTree_ResVar.Create(Container.IncLock(), FCounter));
+  TLapeTree_InternalMethod_Low(method).addParam(TLapeTree_ResVar.Create(Container, FCounter));
   with TLapeTree_Operator.Create(op_Assign, Self) do
   try
-    Left := TLapeTree_ResVar.Create(lower.IncLock(), FCounter);
+    Left := TLapeTree_ResVar.Create(lower, FCounter);
     Right := method.FoldConstants() as TLapeTree_ExprBase;
     Compile(Offset);
   finally
@@ -4665,10 +4630,10 @@ begin
   end;
 
   method := TLapeTree_InternalMethod_High.Create(FLimit);
-  TLapeTree_InternalMethod_High(method).addParam(TLapeTree_ResVar.Create(Container.IncLock(), FLimit));
+  TLapeTree_InternalMethod_High(method).addParam(TLapeTree_ResVar.Create(Container, FLimit));
   with TLapeTree_Operator.Create(op_Assign, Self) do
   try
-    Left := TLapeTree_ResVar.Create(upper.IncLock(), FLimit);
+    Left := TLapeTree_ResVar.Create(upper, FLimit);
     Right := method.FoldConstants() as TLapeTree_ExprBase;
     Compile(Offset);
   finally
@@ -4677,14 +4642,11 @@ begin
 
   try
     FCondition := TLapeTree_Operator.Create(op_cmp_LessThanOrEqual, Self);
-    TLapeTree_Operator(FCondition).Left := TLapeTree_ResVar.Create(lower.IncLock(), FCounter);
-    TLapeTree_Operator(FCondition).Right := TLapeTree_ResVar.Create(upper.IncLock(), FLimit);
+    TLapeTree_Operator(FCondition).Left := TLapeTree_ResVar.Create(lower, FCounter);
+    TLapeTree_Operator(FCondition).Right := TLapeTree_ResVar.Create(upper, FLimit);
     Result := inherited Compile(Offset);
   finally
     setCondition(nil);
-    Container.Spill(1);
-    lower.Spill(1);
-    upper.Spill(1);
   end;
 end;
 
@@ -4768,7 +4730,6 @@ begin
     FCompiler.Emitter._CatchException(Offset, @FExcept._DocPos);
 
     FExcept.CompileToTempVar(Offset, tmp);
-    tmp.Spill(1);
 
     FCompiler.Emitter._JmpR(Offset - o_jmp, o_jmp, @FExcept._DocPos);
   end;
@@ -4780,7 +4741,6 @@ begin
       FCompiler.Emitter._IncTry(Offset - o_try, Try_NoExcept, o_try, @_DocPos);
 
     FFinally.CompileToTempVar(Offset, tmp);
-    tmp.Spill(1);
   end;
   FCompiler.Emitter._EndTry(Offset, @_DocPos);
 end;
