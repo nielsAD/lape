@@ -151,8 +151,6 @@ type
     Token: EParserToken;
   end;
 
-  TLapeKeywordDictionary = {$IFDEF FPC}specialize{$ENDIF} TLapeUniqueStringDictionary<EParserToken>;
-
   TLapeTokenizerBase = class(TLapeBaseDeclClass)
   protected
     FFileName: lpString;
@@ -164,6 +162,8 @@ type
     FDocPos: TDocPos;
     FLen: Integer;
     FInPeek: Boolean;
+    // The document's first char. Its FLen chars are followed by a #0
+    FChars: PlpChar;
 
     FOnParseDirective: TLapeParseDirective;
     FOnHandleDirective: TLapeHandleDirective;
@@ -179,7 +179,6 @@ type
     function getTokFloat: Extended; virtual;
     function getTokChar: WideChar; virtual;
     function getTokLen: Integer; virtual;
-    function getCurChar: lpChar; virtual;
     procedure setPos(APos: Integer); virtual;
     function getDocPos: TDocPos; override;
   public
@@ -191,7 +190,6 @@ type
     function getState: Pointer; virtual;
     procedure setState(const State: Pointer; DoFreeState: Boolean = True); virtual;
     procedure freeState(const State: Pointer); virtual;
-    function getChar(Offset: Integer = 0): lpChar; virtual; abstract;
     function tempRollBack: EParserToken; virtual;
 
     function Next: EParserToken; virtual;
@@ -213,7 +211,6 @@ type
     property TokChar: WideChar read getTokChar;
     property TokStart: Integer read FTokStart;
     property TokLen: Integer read getTokLen;
-    property CurChar: lpChar read getCurChar;
     property Pos: Integer read FPos write setPos;
     property Len: Integer read FLen;
     property InPeek: Boolean read FInPeek;
@@ -230,7 +227,6 @@ type
   public
     procedure Reset(ClearDoc: Boolean = False); override;
     constructor Create(ADoc: lpString; AFileName: lpString = ''); reintroduce; virtual;
-    function getChar(Offset: Integer = 0): lpChar; override;
     property Doc: lpString read FDoc write setDoc;
   end;
 
@@ -257,68 +253,139 @@ const
   ParserToken_Types = [tk_typ_Float..tk_typ_Char];
   ParserToken_Hints = [tk_kw_Deprecated, tk_kw_Experimental, tk_kw_UnImplemented];
 
-  Lape_Keywords: array[0..55 {$IFDEF Lape_PascalLabels}+1{$ENDIF}] of TLapeKeyword = (
+  // Keywords grouped by first letter, so a word is compared against only a few.
+  Lape_Keywords: array['A'..'Z'] of array of TLapeKeyword = (
+    // A
+    (
       (Keyword: 'AND';           Token: tk_op_AND),
-      (Keyword: 'DIV';           Token: tk_op_DIV),
-      (Keyword: 'IN';            Token: tk_op_IN),
-      (Keyword: 'IS';            Token: tk_op_IS),
-      (Keyword: 'MOD';           Token: tk_op_MOD),
-      (Keyword: 'NOT';           Token: tk_op_NOT),
-      (Keyword: 'OR';            Token: tk_op_OR),
-      (Keyword: 'SHL';           Token: tk_op_SHL),
-      (Keyword: 'SHR';           Token: tk_op_SHR),
-      (Keyword: 'XOR';           Token: tk_op_XOR),
-
-      (Keyword: 'AT';            Token: tk_kw_At),
       (Keyword: 'ARRAY';         Token: tk_kw_Array),
-      (Keyword: 'BEGIN';         Token: tk_kw_Begin),
+      (Keyword: 'AT';            Token: tk_kw_At)
+    ),
+    // B
+    (
+      (Keyword: 'BEGIN';         Token: tk_kw_Begin)
+    ),
+    // C
+    (
       (Keyword: 'CASE';          Token: tk_kw_Case),
       (Keyword: 'CONST';         Token: tk_kw_Const),
-      (Keyword: 'CONSTREF';      Token: tk_kw_ConstRef),
+      (Keyword: 'CONSTREF';      Token: tk_kw_ConstRef)
+    ),
+    // D
+    (
       (Keyword: 'DEPRECATED';    Token: tk_kw_Deprecated),
+      (Keyword: 'DIV';           Token: tk_op_DIV),
       (Keyword: 'DO';            Token: tk_kw_Do),
-      (Keyword: 'DOWNTO';        Token: tk_kw_DownTo),
+      (Keyword: 'DOWNTO';        Token: tk_kw_DownTo)
+    ),
+    // E
+    (
       (Keyword: 'ELSE';          Token: tk_kw_Else),
       (Keyword: 'END';           Token: tk_kw_End),
       (Keyword: 'ENUM';          Token: tk_kw_Enum),
       (Keyword: 'EXCEPT';        Token: tk_kw_Except),
       (Keyword: 'EXPERIMENTAL';  Token: tk_kw_Experimental),
-      (Keyword: 'EXTERNAL';      Token: tk_kw_External),
+      (Keyword: 'EXTERNAL';      Token: tk_kw_External)
+    ),
+    // F
+    (
       (Keyword: 'FINALLY';       Token: tk_kw_Finally),
       (Keyword: 'FOR';           Token: tk_kw_For),
       (Keyword: 'FORWARD';       Token: tk_kw_Forward),
-      (Keyword: 'FUNCTION';      Token: tk_kw_Function),
+      (Keyword: 'FUNCTION';      Token: tk_kw_Function)
+    ),
+    // G
+    (),
+    // H
+    (),
+    // I
+    (
       (Keyword: 'IF';            Token: tk_kw_If),
+      (Keyword: 'IN';            Token: tk_op_IN),
+      (Keyword: 'IS';            Token: tk_op_IS)
+    ),
+    // J
+    (),
+    // K
+    (),
+    // L
+    (
       {$IFDEF Lape_PascalLabels}
-      (Keyword: 'LABEL';         Token: tk_kw_Label),
+      (Keyword: 'LABEL';         Token: tk_kw_Label)
       {$ENDIF}
+    ),
+    // M
+    (
+      (Keyword: 'MOD';           Token: tk_op_MOD)
+    ),
+    // N
+    (
+      (Keyword: 'NOT';           Token: tk_op_NOT)
+    ),
+    // O
+    (
       (Keyword: 'OBJECT';        Token: tk_kw_Object),
-      (Keyword: 'OPERATOR';      Token: tk_kw_Operator),
       (Keyword: 'OF';            Token: tk_kw_Of),
+      (Keyword: 'OPERATOR';      Token: tk_kw_Operator),
+      (Keyword: 'OR';            Token: tk_op_OR),
       (Keyword: 'OUT';           Token: tk_kw_Out),
       (Keyword: 'OVERLOAD';      Token: tk_kw_Overload),
-      (Keyword: 'OVERRIDE';      Token: tk_kw_Override),
+      (Keyword: 'OVERRIDE';      Token: tk_kw_Override)
+    ),
+    // P
+    (
       (Keyword: 'PACKED';        Token: tk_kw_Packed),
       (Keyword: 'PRIVATE';       Token: tk_kw_Private),
       (Keyword: 'PROCEDURE';     Token: tk_kw_Procedure),
       (Keyword: 'PROGRAM';       Token: tk_kw_Program),
-      (Keyword: 'PROPERTY';      Token: tk_kw_Property),
+      (Keyword: 'PROPERTY';      Token: tk_kw_Property)
+    ),
+    // Q
+    (),
+    // R
+    (
       (Keyword: 'RECORD';        Token: tk_kw_Record),
-      (Keyword: 'REPEAT';        Token: tk_kw_Repeat),
+      (Keyword: 'REPEAT';        Token: tk_kw_Repeat)
+    ),
+    // S
+    (
       (Keyword: 'SET';           Token: tk_kw_Set),
+      (Keyword: 'SHL';           Token: tk_op_SHL),
+      (Keyword: 'SHR';           Token: tk_op_SHR),
       (Keyword: 'STATIC';        Token: tk_kw_Static),
-      (Keyword: 'STRICT';        Token: tk_kw_Strict),
+      (Keyword: 'STRICT';        Token: tk_kw_Strict)
+    ),
+    // T
+    (
       (Keyword: 'THEN';          Token: tk_kw_Then),
       (Keyword: 'TO';            Token: tk_kw_To),
       (Keyword: 'TRY';           Token: tk_kw_Try),
-      (Keyword: 'TYPE';          Token: tk_kw_Type),
-      (Keyword: 'UNION';         Token: tk_kw_Union),
+      (Keyword: 'TYPE';          Token: tk_kw_Type)
+    ),
+    // U
+    (
       (Keyword: 'UNIMPLEMENTED'; Token: tk_kw_UnImplemented),
-      (Keyword: 'UNTIL';         Token: tk_kw_Until),
-      (Keyword: 'VAR';           Token: tk_kw_Var),
+      (Keyword: 'UNION';         Token: tk_kw_Union),
+      (Keyword: 'UNTIL';         Token: tk_kw_Until)
+    ),
+    // V
+    (
+      (Keyword: 'VAR';           Token: tk_kw_Var)
+    ),
+    // W
+    (
       (Keyword: 'WHILE';         Token: tk_kw_While),
       (Keyword: 'WITH';          Token: tk_kw_With)
-    );
+    ),
+    // X
+    (
+      (Keyword: 'XOR';           Token: tk_op_XOR)
+    ),
+    // Y
+    (),
+    // Z
+    ()
+  );
 
   OperatorAssociative: array[EOperator] of EOperatorAssociative = (
     assocNone,                          //op_Unkown
@@ -412,24 +479,11 @@ function ParserTokenToOperator(Token: EParserToken): EOperator;
 function FloatToStrDot(Value: Extended): string;
 function StrToFloatDot(const Str: string): Extended;
 function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
-function DetermineIntType(IntType: ELapeBaseType; MinSize: UInt8): ELapeBaseType; overload;
-function DetermineIntType(Left, Right: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType; overload;
-function DetermineIntType(const Str: lpString; MinSize: UInt8): ELapeBaseType; overload;
-function DetermineIntType(const Str: lpString; MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType; overload;
+// The smallest whole number type that Str, a number, fits in: signed when either would do, UInt64 when it's too big
+// for Int64.
 function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
-function DetermineIntType(i: Int64; MinSize: UInt8): ELapeBaseType; overload;
-function DetermineIntType(i: Int64; MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType; overload;
-function DetermineIntType(i: Int64): ELapeBaseType; overload;
-function DetermineIntType(i1, i2: Int64; MinSize: UInt8): ELapeBaseType; overload;
-function DetermineIntType(i1, i2: Int64; MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType; overload;
-function DetermineIntType(i1, i2: Int64): ELapeBaseType; overload;
+// The whole number type of Size bytes.
 function DetermineIntType(Size: Integer; Signed: Boolean): ELapeBaseType; overload;
-
-procedure LapeInitKeywordDictionary;
-procedure LapeFreeKeywordDictionary;
-
-var
-  LapeKeywordDictionary: TLapeKeywordDictionary;
 
 implementation
 
@@ -478,104 +532,31 @@ begin
   Result := StrToFloatDef(Str, Default, LapeFormatSettings);
 end;
 
-function DetermineIntType(IntType: ELapeBaseType; MinSize: UInt8): ELapeBaseType; overload;
-begin
-  Result := IntType;
-  while (Result in LapeIntegerTypes) and (LapeTypeSize[Result] < MinSize) do
-  begin
-    IntType := ELapeBaseType(Ord(Result) + 2);
-    if (IntType in LapeIntegerTypes) then
-      Result := IntType
-    else
-      Break;
-  end;
-end;
-
-function DetermineIntType(const Str: lpString; MinSize: UInt8): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(Str), MinSize);
-end;
-
-function DetermineIntType(const Str: lpString; MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(Str), MinType, DoGrow);
-end;
-
 function DetermineIntType(const Str: lpString): ELapeBaseType;
 var
   i: Int64;
 begin
-  if (Length(Str) = 0) then
+  if (Str = '') then
     Exit(ltUnknown);
+  if (not TryStrToInt64(Str, i)) then
+    Exit(ltUInt64);
 
-  if TryStrToInt64(Str, i) then
+  if (i < 0) then
   begin
-    if (i < 0) then
-    begin
-           if (i >= Low(Int8))  then Result := ltInt8
-      else if (i >= Low(Int16)) then Result := ltInt16
-      else if (i >= Low(Int32)) then Result := ltInt32
-      else                           Result := ltInt64;
-    end else
-    begin
-           if (i <= High(Int8))   then Result := ltInt8
-      else if (i <= High(UInt8))  then Result := ltUInt8
-      else if (i <= High(Int16))  then Result := ltInt16
-      else if (i <= High(UInt16)) then Result := ltUInt16
-      else if (i <= High(Int32))  then Result := ltInt32
-      else if (i <= High(UInt32)) then Result := ltUInt32
-      else                             Result := ltInt64
-    end;
+         if (i >= Low(Int8))  then Result := ltInt8
+    else if (i >= Low(Int16)) then Result := ltInt16
+    else if (i >= Low(Int32)) then Result := ltInt32
+    else                           Result := ltInt64;
   end else
-    Result := ltUInt64;
-end;
-
-function DetermineIntType(i: Int64; MinSize: UInt8): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(i), MinSize);
-end;
-
-function DetermineIntType(i: Int64;  MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(i), MinType, DoGrow);
-end;
-
-function DetermineIntType(i: Int64): ELapeBaseType;
-begin
-  Result := DetermineIntType(lpString(IntToStr(i)));
-end;
-
-function DetermineIntType(i1, i2: Int64; MinSize: UInt8): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(i1, i2), MinSize);
-end;
-
-function DetermineIntType(i1, i2: Int64; MinType: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(i1, i2), MinType, DoGrow);
-end;
-
-function DetermineIntType(i1, i2: Int64): ELapeBaseType;
-begin
-  Result := DetermineIntType(DetermineIntType(i1), DetermineIntType(i2));
-end;
-
-function DetermineIntType(Left, Right: ELapeBaseType; DoGrow: Boolean = True): ELapeBaseType;
-begin
-  if (not (Left in LapeIntegerTypes)) or (not (Right in LapeIntegerTypes)) then
-    Exit(ltUnknown);
-
-  Result := Left;
-  if (Right > Result) and (LapeTypeSize[Left] <> LapeTypeSize[Right]) then
-    Result := Right;
-
-  if DoGrow and (Left <> Right) and ((LapeTypeSize[Left] = LapeTypeSize[Right]) or
-     ((Left in LapeSignedIntegerTypes) <> (Right in LapeSignedIntegerTypes)))
-  then
-    if (Left in LapeSignedIntegerTypes) then
-      Result := DetermineIntType(Left, LapeTypeSize[Result] + 1)
-    else
-      Result := DetermineIntType(Right, LapeTypeSize[Result] + 1);
+  begin
+         if (i <= High(Int8))   then Result := ltInt8
+    else if (i <= High(UInt8))  then Result := ltUInt8
+    else if (i <= High(Int16))  then Result := ltInt16
+    else if (i <= High(UInt16)) then Result := ltUInt16
+    else if (i <= High(Int32))  then Result := ltInt32
+    else if (i <= High(UInt32)) then Result := ltUInt32
+    else                             Result := ltInt64;
+  end;
 end;
 
 function DetermineIntType(Size: Integer; Signed: Boolean): ELapeBaseType;
@@ -591,56 +572,61 @@ end;
 
 function TLapeTokenizerBase.Identify: EParserToken;
 var
-  Char: lpChar;
-  tmpDocPos: TDocPos;
   CommentLevel: Integer;
 
-  procedure NextPos_CountLines; {$IFDEF FPC}inline;{$ENDIF}
+  // Counts the line ends in the token, for one that can span lines. #13#10 is one line end.
+  procedure CountLines;
+  var
+    i: Integer;
   begin
-    repeat
-      case CurChar of
-        #10: Inc(FDocPos.Line);
-        #13:
-          begin
-            if (getChar(1) = #10) then
-              Inc(FPos);
-            Inc(FDocPos.Line);
-          end;
-      end;
-      Inc(FPos);
-    until (not (CurChar in [#9, #32, #10, #13]));
+    for i := FTokStart to FPos - 1 do
+      if (FChars[i] = #10) or ((FChars[i] = #13) and (FChars[i + 1] <> #10)) then
+        Inc(FDocPos.Line);
   end;
 
   function Alpha: EParserToken; {$IFDEF FPC}inline;{$ENDIF}
   var
-    Token: EParserToken;
+    Start: Integer;
+    Letter: AnsiChar;
+    i, j, Len: Integer;
   begin
-    while (getChar(1) in ['0'..'9', 'A'..'Z', '_', 'a'..'z']) do
+    Start := FPos;
+    while (FChars[FPos + 1] in ['0'..'9', 'A'..'Z', '_', 'a'..'z']) do
       Inc(FPos);
 
-    Token := LapeKeywordDictionary[getTokString()];
-    if (Token <> tk_Unknown) then
-      Result := setTok(Token)
-    else
-      Result := setTok(tk_Identifier);
+    // Compared without case: keywords are in capitals.
+    Len := (FPos - Start) + 1;
+    Letter := AnsiChar(UpCase(FChars[Start]));
+    if (Letter in ['A'..'Z']) then
+      for i := 0 to High(Lape_Keywords[Letter]) do
+        with Lape_Keywords[Letter][i] do
+          if (Length(Keyword) = Len) then
+          begin
+            j := 1;
+            while (j < Len) and (UpCase(FChars[Start + j]) = Keyword[j + 1]) do
+              Inc(j);
+            if (j = Len) then
+              Exit(setTok(Token));
+          end;
+
+    Result := setTok(tk_Identifier);
   end;
 
 begin
   FTokStart := FPos;
-  Char := CurChar;
 
-  case Char of
+  case FChars[FPos] of
     #0: Result := setTok(tk_NULL);
     #9, #32:
       begin
-        while (getChar(1) in [#9, #32]) do
+        while (FChars[FPos + 1] in [#9, #32]) do
           Inc(FPos);
         Result := setTok(tk_WhiteSpace);
       end;
     #10: Result := setTok(tk_NewLine);
     #13:
       begin
-        if (getChar(1) = #10) then
+        if (FChars[FPos + 1] = #10) then
           Inc(FPos);
         Result := setTok(tk_NewLine);
       end;
@@ -649,7 +635,7 @@ begin
     '=': Result := setTok(tk_sym_Equals);
     '>':
       begin
-        if (getChar(1) = '=') then
+        if (FChars[FPos + 1] = '=') then
         begin
           Result := setTok(tk_cmp_GreaterThanOrEqual);
           Inc(FPos);
@@ -659,7 +645,7 @@ begin
       end;
     '<':
       begin
-        case getChar(1) of
+        case FChars[FPos + 1] of
           '=':
             begin
               Result := setTok(tk_cmp_LessThanOrEqual);
@@ -678,7 +664,7 @@ begin
     //Operators
     ':':
       begin
-        if (getChar(1) = '=') then
+        if (FChars[FPos + 1] = '=') then
         begin
           Result := setTok(tk_op_Assign);
           Inc(FPos);
@@ -686,14 +672,15 @@ begin
         else
           Result := setTok(tk_sym_Colon);
       end;
-    
+
     {Divide, Comment, AssignDiv}
     '/':
-      case getChar(1) of
-        '/': 
+      case FChars[FPos + 1] of
+        '/':
           begin
             Inc(FPos);
-            while (not (getChar(1) in [#13, #10, #0])) do Inc(FPos);
+            while (not (FChars[FPos + 1] in [#13, #10, #0])) do
+              Inc(FPos);
             Result := setTok(tk_Comment);
           end;
         '=':
@@ -705,24 +692,24 @@ begin
           Result := setTok(tk_op_Divide);
       end;
 
-    {Minus, AssignMinus} 
+    {Minus, AssignMinus}
     '-':
-      if (getChar(1) = '=') then
+      if (FChars[FPos + 1] = '=') then
       begin
         Result := setTok(tk_op_AssignMinus);
         Inc(FPos);
       end else
         Result := setTok(tk_op_Minus);
-    
-    {Multiply, Power, AssignMul}      
+
+    {Multiply, Power, AssignMul}
     '*':
-      case getChar(1) of
+      case FChars[FPos + 1] of
         '*':
           begin
             Inc(FPos);
             Result := setTok(tk_op_Power);
           end;
-        '=': 
+        '=':
           begin
             Result := setTok(tk_op_AssignMul);
             Inc(FPos);
@@ -733,7 +720,7 @@ begin
 
     {Plus, AssignPlus}
     '+':
-      if (getChar(1) = '=') then
+      if (FChars[FPos + 1] = '=') then
       begin
         Result := setTok(tk_op_AssignPlus);
         Inc(FPos);
@@ -748,7 +735,7 @@ begin
     '[': Result := setTok(tk_sym_BracketOpen);
     ',': Result := setTok(tk_sym_Comma);
     '.':
-      if (getChar(1) = '.') then
+      if (FChars[FPos + 1] = '.') then
       begin
         Inc(FPos);
         Result := setTok(tk_sym_DotDot);
@@ -758,23 +745,22 @@ begin
 
     ')': Result := setTok(tk_sym_ParenthesisClose);
     '(':
-      if (getChar(1) = '*') then
+      if (FChars[FPos + 1] = '*') then
       begin
-        tmpDocPos := DocPos;
-
         CommentLevel := 0;
 
         repeat
-          if (CurChar = '(') and (getChar(1) = '*') then
+          if (FChars[FPos] = '(') and (FChars[FPos + 1] = '*') then
             Inc(CommentLevel);
-          if (CurChar = '*') and (getChar(1) = ')') then
+          if (FChars[FPos] = '*') and (FChars[FPos + 1] = ')') then
             Dec(CommentLevel);
 
-          NextPos_CountLines();
-        until (CurChar = #0) or (CommentLevel = 0);
+          Inc(FPos);
+        until (FChars[FPos] = #0) or (CommentLevel = 0);
 
-        if (CurChar = #0) then
-          LapeException(lpeUnClosedComment, tmpDocPos);
+        if (FChars[FPos] = #0) then
+          LapeExceptionFmt(lpeUnClosedComment, [], [Self]);
+        CountLines();
 
         Result := setTok(tk_Comment);
       end else
@@ -784,19 +770,18 @@ begin
     '{':
       begin
         Inc(FPos);
-        if (CurChar = '$') then
+        if (FChars[FPos] = '$') then
         begin
           Result := setTok(tk_Directive);
           if (not HandleDirective()) then
-            LapeException(lpeUnknownDirective, DocPos);
+            LapeExceptionFmt(lpeUnknownDirective, [], [Self]);
         end else
         begin
-          tmpDocPos := DocPos;
-
           CommentLevel := 1;
 
-          repeat
-            case CurChar of
+          while (FChars[FPos] <> #0) do
+          begin
+            case FChars[FPos] of
               '{': Inc(CommentLevel);
               '}':
                 begin
@@ -806,11 +791,12 @@ begin
                 end;
             end;
 
-            NextPos_CountLines();
-          until (CurChar = #0);
+            Inc(FPos);
+          end;
 
-          if (CurChar = #0) then
-            LapeException(lpeUnClosedComment, tmpDocPos);
+          if (FChars[FPos] = #0) then
+            LapeExceptionFmt(lpeUnClosedComment, [], [Self]);
+          CountLines();
 
           Result := setTok(tk_Comment);
         end;
@@ -819,28 +805,20 @@ begin
     //Integer and Float
     '0'..'9':
       begin
-        Char := getChar(1);
-        while (Char in ['0'..'9', '_']) do
-        begin
+        while (FChars[FPos + 1] in ['0'..'9', '_']) do
           Inc(FPos);
-          Char := getChar(1);
-        end;
 
-        if (Char <> '.') or (not (getChar(2) in ['0'..'9'])) then
+        if (FChars[FPos + 1] <> '.') or (not (FChars[FPos + 2] in ['0'..'9'])) then
           Result := setTok(tk_typ_Integer)
         else
         begin
           Inc(FPos, 2);
-          Char := getChar(1);
-          while (Char in ['0'..'9', '_']) do
-          begin
+          while (FChars[FPos + 1] in ['0'..'9', '_']) do
             Inc(FPos);
-            Char := getChar(1);
-          end;
-          if (Char in ['e', 'E']) and (getChar(2) in ['+', '-']) and (getChar(3) in ['0'..'9']) then
+          if (FChars[FPos + 1] in ['e', 'E']) and (FChars[FPos + 2] in ['+', '-']) and (FChars[FPos + 3] in ['0'..'9']) then
           begin
             Inc(FPos, 3);
-            while (getChar(1) in ['0'..'9', '_']) do
+            while (FChars[FPos + 1] in ['0'..'9', '_']) do
               Inc(FPos);
           end;
 
@@ -848,19 +826,21 @@ begin
         end;
       end;
     '$':
-      if (getChar(1) in ['0'..'9', 'A'..'F', 'a'..'f']) then
+      if (FChars[FPos + 1] in ['0'..'9', 'A'..'F', 'a'..'f']) then
       begin
         Inc(FPos);
-        while (getChar(1) in ['0'..'9', 'A'..'F', 'a'..'f', '_']) do Inc(FPos);
+        while (FChars[FPos + 1] in ['0'..'9', 'A'..'F', 'a'..'f', '_']) do
+          Inc(FPos);
         Result := setTok(tk_typ_Integer_Hex);
       end
       else
         Result := setTok(tk_Unknown);
     '%':
-      if (getChar(1) in ['0'..'1']) then
+      if (FChars[FPos + 1] in ['0'..'1']) then
       begin
         Inc(FPos);
-        while (getChar(1) in ['0'..'1', '_']) do Inc(FPos);
+        while (FChars[FPos + 1] in ['0'..'1', '_']) do
+          Inc(FPos);
         Result := setTok(tk_typ_Integer_Bin);
       end
       else
@@ -869,36 +849,39 @@ begin
     #34: //heredoc string
       begin
         Inc(FPos);
-        tmpDocPos := DocPos;
-        while (not (CurChar in [#34, #0])) do NextPos_CountLines();
-        if (CurChar in [#0]) then
-          LapeExceptionFmt(lpeErrorScanningString, ['EOF'], tmpDocPos);
+        while (not (FChars[FPos] in [#34, #0])) do
+          Inc(FPos);
+        if (FChars[FPos] = #0) then
+          LapeExceptionFmt(lpeErrorScanningString, ['EOF'], [Self]);
+        CountLines();
         Result := setTok(tk_typ_HereString);
       end;
     #39:
       begin
         Inc(FPos);
-        tmpDocPos := DocPos;
-        while (not (CurChar in [#39, #0, #13, #10])) do Inc(FPos);
-        if not (CurChar in [#39]) then
-          LapeExceptionFmt(lpeErrorScanningString, ['EOL'], tmpDocPos);
+        while (not (FChars[FPos] in [#39, #0, #13, #10])) do
+          Inc(FPos);
+        if (FChars[FPos] <> #39) then
+          LapeExceptionFmt(lpeErrorScanningString, ['EOL'], [Self]);
         Result := setTok(tk_typ_String);
       end;
     '#':
       begin
         Inc(FPos);
-        case CurChar of
+        case FChars[FPos] of
           '0'..'9':
             begin
-              while (getChar(1) in ['0'..'9']) do Inc(FPos);
+              while (FChars[FPos + 1] in ['0'..'9']) do
+                Inc(FPos);
               Result := setTok(tk_typ_Char);
             end;
           '$':
             begin
-              if (getChar(1) in ['0'..'9', 'A'..'F', 'a'..'f']) then
+              if (FChars[FPos + 1] in ['0'..'9', 'A'..'F', 'a'..'f']) then
               begin
                 Inc(FPos);
-                while (getChar(1) in ['0'..'9', 'A'..'F', 'a'..'f']) do Inc(FPos);
+                while (FChars[FPos + 1] in ['0'..'9', 'A'..'F', 'a'..'f']) do
+                  Inc(FPos);
                 Result := setTok(tk_typ_Char);
               end
               else
@@ -911,12 +894,36 @@ begin
     else
       Result := setTok(tk_Unknown);
   end;
+
 end;
 
 function TLapeTokenizerBase.HandleDirective: Boolean;
 var
   Directive, Argument: lpString;
-  Depth: Integer;
+
+  // Moves FPos to the last char before the directive's closing }, past any nested {}.
+  procedure SkipArgument;
+  var
+    Depth: Integer;
+  begin
+    Depth := 1;
+    while (FChars[FPos + 1] <> #0) and ((Depth > 1) or (FChars[FPos + 1] <> '}')) do
+    begin
+      Inc(FPos);
+
+      case FChars[FPos] of
+        '{': Inc(Depth);
+        '}': Dec(Depth);
+        #10, #13:
+          begin
+            if (FChars[FPos] = #13) and (FChars[FPos + 1] = #10) then
+              Inc(FPos);
+            Inc(FDocPos.Line);
+          end;
+      end;
+    end;
+  end;
+
 begin
   try
     if ({$IFNDEF FPC}@{$ENDIF}FOnParseDirective <> nil) then
@@ -930,27 +937,11 @@ begin
       Directive := TokString;
 
       NextNoWhiteSpace();
-      if (CurChar = '}') then
+      if (FChars[FPos] in ['}', #0]) then
         Argument := ''
       else
       begin
-        Depth := 1;
-        while (Depth > 1) or (not (getChar(1) in ['}', #0])) do
-        begin
-          Inc(FPos);
-
-          case CurChar of
-            '{': Inc(Depth);
-            '}': Dec(Depth);
-            #10, #13:
-              begin
-                if (CurChar = #13) and (getChar(1) = #10) then
-                  Inc(FPos);
-                Inc(FDocPos.Line);
-              end;
-          end;
-        end;
-
+        SkipArgument();
         Argument := TokString;
         Inc(FPos);
       end;
@@ -959,28 +950,11 @@ begin
         Exit(True);
     end
     else
-    begin
-      Depth := 1;
-      while (Depth > 1) or (not (getChar(1) in ['}', #0])) do
-      begin
-        Inc(FPos);
-
-        case CurChar of
-          '{': Inc(Depth);
-          '}': Dec(Depth);
-          #10, #13:
-            begin
-              if (CurChar = #13) and (getChar(1) = #10) then
-                Inc(FPos);
-              Inc(FDocPos.Line);
-            end;
-        end;
-      end;
-    end;
+      SkipArgument();
 
     Result := False;
   finally
-    if (CurChar <> '}') then
+    if (FChars[FPos] <> '}') then
       LapeExceptionFmt(lpeExpectedOther, [LapeTokenToString(FTok), '}'], DocPos);
   end;
 end;
@@ -1046,11 +1020,6 @@ end;
 function TLapeTokenizerBase.getTokLen: Integer;
 begin
   Result := FPos - FTokStart + 1;
-end;
-
-function TLapeTokenizerBase.getCurChar: lpChar;
-begin
-  Result := getChar(0);
 end;
 
 procedure TLapeTokenizerBase.setPos(APos: Integer);
@@ -1278,6 +1247,7 @@ begin
   Reset(True);
   FDoc := ADoc;
   FLen := Length(FDoc);
+  FChars := PlpChar(FDoc);
 end;
 
 procedure TLapeTokenizerString.Reset(ClearDoc: Boolean = False);
@@ -1285,7 +1255,10 @@ begin
   inherited;
 
   if ClearDoc then
+  begin
     FDoc := '';
+    FChars := PlpChar(FDoc);
+  end;
 end;
 
 constructor TLapeTokenizerString.Create(ADoc: lpString; AFileName: lpString = '');
@@ -1294,14 +1267,7 @@ begin
 
   FDoc := ADoc;
   FLen := Length(FDoc);
-end;
-
-function TLapeTokenizerString.getChar(Offset: Integer = 0): lpChar;
-begin
-  if (FPos + Offset < 0) or (FPos + Offset >= FLen) then
-    Result := #0
-  else
-    Result := FDoc[FPos + Offset + 1];
+  FChars := PlpChar(FDoc);
 end;
 
 constructor TLapeTokenizerFile.Create(AFileName: UnicodeString = ''; AEncoding:TEncoding = nil);
@@ -1325,20 +1291,6 @@ begin
   Create(UnicodeString(AFileName),AEncoding);
 end;
 
-procedure LapeInitKeywordDictionary;
-var
-  i: Integer;
-begin
-  LapeKeywordDictionary := TLapeKeywordDictionary.Create(tk_Unknown);
-  for i := Low(Lape_Keywords) to High(Lape_Keywords) do
-    LapeKeywordDictionary[Lape_Keywords[i].Keyword] := Lape_Keywords[i].Token;
-end;
-
-procedure LapeFreeKeywordDictionary;
-begin
-  FreeAndNil(LapeKeywordDictionary);
-end;
-
 initialization
   {$IFDEF LoadDefaultFormatSettings}
   GetLocaleFormatSettings(0, FormatSettings);
@@ -1346,11 +1298,6 @@ initialization
 
   LapeFormatSettings := FormatSettings;
   LapeFormatSettings.DecimalSeparator := '.';
-
-  LapeInitKeywordDictionary();
-
-finalization
-  LapeFreeKeywordDictionary();
 
 end.
 

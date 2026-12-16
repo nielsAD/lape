@@ -436,8 +436,6 @@ end;
 constructor TLapeType_SubRange.Create(ARange: TLapeRange; ACompiler: TLapeCompilerBase; AVarType: TLapeType; AName: lpString = ''; ADocPos: PDocPos = nil);
 begin
   inherited Create(ltUnknown, ACompiler, AName, ADocPos);
-  if (AVarType = nil) and (ACompiler <> nil) then
-    AVarType := ACompiler.getBaseType(DetermineIntType(ARange.Lo, ARange.Hi));
   if (AVarType <> nil) then
     FBaseType := AVarType.BaseType;
   FRange := ARange;
