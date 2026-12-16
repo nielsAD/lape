@@ -1,11 +1,20 @@
 name: tests
 
-on: [push, pull_request]
+on:
+  push:
+    branches: ['**']
+  pull_request:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   tests:
     name: ${{ matrix.config.name }}
-    runs-on: ${{ matrix.config.os }}
+    runs-on: ${{ matrix.config.runs-on }}
+    timeout-minutes: 60
     defaults:
       run:
         shell: bash
@@ -13,63 +22,67 @@ jobs:
       fail-fast: false
       matrix:
         config:
-          - os: windows-latest
-            name: Windows 64
-            ffi: default default-static
-            laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2064%20bits/Lazarus%203.8/lazarus-3.8-fpc-3.2.2-win64.exe
-            
-          - os: windows-latest
-            name: Windows 32
-            ffi: stdcall cdecl pascal register stdcall-static cdecl-static pascal-static register-static
-            laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Windows%2032%20bits/Lazarus%203.8/lazarus-3.8-fpc-3.2.2-win32.exe
+          - name: Win64
+            runs-on: windows-latest
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
-          - os: ubuntu-latest
-            name: Linux 64
-            ffi: default
-            laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20Linux%20amd64%20DEB/Lazarus%203.8/lazarus-project_3.8.0-0_amd64.deb
-            fpc-url: |
-              https://sourceforge.net/projects/lazarus/files/Lazarus%20Linux%20amd64%20DEB/Lazarus%203.6/fpc-laz_3.2.2-210709_amd64.deb
-              https://sourceforge.net/projects/lazarus/files/Lazarus%20Linux%20amd64%20DEB/Lazarus%203.6/fpc-src_3.2.2-210709_amd64.deb
-          
-          - os: macos-15-intel
-            name: Mac
-            ffi: default
-            laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20x86-64/Lazarus%203.8/lazarus-darwin-x86_64-3.8.zip
-            fpc-url: |
-              https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20x86-64/Lazarus%203.8/fpc-3.2.2.intelarm64-macosx.dmg
+          - name: Win32
+            runs-on: windows-latest
+            lazbuild-args: --cpu=i386 --os=win32
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
-          - os: macos-15
-            name: Mac Arm
-            ffi: '' # currently has some fails
-            laz-url: https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%203.8/lazarus-darwin-aarch64-3.8.zip
-            fpc-url: |
-              https://sourceforge.net/projects/lazarus/files/Lazarus%20macOS%20aarch64/Lazarus%203.8/fpc-3.2.2.intelarm64-macosx.dmg
-        
+          - name: Linux64
+            runs-on: ubuntu-24.04
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-linux
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
+
+          - name: Linux arm64
+            runs-on: ubuntu-24.04-arm
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-aarch64-linux
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
+
+          - name: Mac arm64
+            runs-on: macos-26
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-aarch64-darwin
+            fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
+            fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
+
+    env:
+      LAZBUILD_ARGS: ${{ matrix.config.lazbuild-args }}
+
     steps:
-      - uses: actions/checkout@v4.2.2
-      
-      - name: Install Lazarus
-        uses: ollydev/setup-lazarus@v3.5
+      - uses: actions/checkout@v7.0.1
+
+      - name: Install Custom Lazarus
+        uses: ollydev/setup-lazarus@v4.2
         with:
-          laz-url: ${{ matrix.config.laz-url }}
-          fpc-url: ${{ matrix.config.fpc-url }}
-      
+          fpclazup-url: ${{ matrix.config.fpclazup-url }}
+          fpclazup-lazcommit: ${{ matrix.config.fpclazup-lazcommit }}
+          fpclazup-fpccommit: ${{ matrix.config.fpclazup-fpccommit }}
+
       - name: Test Lape
         run: |
-          lazbuild package/lape.lpk
-          lazbuild tests/RunTests/LapeTest.lpi
-          
+          lazbuild $LAZBUILD_ARGS package/lape.lpk
+          lazbuild $LAZBUILD_ARGS tests/RunTests/LapeTest.lpi
+
           cd tests/RunTests/ && ./LapeTest
-          
+
       - name: Test Lape FFI
-        if: ${{ matrix.config.ffi }} != ''
+        if: ${{ !matrix.config.skip-ffi }}
         run: |
           cd extensions/ffi/test/
-          
-          for BUILD_MODE in ${{ matrix.config.ffi }}
-          do
-            lazbuild LapeTestFFI.lpi --build-mode=$BUILD_MODE
+
+          lazbuild $LAZBUILD_ARGS LapeTestFFI.lpi
+          ./LapeTestFFI
+
+          # libffi is only bundled for Windows
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            lazbuild $LAZBUILD_ARGS LapeTestFFI.lpi --build-mode=static
             ./LapeTestFFI
-          done || error=1
-          
-          exit $error
+          fi
