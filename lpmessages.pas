@@ -118,7 +118,6 @@ const
   lpeNoMatchingProperty = 'No matching property found';
   lpeNoProperty = 'Don''t know which property to call with params (%s)';
   lpeNoOverloadedMethod = 'Don''t know which overloaded method to call with params (%s)';
-  lpeNeedMoreBuckets = 'Need more hash buckets (currently %d)';
   lpeOperatorExpected = 'Operator expected';
   lpeOperatorRequiredForType = 'Operator "%s" is required for type "%s"';
   lpeOutOfStackRange = 'Out of stack range';

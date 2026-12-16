@@ -576,7 +576,6 @@ type
   end;
 
   TLapeHint = procedure(Sender: TLapeCompilerBase; Msg: lpString) of object;
-  TLapeBaseTypesDictionary = {$IFDEF FPC}specialize{$ENDIF}TLapeUniqueStringDictionary<TLapeType>;
   TLapeCachedTypeVars = {$IFDEF FPC}specialize{$ENDIF}TLapeKeyValueList<Pointer, TLapeGlobalVar>;
 
   // no duplicate checking
@@ -596,7 +595,6 @@ type
     FEmitter: TLapeCodeEmitter;
     FStackInfo: TLapeStackInfo;
     FBaseTypes: TLapeBaseTypes;
-    FBaseTypesDictionary: TLapeBaseTypesDictionary;
 
     FGlobalDeclarations: TLapeDeclarationList;
     FManagedDeclarations: TLapeDeclarationList;
@@ -612,6 +610,7 @@ type
     FHints: lpString;
 
     procedure Reset; virtual;
+    procedure LoadBaseTypes;
     procedure setEmitter(AEmitter: TLapeCodeEmitter); virtual;
     procedure setOptions(AOptions: ECompilerOptionsSet); virtual;
     procedure setPackRecords(APackRecords: UInt8); virtual;
@@ -633,7 +632,6 @@ type
     function DecStackInfo(var Offset: Integer; Flags: EStackFlagsSet; DoFree: Boolean = False; Pos: PDocPos = nil): TLapeStackInfo; overload; virtual;
     function DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean = False): TLapeStackInfo; overload; virtual;
 
-    function getBaseType(Name: lpString): TLapeType; overload; virtual;
     function getBaseType(BaseType: ELapeBaseType): TLapeType; overload; virtual;
     function addLocalDecl(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration; overload; virtual;
     function addLocalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; overload; virtual;
@@ -688,8 +686,6 @@ procedure RequireOperators(Compiler: TLapeCompilerBase; ops: array of EOperator;
 
 function ResolveCompoundOp(op:EOperator; typ:TLapeType): EOperator;
 function getTypeArray(Arr: array of TLapeType): TLapeTypeArray;
-procedure ClearBaseTypes(var Arr: TLapeBaseTypes; DoFree: Boolean);
-procedure LoadBaseTypes(var Arr: TLapeBaseTypes; Compiler: TLapeCompilerBase);
 
 function GetMethodName(VarType: TLapeType): lpString;
 function MethodToString(VarType: TLapeType): lpString;
@@ -811,48 +807,6 @@ begin
   SetLength(Result, Length(Arr));
   for i := 0 to High(Arr) do
     Result[i] := Arr[i];
-end;
-
-procedure ClearBaseTypes(var Arr: TLapeBaseTypes; DoFree: Boolean);
-var
-  BaseType: ELapeBaseType;
-begin
-  for BaseType in LapeBaseTypes do
-    if (Arr[BaseType] <> nil) then
-      if DoFree then
-        FreeAndNil(Arr[BaseType])
-      else
-        Arr[BaseType].ClearSubDeclarations();
-end;
-
-procedure LoadBaseTypes(var Arr: TLapeBaseTypes; Compiler: TLapeCompilerBase);
-begin
-  Arr[ltUInt8] := TLapeType_UInt8.Create(Compiler, LapeTypeToString(ltUInt8));
-  Arr[ltInt8] := TLapeType_Int8.Create(Compiler, LapeTypeToString(ltInt8));
-  Arr[ltUInt16] := TLapeType_UInt16.Create(Compiler, LapeTypeToString(ltUInt16));
-  Arr[ltInt16] := TLapeType_Int16.Create(Compiler, LapeTypeToString(ltInt16));
-  Arr[ltUInt32] := TLapeType_UInt32.Create(Compiler, LapeTypeToString(ltUInt32));
-  Arr[ltInt32] := TLapeType_Int32.Create(Compiler, LapeTypeToString(ltInt32));
-  Arr[ltUInt64] := TLapeType_UInt64.Create(Compiler, LapeTypeToString(ltUInt64));
-  Arr[ltInt64] := TLapeType_Int64.Create(Compiler, LapeTypeToString(ltInt64));
-  Arr[ltSingle] := TLapeType_Single.Create(Compiler, LapeTypeToString(ltSingle));
-  Arr[ltDouble] := TLapeType_Double.Create(Compiler, LapeTypeToString(ltDouble));
-  Arr[ltCurrency] := TLapeType_Currency.Create(Compiler, LapeTypeToString(ltCurrency));
-  {$IFNDEF Lape_NoExtended}
-  Arr[ltExtended] := TLapeType_Extended.Create(Compiler, LapeTypeToString(ltExtended));
-  {$ENDIF}
-  Arr[ltBoolean] := TLapeType_Boolean.Create(Compiler, LapeTypeToString(ltBoolean));
-  Arr[ltByteBool] := TLapeType_ByteBool.Create(Compiler, LapeTypeToString(ltByteBool));
-  Arr[ltWordBool] := TLapeType_WordBool.Create(Compiler, LapeTypeToString(ltWordBool));
-  Arr[ltLongBool] := TLapeType_LongBool.Create(Compiler, LapeTypeToString(ltLongBool));
-  Arr[ltAnsiChar] := TLapeType_AnsiChar.Create(Compiler, LapeTypeToString(ltAnsiChar));
-  Arr[ltWideChar] := TLapeType_WideChar.Create(Compiler, LapeTypeToString(ltWideChar));
-  Arr[ltShortString] := TLapeType_ShortString.Create(Compiler, High(UInt8), LapeTypeToString(ltShortString));
-  Arr[ltAnsiString] := TLapeType_AnsiString.Create(Compiler, LapeTypeToString(ltAnsiString));
-  Arr[ltWideString] := TLapeType_WideString.Create(Compiler, LapeTypeToString(ltWideString));
-  Arr[ltUnicodeString] := TLapeType_UnicodeString.Create(Compiler, LapeTypeToString(ltUnicodeString));
-  Arr[ltVariant] := TLapeType_Variant.Create(Compiler, LapeTypeToString(ltVariant));
-  Arr[ltPointer] := TLapeType_Pointer.Create(Compiler, nil, False, LapeTypeToString(ltPointer));
 end;
 
 function GetMethodName(VarType: TLapeType): lpString;
@@ -3935,12 +3889,7 @@ begin
   for BaseType in LapeBaseTypes do
     FCachedDeclarations[BaseType] := TLapeVarMap.Create(nil, dupIgnore, True, '', True);
 
-  LoadBaseTypes(FBaseTypes, Self);
-
-  FBaseTypesDictionary := TLapeBaseTypesDictionary.Create(nil);
-  for BaseType in LapeBaseTypes do
-    if (FBaseTypes[BaseType] <> nil) then
-      FBaseTypesDictionary[FBaseTypes[BaseType].Name] := FBaseTypes[BaseType];
+  LoadBaseTypes();
 end;
 
 destructor TLapeCompilerBase.Destroy;
@@ -3950,14 +3899,11 @@ begin
   Clear();
   setEmitter(nil);
 
-  FreeAndNil(FBaseTypesDictionary);
   FreeAndNil(FGlobalDeclarations);
   FreeAndNil(FManagedDeclarations);
   FreeAndNil(FCachedTypeVars);
   for BaseType in LapeBaseTypes do
     FreeAndNil(FCachedDeclarations[BaseType]);
-
-  ClearBaseTypes(FBaseTypes, True);
 
   inherited;
 end;
@@ -3966,7 +3912,14 @@ procedure TLapeCompilerBase.Clear;
 var
   BaseType: ELapeBaseType;
 begin
-  ClearBaseTypes(FBaseTypes, False);
+  // Remove base types from FGlobalDeclarations first, free after
+  for BaseType in LapeBaseTypes do
+    if (FBaseTypes[BaseType] <> nil) then
+    begin
+      FBaseTypes[BaseType].ClearSubDeclarations();
+      FBaseTypes[BaseType].DeclarationList := nil;
+    end;
+
   FGlobalDeclarations.Delete(TLapeVar, True);
   FGlobalDeclarations.Delete(TLapeType_OverloadedMethod, True);
   FManagedDeclarations.Delete(TLapeVar, True);
@@ -3974,8 +3927,51 @@ begin
   FGlobalDeclarations.Clear();
   FManagedDeclarations.Clear();
   for BaseType in LapeBaseTypes do
+  begin
     FCachedDeclarations[BaseType].Clear();
+    FreeAndNil(FBaseTypes[BaseType]);
+  end;
+  FCachedTypeVars.Clear();
+
+  LoadBaseTypes();
   Reset();
+end;
+
+procedure TLapeCompilerBase.LoadBaseTypes;
+
+  procedure Add(Typ: TLapeType);
+  begin
+    FBaseTypes[Typ.BaseType] := Typ;
+    FGlobalDeclarations.addDeclaration(Typ);
+  end;
+
+begin
+  Add(TLapeType_UInt8.Create(Self, LapeTypeToString(ltUInt8)));
+  Add(TLapeType_Int8.Create(Self, LapeTypeToString(ltInt8)));
+  Add(TLapeType_UInt16.Create(Self, LapeTypeToString(ltUInt16)));
+  Add(TLapeType_Int16.Create(Self, LapeTypeToString(ltInt16)));
+  Add(TLapeType_UInt32.Create(Self, LapeTypeToString(ltUInt32)));
+  Add(TLapeType_Int32.Create(Self, LapeTypeToString(ltInt32)));
+  Add(TLapeType_UInt64.Create(Self, LapeTypeToString(ltUInt64)));
+  Add(TLapeType_Int64.Create(Self, LapeTypeToString(ltInt64)));
+  Add(TLapeType_Single.Create(Self, LapeTypeToString(ltSingle)));
+  Add(TLapeType_Double.Create(Self, LapeTypeToString(ltDouble)));
+  Add(TLapeType_Currency.Create(Self, LapeTypeToString(ltCurrency)));
+  {$IFNDEF Lape_NoExtended}
+  Add(TLapeType_Extended.Create(Self, LapeTypeToString(ltExtended)));
+  {$ENDIF}
+  Add(TLapeType_Boolean.Create(Self, LapeTypeToString(ltBoolean)));
+  Add(TLapeType_ByteBool.Create(Self, LapeTypeToString(ltByteBool)));
+  Add(TLapeType_WordBool.Create(Self, LapeTypeToString(ltWordBool)));
+  Add(TLapeType_LongBool.Create(Self, LapeTypeToString(ltLongBool)));
+  Add(TLapeType_AnsiChar.Create(Self, LapeTypeToString(ltAnsiChar)));
+  Add(TLapeType_WideChar.Create(Self, LapeTypeToString(ltWideChar)));
+  Add(TLapeType_ShortString.Create(Self, High(UInt8), LapeTypeToString(ltShortString)));
+  Add(TLapeType_AnsiString.Create(Self, LapeTypeToString(ltAnsiString)));
+  Add(TLapeType_WideString.Create(Self, LapeTypeToString(ltWideString)));
+  Add(TLapeType_UnicodeString.Create(Self, LapeTypeToString(ltUnicodeString)));
+  Add(TLapeType_Variant.Create(Self, LapeTypeToString(ltVariant)));
+  Add(TLapeType_Pointer.Create(Self, nil, False, LapeTypeToString(ltPointer)));
 end;
 
 procedure TLapeCompilerBase.VarToDefault(AVar: TResVar; var Offset: Integer; Pos: PDocPos = nil);
@@ -4109,11 +4105,6 @@ var
 begin
   Offset := -1;
   Result := DecStackInfo(Offset, Flags, DoFree);
-end;
-
-function TLapeCompilerBase.getBaseType(Name: lpString): TLapeType;
-begin
-  Result := FBaseTypesDictionary[Name];
 end;
 
 function TLapeCompilerBase.getBaseType(BaseType: ELapeBaseType): TLapeType;
@@ -4348,8 +4339,8 @@ begin
     Stack := Stack.Owner;
   end;
 
-  if not FGlobalDeclarations.Get(AName, Result, bTrue) then
-    Result := getBaseType(AName);
+  if (not FGlobalDeclarations.Get(AName, Result, bTrue)) then
+    Result := nil;
 end;
 
 function TLapeCompilerBase.getDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
@@ -4372,7 +4363,7 @@ begin
       Exit;
   end;
 
-  Result := FGlobalDeclarations.Get(AName, Decl, bFalse) or (getBaseType(AName) <> nil);
+  Result := FGlobalDeclarations.Get(AName, Decl, bFalse);
 end;
 
 function TLapeCompilerBase.hasDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
@@ -4392,12 +4383,7 @@ begin
       Exit;
   end;
 
-  if GlobalDeclarations.HasSubDeclaration(ADecl, bFalse) then
-    Result := True
-  else if (ADecl <> nil) then
-    Result := (getBaseType(ADecl.Name) <> nil)
-  else
-    Result := False;
+  Result := GlobalDeclarations.HasSubDeclaration(ADecl, bFalse);
 end;
 
 function TLapeCompilerBase.hasDeclaration(ADecl: TLapeDeclaration; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
