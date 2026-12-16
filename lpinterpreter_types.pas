@@ -36,7 +36,8 @@ type
     ocHalt,                                                    //Halt
     ocJmpSafeR,                                                //JmpSafeR TCodeOffset
 
-    ocIncTry,                                                  //IncTry TOC_IncTry
+    ocEnterTry,                                                //EnterTry TOC_EnterTry
+    ocEndExcept,                                               //EndExcept
     ocEndTry,                                                  //EndTry
     ocReRaiseException,                                        //ReRaiseException
 
@@ -133,8 +134,8 @@ type
   end;
 
   // The parts must be in this order: which one is running is worked out from where the code is.
-  POC_IncTry = ^TOC_IncTry;
-  TOC_IncTry = packed record
+  POC_EnterTry = ^TOC_EnterTry;
+  TOC_EnterTry = packed record
     Op: opCode;
     JmpExcept: TCodeOffset;
     JmpFinally: TCodeOffset;

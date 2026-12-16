@@ -124,8 +124,10 @@ type
     function _JmpSafeR(Jmp: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _JmpSafeR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
+    function _EnterTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _EnterTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer; overload;
+    function _EndExcept(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _EndExcept(Pos: PDocPos = nil): Integer; overload;
     function _EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
     function _EndTry(Pos: PDocPos = nil): Integer; overload;
 
@@ -631,15 +633,20 @@ begin
   POC_JmpR(@FCode[Result])^.Offset := Jmp;
 end;
 
-function TLapeCodeEmitterBase._IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitterBase._EnterTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
-  Result := _op(ocIncTry, SizeOf(TOC_IncTry), Offset, Pos);
-  with POC_IncTry(@FCode[Result])^ do
+  Result := _op(ocEnterTry, SizeOf(TOC_EnterTry), Offset, Pos);
+  with POC_EnterTry(@FCode[Result])^ do
   begin
     _CodeOffset(AJmpExcept, @JmpExcept);
     _CodeOffset(AJmpFinally, @JmpFinally);
     _CodeOffset(AJmpEnd, @JmpEnd);
   end;
+end;
+
+function TLapeCodeEmitterBase._EndExcept(var Offset: Integer; Pos: PDocPos = nil): Integer;
+begin
+  Result := _op(ocEndExcept, SizeOf(TOC_None), Offset, Pos);
 end;
 
 function TLapeCodeEmitterBase._EndTry(var Offset: Integer; Pos: PDocPos = nil): Integer;
@@ -667,8 +674,10 @@ function TLapeCodeEmitterBase._Halt(Pos: PDocPos = nil): Integer;
 function TLapeCodeEmitterBase._JmpSafeR(Jmp: TCodeOffset; Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _JmpSafeR(Jmp, o, Pos); end;
 
-function TLapeCodeEmitterBase._IncTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer;
-  var o: Integer; begin o := -1; Result := _IncTry(AJmpExcept, AJmpFinally, AJmpEnd, o, Pos); end;
+function TLapeCodeEmitterBase._EnterTry(AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset; Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _EnterTry(AJmpExcept, AJmpFinally, AJmpEnd, o, Pos); end;
+function TLapeCodeEmitterBase._EndExcept(Pos: PDocPos = nil): Integer;
+  var o: Integer; begin o := -1; Result := _EndExcept(o, Pos); end;
 function TLapeCodeEmitterBase._EndTry(Pos: PDocPos = nil): Integer;
   var o: Integer; begin o := -1; Result := _EndTry(o, Pos); end;
 

@@ -26,26 +26,21 @@ type
     CallerFrame: PByte;
   end;
 
-  TLapeRaised = class
+  TLapeCapturedException = class
     Message: lpString;
     Where: TDocPos;
     TracePos: PDocPos;
-    Calls: TCallStack;
-  end;
-
-  // Whoever holds a TUnwind owns its Raised.
-  TUnwind = record
-    Raised: TLapeRaised;
-    Target: PByte;
+    CallStack: TCallStack;
   end;
 
   PTryEntry = ^TTryEntry;
   TTryEntry = record
     // The except part is always before the finally part.
     TryAt, ExceptAt, FinallyAt, EndAt: PByte;
-    CallDepth: UInt32;
-    Pending: TUnwind;
-    Handled: Boolean;
+    CallStackPos: UInt32;
+    // What its except or finally part runs for: an exception it owns, or a jump to JumpTo (@EndCode for Halt).
+    Raised: TLapeCapturedException;
+    JumpTo: PByte;
   end;
   TTryStack = array of TTryEntry;
 
@@ -74,14 +69,12 @@ type
     FCode: PByte;
     FCodeBase: PByte;
 
-    FUnhandled: TUnwind;
+    FUnhandled: TLapeCapturedException;
 
     function ReserveStack(const Size: SizeUInt): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function PopCall: PByte;
-    function Unwind(Pending: TUnwind; At: PByte): PByte;
-    function UnwindJump(Target: PByte; At: PByte): PByte;
-    function NewRaised(E: TObject): TUnwind;
-    function HandledException(At: PByte): PTryEntry;
+    function Unwind(Raised: TLapeCapturedException; JumpTo: PByte; From: PByte): PByte;
+    function CaptureException(E: TObject): TLapeCapturedException;
     function DoExceptionMessage(const Code: PByte): PByte;
     function DoExceptionLocation(const Code: PByte): PByte;
     function DoCallerAddress(const Code: PByte): PByte;
@@ -93,7 +86,8 @@ type
     function DoJmpVar(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoHalt(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoJmpSafeR(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function DoIncTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoEnterTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+    function DoEndExcept(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoEndTry(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
     function DoCallScript(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
     function DoReturn(const Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -138,7 +132,7 @@ uses
 
 const
   // Its ocNone leaves the loop. A jump here is Halt.
-  opNone: opCode = ocNone;
+  EndCode: opCode = ocNone;
 
 function GetStackTrace(Emitter: TLapeCodeEmitter; Calls: TCallStack; Pos: PDocPos): lpString;
 
@@ -239,60 +233,48 @@ begin
   Result := FCallStack[FCallStackPos].CalledFrom;
 end;
 
-function TLapeCodeRunner.Unwind(Pending: TUnwind; At: PByte): PByte;
+function TLapeCodeRunner.Unwind(Raised: TLapeCapturedException; JumpTo: PByte; From: PByte): PByte;
 var
   Entry: PTryEntry;
   IsJump: Boolean;
 begin
-  IsJump := (Pending.Raised = nil) and (Pending.Target <> @opNone);
+  IsJump := (Raised = nil) and (JumpTo <> @EndCode);
 
-  while True do
+  // A method's own try takes anything leaving it, and its Return carries on in the caller.
+  while (FTryStackPos > 0) do
   begin
-    while (FTryStackPos > 0) and (FTryStack[FTryStackPos - 1].CallDepth = FCallStackPos) do
+    Entry := @FTryStack[FTryStackPos - 1];
+    // Only after leaving a method that was finalizing its locals, whose Return won't run.
+    if (FCallStackPos > Entry^.CallStackPos) then
+      From := PopCall();
+
+    if IsJump and (JumpTo >= Entry^.TryAt) and (JumpTo <= Entry^.EndAt) then
+      Exit(JumpTo);
+
+    if (Raised <> nil) and (Entry^.ExceptAt <> nil) and (From < Entry^.ExceptAt) then
     begin
-      Entry := @FTryStack[FTryStackPos - 1];
-      if IsJump and (Pending.Target >= Entry^.TryAt) and (Pending.Target <= Entry^.EndAt) then
-        Exit(Pending.Target);
-
-      if (Pending.Raised <> nil) and (Entry^.ExceptAt <> nil) and (At < Entry^.ExceptAt) then
-      begin
-        Entry^.Pending := Pending;
-        Entry^.Handled := True;
-        Exit(Entry^.ExceptAt);
-      end;
-
-      FreeAndNil(Entry^.Pending.Raised);
-      if (Entry^.FinallyAt <> nil) and (At < Entry^.FinallyAt) then
-      begin
-        Entry^.Pending := Pending;
-        Entry^.Handled := False;
-        Exit(Entry^.FinallyAt);
-      end;
-
-      Dec(FTryStackPos);
+      Entry^.Raised := Raised;
+      Exit(Entry^.ExceptAt);
     end;
 
-    if IsJump then
-      Exit(Pending.Target);
-    if (FCallStackPos = 0) then
+    FreeAndNil(Entry^.Raised);
+    if (Entry^.FinallyAt <> nil) and (From < Entry^.FinallyAt) then
     begin
-      FUnhandled := Pending;
-      Exit(@opNone);
+      Entry^.Raised := Raised;
+      Entry^.JumpTo := JumpTo;
+      Exit(Entry^.FinallyAt);
     end;
-    At := PopCall();
+
+    Dec(FTryStackPos);
   end;
+
+  // A jump never gets here: its target is in its method's own try. An exception or Halt has left the main block.
+  Assert(not IsJump);
+  FUnhandled := Raised;
+  Result := @EndCode;
 end;
 
-function TLapeCodeRunner.UnwindJump(Target: PByte; At: PByte): PByte;
-var
-  Pending: TUnwind;
-begin
-  Pending.Raised := nil;
-  Pending.Target := Target;
-  Result := Unwind(Pending, At);
-end;
-
-function TLapeCodeRunner.NewRaised(E: TObject): TUnwind;
+function TLapeCodeRunner.CaptureException(E: TObject): TLapeCapturedException;
 var
   i: Integer;
   TracePos: PDocPos;
@@ -306,65 +288,39 @@ begin
     TracePos := FEmitter.DocPosAt(FCallStack[i].CalledFrom - FCodeBase);
   end;
 
-  Result.Target := nil;
-  Result.Raised := TLapeRaised.Create();
-  Result.Raised.TracePos := TracePos;
+  Result := TLapeCapturedException.Create();
+  Result.TracePos := TracePos;
   if (TracePos <> nil) then
-    Result.Raised.Where := TracePos^
+    Result.Where := TracePos^
   else
-    Result.Raised.Where := NullDocPos;
+    Result.Where := NullDocPos;
 
   if (E is Exception) and IsLapeException(Exception(E)) then
   begin
-    Result.Raised.Message := lpException(E).Error;
-    Result.Raised.Where := lpException(E).DocPos;
+    Result.Message := lpException(E).Error;
+    Result.Where := lpException(E).DocPos;
   end
   else if (E is Exception) then
-    Result.Raised.Message := lpString(Exception(E).Message)
+    Result.Message := lpString(Exception(E).Message)
   else
-    Result.Raised.Message := 'Unknown exception';
+    Result.Message := 'Unknown exception';
 
-  Result.Raised.Calls := Copy(FCallStack, 0, FCallStackPos);
+  Result.CallStack := Copy(FCallStack, 0, FCallStackPos);
 end;
 
-function TLapeCodeRunner.HandledException(At: PByte): PTryEntry;
-var
-  i: Integer;
-begin
-  i := Integer(FTryStackPos) - 1;
-  while (i >= 0) and (FTryStack[i].CallDepth = FCallStackPos) do
-  begin
-    with FTryStack[i] do
-      if Handled and (Pending.Raised <> nil) and (At >= ExceptAt) and ((FinallyAt = nil) or (At < FinallyAt)) then
-        Exit(@FTryStack[i]);
-    Dec(i);
-  end;
-  Result := nil;
-end;
-
+// The compiler only allows GetExceptionMessage, GetExceptionLocation and raise; directly in an except part, so its try
+// is the innermost.
 function TLapeCodeRunner.DoExceptionMessage(const Code: PByte): PByte;
-var
-  Handled: PTryEntry;
 begin
-  Handled := HandledException(Code);
   with POC_InterpreterCall(Code)^ do
-    if (Handled <> nil) then
-      PlpString(FFrame + VOffsetD)^ := Handled^.Pending.Raised.Message
-    else
-      PlpString(FFrame + VOffsetD)^ := '';
+    PlpString(FFrame + VOffsetD)^ := FTryStack[FTryStackPos - 1].Raised.Message;
   Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
 function TLapeCodeRunner.DoExceptionLocation(const Code: PByte): PByte;
-var
-  Handled: PTryEntry;
 begin
-  Handled := HandledException(Code);
   with POC_InterpreterCall(Code)^ do
-    if (Handled <> nil) then
-      PPointer(FFrame + VOffsetD)^ := @Handled^.Pending.Raised.Where
-    else
-      PPointer(FFrame + VOffsetD)^ := nil;
+    PPointer(FFrame + VOffsetD)^ := @FTryStack[FTryStackPos - 1].Raised.Where;
   Result := Code + SizeOf(TOC_InterpreterCall);
 end;
 
@@ -425,17 +381,11 @@ end;
 
 function TLapeCodeRunner.DoReRaiseException(const Code: PByte): PByte;
 var
-  Handled: PTryEntry;
-  Pending: TUnwind;
+  Raised: TLapeCapturedException;
 begin
-  Handled := HandledException(Code);
-  if (Handled = nil) then
-    LapeException(lpeImpossible);
-
-  Pending := Handled^.Pending;
-  Handled^.Pending.Raised := nil;
-  Handled^.Handled := False;
-  Result := Unwind(Pending, Code);
+  Raised := FTryStack[FTryStackPos - 1].Raised;
+  FTryStack[FTryStackPos - 1].Raised := nil;
+  Result := Unwind(Raised, nil, Code);
 end;
 
 function TLapeCodeRunner.DoFrame(const Code: PByte): PByte;
@@ -453,25 +403,26 @@ begin
   if (Target = 0) then
     LapeException(lpeInvalidJump);
 
-  Result := UnwindJump(PByte(PtrUInt(FCodeBase) + Target), Code);
+  // goto can't be used in a try, so it never leaves one.
+  Result := FCodeBase + Target;
 end;
 
 function TLapeCodeRunner.DoHalt(const Code: PByte): PByte;
 begin
-  Result := UnwindJump(@opNone, Code);
+  Result := Unwind(nil, @EndCode, Code);
 end;
 
 function TLapeCodeRunner.DoJmpSafeR(const Code: PByte): PByte;
 begin
-  Result := UnwindJump(PByte(PtrInt(Code) + POC_JmpR(Code)^.Offset), Code);
+  Result := Unwind(nil, PByte(PtrInt(Code) + POC_JmpR(Code)^.Offset), Code);
 end;
 
-function TLapeCodeRunner.DoIncTry(const Code: PByte): PByte;
+function TLapeCodeRunner.DoEnterTry(const Code: PByte): PByte;
 begin
   if (FTryStackPos >= UInt32(Length(FTryStack))) then
     SetLength(FTryStack, FTryStackPos + FDefTryStackSize);
 
-  with POC_IncTry(Code)^, FTryStack[FTryStackPos] do
+  with POC_EnterTry(Code)^, FTryStack[FTryStackPos] do
   begin
     TryAt := Code;
     ExceptAt := nil;
@@ -481,29 +432,29 @@ begin
     if (JmpFinally <> 0) then
       FinallyAt := Code + JmpFinally;
     EndAt := Code + JmpEnd;
-    CallDepth := FCallStackPos;
-    Pending.Raised := nil;
-    Pending.Target := nil;
-    Handled := False;
+    CallStackPos := FCallStackPos;
+    Raised := nil;
+    JumpTo := nil;
   end;
 
   Inc(FTryStackPos);
-  Result := Code + SizeOf(TOC_IncTry);
+  Result := Code + SizeOf(TOC_EnterTry);
+end;
+
+function TLapeCodeRunner.DoEndExcept(const Code: PByte): PByte;
+begin
+  FreeAndNil(FTryStack[FTryStackPos - 1].Raised);
+  Result := Code + SizeOf(TOC_None);
 end;
 
 function TLapeCodeRunner.DoEndTry(const Code: PByte): PByte;
-var
-  Pending: TUnwind;
 begin
   Dec(FTryStackPos);
-  Pending := FTryStack[FTryStackPos].Pending;
-  if FTryStack[FTryStackPos].Handled then
-    FreeAndNil(Pending.Raised);
-
-  if (Pending.Raised <> nil) or (Pending.Target <> nil) then
-    Result := Unwind(Pending, Code)
-  else
-    Result := Code + SizeOf(TOC_None);
+  with FTryStack[FTryStackPos] do
+    if (Raised <> nil) or (JumpTo <> nil) then
+      Result := Unwind(Raised, JumpTo, Code)
+    else
+      Result := Code + SizeOf(TOC_None);
 end;
 
 function TLapeCodeRunner.DoCallScript(const Code: PByte; const RecSize: Integer; const Jmp: TCodePos; const ParamSize: TParamSize; const Args: PByte): PByte;
@@ -543,21 +494,20 @@ end;
 
 function TLapeCodeRunner.DoReturn(const Code: PByte): PByte;
 var
-  Pending: TUnwind;
   At: PByte;
 begin
   Dec(FTryStackPos);
-  Pending := FTryStack[FTryStackPos].Pending;
 
   At := Code;
-  Result := @opNone;
+  Result := @EndCode;
   if (FCallStackPos > 0) then
   begin
     At := PopCall();
     Result := FCallStack[FCallStackPos].ReturnTo;
   end;
-  if (Pending.Raised <> nil) or (Pending.Target <> nil) then
-    Result := Unwind(Pending, At);
+  with FTryStack[FTryStackPos] do
+    if (Raised <> nil) or (JumpTo <> nil) then
+      Result := Unwind(Raised, JumpTo, At);
 end;
 
 function TLapeCodeRunner.DoCallScript_Var(const Code: PByte): PByte;
@@ -603,7 +553,8 @@ begin
       ocJmpVar: begin Code := DoJmpVar(Code); if (FRunning <> bTrue) then Break; end;
       ocHalt: Code := DoHalt(Code);
       ocJmpSafeR: begin Code := DoJmpSafeR(Code); if (FRunning <> bTrue) then Break; end;
-      ocIncTry: Code := DoIncTry(Code);
+      ocEnterTry: Code := DoEnterTry(Code);
+      ocEndExcept: Code := DoEndExcept(Code);
       ocEndTry: Code := DoEndTry(Code);
       ocReRaiseException: Code := DoReRaiseException(Code);
       ocReturn: Code := DoReturn(Code);
@@ -691,15 +642,14 @@ begin
 
   FTryStackPos := 0;
   FCallStackPos := 0;
-  FUnhandled.Raised := nil;
-  FUnhandled.Target := nil;
+  FUnhandled := nil;
 
   // The try is here, not in RunLoop, so no instruction pays for it.
   repeat
     try
       RunLoop();
     except
-      FCode := Unwind(NewRaised(ExceptObject), FCode);
+      FCode := Unwind(CaptureException(ExceptObject), nil, FCode);
     end;
 
     if (FRunning = bUnknown) then
@@ -707,19 +657,19 @@ begin
     else if (FRunning = bFalse) then
     begin
       FRunning := bTrue;
-      FCode := UnwindJump(@opNone, FCode);
+      FCode := Unwind(nil, @EndCode, FCode);
     end;
   until (opCodeP(FCode)^ = ocNone);
 
   FRunning := bFalse;
 
   for i := 0 to Integer(FTryStackPos) - 1 do
-    FreeAndNil(FTryStack[i].Pending.Raised);
-  if (FUnhandled.Raised <> nil) then
+    FreeAndNil(FTryStack[i].Raised);
+  if (FUnhandled <> nil) then
   begin
-    with FUnhandled.Raised do
-      Error := lpException.Create(Format(lpeRuntime, [Message]), Where, GetStackTrace(FEmitter, Calls, TracePos));
-    FreeAndNil(FUnhandled.Raised);
+    with FUnhandled do
+      Error := lpException.CreateRuntime(Message, Where, GetStackTrace(FEmitter, CallStack, TracePos));
+    FreeAndNil(FUnhandled);
     raise Error;
   end;
 end;

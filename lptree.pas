@@ -22,7 +22,6 @@ type
   TLapeFlowStatement = record
     CodeOffset: Integer;
     DocPos: TDocPos;
-    JumpSafe: Boolean;
   end;
 
   TLapeExpressionList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeTree_ExprBase>;
@@ -32,19 +31,19 @@ type
   ILapeTree_CanBreak = interface(IInterface)
     ['{F63EF9FB-2DD0-4C2C-B564-1333995EE9AF}']
     function canBreak: Boolean;
-    procedure addBreakStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+    procedure addBreakStatement(var Offset: Integer; Pos: PDocPos = nil);
   end;
 
   ILapeTree_CanContinue = interface(IInterface)
     ['{411AF7EA-9D38-48DE-90E9-362E2D0D09E9}']
     function canContinue: Boolean;
-    procedure addContinueStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+    procedure addContinueStatement(var Offset: Integer; Pos: PDocPos = nil);
   end;
 
   ILapeTree_CanExit = interface(IInterface)
     ['{D1963640-31F9-4BB3-B03E-0F1DB314D98E}']
     function canExit: Boolean;
-    procedure addExitStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+    procedure addExitStatement(var Offset: Integer; Pos: PDocPos = nil);
   end;
 
   TLapeTreeType = class(TLapeType)
@@ -432,7 +431,7 @@ type
     function Compile(var Offset: Integer): TResVar; override;
 
     function canExit: Boolean; virtual;
-    procedure addExitStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addExitStatement(var Offset: Integer; Pos: PDocPos = nil); virtual;
 
     property StackInfo: TLapeStackInfo read FStackInfo;
     property Statements: TLapeTree_StatementList read FStatements write setStatements;
@@ -529,7 +528,7 @@ type
     destructor Destroy; override;
 
     function addValue(Value: TLapeTree_Base): Integer; virtual;
-    procedure addFallThroughStatement(JumpSafe: Boolean; Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addFallThroughStatement(Offset: Integer; Pos: PDocPos = nil); virtual;
 
     function Compile(var Offset: Integer): TResVar; override;
 
@@ -578,8 +577,8 @@ type
 
     function canBreak: Boolean; virtual;
     function canContinue: Boolean; virtual;
-    procedure addBreakStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
-    procedure addContinueStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addBreakStatement(var Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addContinueStatement(var Offset: Integer; Pos: PDocPos = nil); virtual;
   end;
 
   TLapeTree_Repeat = class(TLapeTree_If, ILapeTree_CanBreak, ILapeTree_CanContinue)
@@ -594,8 +593,8 @@ type
 
     function canBreak: Boolean; virtual;
     function canContinue: Boolean; virtual;
-    procedure addBreakStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
-    procedure addContinueStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addBreakStatement(var Offset: Integer; Pos: PDocPos = nil); virtual;
+    procedure addContinueStatement(var Offset: Integer; Pos: PDocPos = nil); virtual;
   end;
 
   TLapeTree_For = class(TLapeTree_While)
@@ -646,13 +645,13 @@ type
     property FinallyBody: TLapeTree_Base read FFinally write setFinally;
   end;
 
-function getFlowStatement(Offset: Integer; Pos: PDocPos = nil; JumpSafe: Boolean = False): TLapeFlowStatement; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function getFlowStatement(Offset: Integer; Pos: PDocPos = nil): TLapeFlowStatement; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function EnsureCompound(Compiler: TLapeCompilerBase; Statement: TLapeTree_Base; AllowNil: Boolean = True): TLapeTree_StatementList;
 function GetMagicMethodOrNil(Compiler: TLapeCompilerBase; AName: lpString; AParams: array of TLapeType; AResult: TLapeType = nil): TResVar;
 function HasMagicMethod(Compiler: TLapeCompilerBase; AName: lpString; AParams: array of TLapeType; ARes: TLapeType): Boolean;
 
 const
-  NullFlowStatement: TLapeFlowStatement = (CodeOffset: 0; DocPos: (Line: 0; Col: 0; FileName: ''); JumpSafe: False);
+  NullFlowStatement: TLapeFlowStatement = (CodeOffset: 0; DocPos: (Line: 0; Col: 0; FileName: ''));
 
 implementation
 
@@ -661,13 +660,12 @@ uses
   lpvartypes_ord, lpvartypes_record, lpvartypes_array, lpvartypes_object,
   lpmessages, lpeval, lpinterpreter_types, lpinternalmethods;
 
-function getFlowStatement(Offset: Integer; Pos: PDocPos = nil; JumpSafe: Boolean = False): TLapeFlowStatement;
+function getFlowStatement(Offset: Integer; Pos: PDocPos = nil): TLapeFlowStatement;
 begin
   Result := NullFlowStatement;
   Result.CodeOffset := Offset;
   if (Pos <> nil) then
     Result.DocPos := Pos^;
-  Result.JumpSafe := JumpSafe;
 end;
 
 function EnsureCompound(Compiler: TLapeCompilerBase; Statement: TLapeTree_Base; AllowNil: Boolean = True): TLapeTree_StatementList;
@@ -3634,9 +3632,9 @@ begin
   Result := True;
 end;
 
-procedure TLapeTree_Method.addExitStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+procedure TLapeTree_Method.addExitStatement(var Offset: Integer; Pos: PDocPos = nil);
 begin
-  FExitStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos, JumpSafe));
+  FExitStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos));
 end;
 
 procedure TLapeTree_VarList.DeleteChild(Node: TLapeTree_Base);
@@ -3957,10 +3955,7 @@ begin
   begin
     FlowStatement := FFallThroughStatements[i];
     with FlowStatement do
-      if JumpSafe then
-        FCompiler.Emitter._JmpSafeR(Offset - CodeOffset, CodeOffset, @DocPos)
-      else
-        FCompiler.Emitter._JmpR(Offset - CodeOffset, CodeOffset, @DocPos);
+      FCompiler.Emitter._JmpSafeR(Offset - CodeOffset, CodeOffset, @DocPos);
 
     FFallThroughStatements[i] := FlowStatement;
   end;
@@ -4105,9 +4100,9 @@ begin
     Value.Parent := Self;
 end;
 
-procedure TLapeTree_CaseBranch.addFallThroughStatement(JumpSafe: Boolean; Offset: Integer; Pos: PDocPos);
+procedure TLapeTree_CaseBranch.addFallThroughStatement(Offset: Integer; Pos: PDocPos);
 begin
-  FFallThroughStatements.Add(getFlowStatement(Offset, Pos, JumpSafe));
+  FFallThroughStatements.Add(getFlowStatement(Offset, Pos));
 end;
 
 procedure TLapeTree_Case.setCondition(Node: TLapeTree_ExprBase);
@@ -4216,10 +4211,7 @@ begin
       with FContinueStatements[i] do
       begin
         co := CodeOffset;
-        if JumpSafe then
-          FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos)
-        else
-          FCompiler.Emitter._JmpR(Offset - co, co, @DocPos);
+        FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos);
       end;
   end;
 
@@ -4260,10 +4252,7 @@ begin
     with FBreakStatements[i] do
     begin
       co := CodeOffset;
-      if JumpSafe then
-        FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos)
-      else
-        FCompiler.Emitter._JmpR(Offset - co, co, @DocPos);
+      FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos);
     end;
 end;
 
@@ -4277,20 +4266,14 @@ begin
   Result := True;
 end;
 
-procedure TLapeTree_While.addBreakStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+procedure TLapeTree_While.addBreakStatement(var Offset: Integer; Pos: PDocPos = nil);
 begin
-  if JumpSafe then
-    FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos, JumpSafe))
-  else
-    FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpR(0, Offset, Pos), Pos, JumpSafe));
+  FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos));
 end;
 
-procedure TLapeTree_While.addContinueStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+procedure TLapeTree_While.addContinueStatement(var Offset: Integer; Pos: PDocPos = nil);
 begin
-  if JumpSafe then
-    FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos, JumpSafe))
-  else
-    FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpR(0, Offset, Pos), Pos, JumpSafe));
+  FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos));
 end;
 
 constructor TLapeTree_Repeat.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
@@ -4319,10 +4302,7 @@ begin
     with FContinueStatements[i] do
     begin
       co := CodeOffset;
-      if JumpSafe then
-        FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos)
-      else
-        FCompiler.Emitter._JmpR(Offset - co, co, @DocPos);
+      FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos);
     end;
 
   ConditionVar := CompileCondition(Offset);
@@ -4346,10 +4326,7 @@ begin
     with FBreakStatements[i] do
     begin
       co := CodeOffset;
-      if JumpSafe then
-        FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos)
-      else
-        FCompiler.Emitter._JmpR(Offset - co, co, @DocPos);
+      FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos);
     end;
 end;
 
@@ -4363,20 +4340,14 @@ begin
   Result := True;
 end;
 
-procedure TLapeTree_Repeat.addBreakStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+procedure TLapeTree_Repeat.addBreakStatement(var Offset: Integer; Pos: PDocPos = nil);
 begin
-  if JumpSafe then
-    FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos, JumpSafe))
-  else
-    FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpR(0, Offset, Pos), Pos, JumpSafe));
+  FBreakStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos));
 end;
 
-procedure TLapeTree_Repeat.addContinueStatement(JumpSafe: Boolean; var Offset: Integer; Pos: PDocPos = nil);
+procedure TLapeTree_Repeat.addContinueStatement(var Offset: Integer; Pos: PDocPos = nil);
 begin
-  if JumpSafe then
-    FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos, JumpSafe))
-  else
-    FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpR(0, Offset, Pos), Pos, JumpSafe));
+  FContinueStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Offset, Pos), Pos));
 end;
 
 procedure TLapeTree_For.setCounter(Node: TLapeTree_ExprBase);
@@ -4443,10 +4414,7 @@ begin
     with FContinueStatements[i] do
     begin
       co := CodeOffset;
-      if JumpSafe then
-        FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos)
-      else
-        FCompiler.Emitter._JmpR(Offset - co, co, @DocPos);
+      FCompiler.Emitter._JmpSafeR(Offset - co, co, @DocPos);
     end;
 
   if LoopType = loopDown then
@@ -4711,7 +4679,7 @@ begin
   Assert((FExcept <> nil) or (FFinally <> nil));
 
   FCompiler.Emitter.FullEmit := False;
-  o_try := FCompiler.Emitter._IncTry(0, 0, 0, Offset, @_DocPos);
+  o_try := FCompiler.Emitter._EnterTry(0, 0, 0, Offset, @_DocPos);
   FCompiler.Emitter.FullEmit := True;
 
   if (FBody <> nil) then
@@ -4724,6 +4692,7 @@ begin
     JmpExcept := Offset - o_try;
 
     FExcept.CompileToTempVar(Offset, tmp);
+    FCompiler.Emitter._EndExcept(Offset, @_DocPos);
 
     FCompiler.Emitter._JmpR(Offset - o_jmp, o_jmp, @FExcept._DocPos);
   end;
@@ -4735,7 +4704,7 @@ begin
     FFinally.CompileToTempVar(Offset, tmp);
   end;
 
-  FCompiler.Emitter._IncTry(JmpExcept, JmpFinally, Offset - o_try, o_try, @_DocPos);
+  FCompiler.Emitter._EnterTry(JmpExcept, JmpFinally, Offset - o_try, o_try, @_DocPos);
   FCompiler.Emitter._EndTry(Offset, @_DocPos);
 end;
 

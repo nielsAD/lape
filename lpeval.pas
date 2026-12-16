@@ -322,11 +322,13 @@ var
     '    if DoFree then'                                                                 + LineEnding +
     '    begin'                                                                          + LineEnding +
     '      Inc(p, HeaderSize);'                                                          + LineEnding +
-    '      ObjectDispose(p);'                                                            + LineEnding +
-    '      Dec(p, HeaderSize);'                                                          + LineEnding +
-    ''                                                                                   + LineEnding +
-    '      FreeMem(p);'                                                                  + LineEnding +
-    '      p := nil;'                                                                    + LineEnding +
+    '      try'                                                                          + LineEnding +
+    '        ObjectDispose(p);'                                                          + LineEnding +
+    '      finally'                                                                      + LineEnding +
+    '        Dec(p, HeaderSize);'                                                        + LineEnding +
+    '        FreeMem(p);'                                                                + LineEnding +
+    '        p := nil;'                                                                  + LineEnding +
+    '      end;'                                                                         + LineEnding +
     '      Exit;'                                                                        + LineEnding +
     '    end;'                                                                           + LineEnding +
     '    ReallocMem(p, NewSize);'                                                        + LineEnding +

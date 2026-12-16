@@ -1,0 +1,96 @@
+// An exception or Halt from a destructor while a method finalizes its locals goes to the caller's try, in the caller's frame.
+type
+  TBad = object
+    x: Int32;
+  end;
+
+var
+  DoHalt: Boolean;
+
+procedure TBad.Destroy;
+begin
+  if DoHalt then
+    Halt;
+  raise 'destroy ' + IntToStr(self.x);
+end;
+
+procedure Normal;
+var b: TBad;
+begin
+  b := new TBad;
+  b.x := 1;
+end;
+
+procedure Raises;
+var b: TBad;
+begin
+  b := new TBad;
+  b.x := 2;
+  raise 'body';
+end;
+
+procedure Exits;
+var b: TBad;
+begin
+  b := new TBad;
+  b.x := 3;
+  Exit;
+  WriteLn('not here');
+end;
+
+procedure InTryFinally;
+var b: TBad;
+begin
+  b := new TBad;
+  b.x := 4;
+  try
+    WriteLn('try');
+  finally
+    WriteLn('finally');
+  end;
+end;
+
+function Deep(n: Int32): Int32;
+var b: TBad;
+begin
+  b := new TBad;
+  b.x := 100 + n;
+  if (n > 0) then
+    Result := Deep(n - 1) + 1;
+end;
+
+procedure DeepProc;
+begin
+  Deep(5);
+end;
+
+procedure Check(Name: String; Proc: procedure());
+var
+  i: Int32;
+  s: String;
+begin
+  i := 12345;
+  s := 'caller';
+  try
+    try
+      Proc();
+      WriteLn(Name, ': no exception');
+    except
+      WriteLn(Name, ': ', GetExceptionMessage(), ', ', i, ' ', s);
+    end;
+  finally
+    WriteLn(Name, ' finally: ', i, ' ', s);
+  end;
+end;
+
+begin
+  Check('Normal', @Normal);
+  Check('Raises', @Raises);
+  Check('Exits', @Exits);
+  Check('InTryFinally', @InTryFinally);
+  Check('Deep', @DeepProc);
+
+  DoHalt := True;
+  Check('Halt', @Normal);
+  WriteLn('not here');
+end.

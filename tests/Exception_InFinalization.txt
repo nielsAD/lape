@@ -1,0 +1,13 @@
+Normal: destroy 1, 12345 caller
+Normal finally: 12345 caller
+Raises: destroy 2, 12345 caller
+Raises finally: 12345 caller
+Exits: destroy 3, 12345 caller
+Exits finally: 12345 caller
+try
+finally
+InTryFinally: destroy 4, 12345 caller
+InTryFinally finally: 12345 caller
+Deep: destroy 105, 12345 caller
+Deep finally: 12345 caller
+Halt finally: 12345 caller

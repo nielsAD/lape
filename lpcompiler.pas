@@ -636,6 +636,8 @@ var
   ParamVar: TResVar;
   Op: TLapeTree_Operator;
   Dispose: TLapeTree_InternalMethod_Dispose;
+  DestroyTry: TLapeTree_Try;
+  Fields: TLapeTree_StatementList;
   i: Integer;
 begin
   Result := nil;
@@ -656,14 +658,20 @@ begin
 
     Method := TLapeTree_Method.Create(Result, FStackInfo, Self);
     Method.Statements := TLapeTree_StatementList.Create(Self);
+    Fields := Method.Statements;
 
+    // The fields are disposed even if Destroy raises.
     if ParamVar.VarType.HasSubDeclaration('Destroy', bTrue) then
     begin
       Op := TLapeTree_Operator.Create(op_Dot, Self);
       Op.Left := TLapeTree_ResVar.Create(ParamVar, Self);
       Op.Right := TLapeTree_Field.Create('Destroy', Self);
 
-      Method.Statements.addStatement(TLapeTree_Invoke.Create(Op, Self));
+      DestroyTry := TLapeTree_Try.Create(Self);
+      DestroyTry.Body := TLapeTree_Invoke.Create(Op, Self);
+      Fields := TLapeTree_StatementList.Create(Self);
+      DestroyTry.FinallyBody := Fields;
+      Method.Statements.addStatement(DestroyTry);
     end;
 
     with TLapeType_Object(AParams[0]) do
@@ -676,11 +684,11 @@ begin
         Op.Left := TLapeTree_ResVar.Create(ParamVar, Self);
         Op.Right := TLapeTree_Field.Create(FieldMap.Key[i], Self);
 
-        Dispose := TLapeTree_InternalMethod_Dispose.Create(Method.Statements);
+        Dispose := TLapeTree_InternalMethod_Dispose.Create(Fields);
         Dispose.FunctionOnly := True;
         Dispose.addParam(Op);
 
-        Method.Statements.addStatement(Dispose);
+        Fields.addStatement(Dispose);
       end;
 
     addDelayedExpression(Method);

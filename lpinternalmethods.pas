@@ -350,19 +350,23 @@ begin
 
 end;
 
+function IsFinallyOf(Node, Child: TLapeTree_Base): Boolean;
+begin
+  Result := (Node is TLapeTree_Try) and (TLapeTree_Try(Node).FinallyBody = Child);
+end;
+
 function TLapeTree_InternalMethod_FallThrough.Compile(var Offset: Integer): TResVar;
 
-  function getBranch(out InTry: Boolean): TLapeTree_CaseBranch;
+  function getBranch: TLapeTree_CaseBranch;
   var
-    Node: TLapeTree_Base;
+    Node, Child: TLapeTree_Base;
   begin
-    InTry := False;
-
+    Child := Self;
     Node := Parent;
     while (Node <> nil) do
     begin
-      if (Node is TLapeTree_Try) then
-        InTry := True;
+      if IsFinallyOf(Node, Child) then
+        LapeException(lpeJumpOutOfFinally, DocPos);
 
       if (Node is TLapeTree_CaseBranch) then
       begin
@@ -370,6 +374,7 @@ function TLapeTree_InternalMethod_FallThrough.Compile(var Offset: Integer): TRes
         Exit;
       end;
 
+      Child := Node;
       Node := Node.Parent;
     end;
 
@@ -378,21 +383,17 @@ function TLapeTree_InternalMethod_FallThrough.Compile(var Offset: Integer): TRes
 
 var
   Branch: TLapeTree_CaseBranch;
-  InTry: Boolean;
 begin
   Result := NullResVar;
   Dest := NullResVar;
 
-  Branch := getBranch(InTry);
+  Branch := getBranch();
   if (Branch = nil) then
     LapeException(lpeCannotFallthrough, DocPos);
 
   FCompiler.Emitter.FullEmit := False;
   try
-    if InTry then
-      Branch.addFallThroughStatement(True, FCompiler.Emitter._JmpSafeR(0, Offset, @_DocPos), @_DocPos)
-    else
-      Branch.addFallThroughStatement(False, FCompiler.Emitter._JmpR(0, Offset, @_DocPos), @_DocPos);
+    Branch.addFallThroughStatement(FCompiler.Emitter._JmpSafeR(0, Offset, @_DocPos), @_DocPos);
   finally
     FCompiler.Emitter.FullEmit := True;
   end;
@@ -789,29 +790,25 @@ begin
   FResType := ACompiler.getBaseType(ltString);
 end;
 
-function TLapeTree_InternalMethod_GetExceptionMessage.Compile(var Offset: Integer): TResVar;
-
-  function InExceptBlock: Boolean;
-  var
-    Node: TLapeTree_Base;
-  begin
-    Node := Self;
-
-    while (Node.Parent <> nil) do
-    begin
-      if (Node.Parent is TLapeTree_Try) then
-        with Node.Parent as TLapeTree_Try do
-          if (Node = ExceptBody) then
-            Exit(True);
-
-      Node := Node.Parent;
-    end;
-
-    Result := False;
-  end;
-
+function InExceptBlock(Node: TLapeTree_Base): Boolean;
+var
+  Child: TLapeTree_Base;
 begin
-  if (not InExceptBlock()) then
+  Child := Node;
+  Node := Node.Parent;
+  while (Node <> nil) and (not (Node is TLapeTree_Method)) do
+  begin
+    if (Node is TLapeTree_Try) then
+      Exit(Child = TLapeTree_Try(Node).ExceptBody);
+    Child := Node;
+    Node := Node.Parent;
+  end;
+  Result := False;
+end;
+
+function TLapeTree_InternalMethod_GetExceptionMessage.Compile(var Offset: Integer): TResVar;
+begin
+  if (not InExceptBlock(Self)) then
     LapeException(lpeOutsideExceptBlock, DocPos);
 
   Result := CompileInterpreterCall(Self, ocExceptionMessage, resType(), NullResVar, nil, Offset, @_DocPos);
@@ -820,9 +817,9 @@ end;
 function TLapeTree_InternalMethod_Break.Compile(var Offset: Integer): TResVar;
 var
   Node: TLapeTree_Base;
+  Child: TLapeTree_Base;
   FoundNode: ILapeTree_CanBreak;
   BreakDepth, BreakCount: Integer;
-  JumpSafe: Boolean;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -846,16 +843,17 @@ begin
   FoundNode := nil;
 
   BreakCount := 0;
-  JumpSafe := False;
 
+  Child := Self;
   while (Node <> nil) and (BreakCount < BreakDepth) do
   begin
+    if IsFinallyOf(Node, Child) then
+      LapeException(lpeJumpOutOfFinally, DocPos);
     if (Node.QueryInterface(ILapeTree_CanBreak, FoundNode) = 0) and FoundNode.canBreak() then
       Inc(BreakCount)
     else
       FoundNode := nil;
-    if (Node is TLapeTree_Try) then
-      JumpSafe := True;
+    Child := Node;
     Node := Node.Parent;
   end;
 
@@ -864,15 +862,15 @@ begin
   else if (FoundNode = nil) then
     LapeException(lpeCannotBreak, DocPos)
   else
-    FoundNode.addBreakStatement(JumpSafe, Offset, @_DocPos);
+    FoundNode.addBreakStatement(Offset, @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_Continue.Compile(var Offset: Integer): TResVar;
 var
   Node: TLapeTree_Base;
+  Child: TLapeTree_Base;
   FoundNode: ILapeTree_CanContinue;
   ContinueDepth, ContinueCount: Integer;
-  JumpSafe: Boolean;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -896,16 +894,17 @@ begin
   FoundNode := nil;
 
   ContinueCount := 0;
-  JumpSafe := False;
 
+  Child := Self;
   while (Node <> nil) and (ContinueCount < ContinueDepth) do
   begin
+    if IsFinallyOf(Node, Child) then
+      LapeException(lpeJumpOutOfFinally, DocPos);
     if (Node.QueryInterface(ILapeTree_CanContinue, FoundNode) = 0) and FoundNode.canContinue() then
       Inc(ContinueCount)
     else
       FoundNode := nil;
-    if (Node is TLapeTree_Try) then
-      JumpSafe := True;
+    Child := Node;
     Node := Node.Parent;
   end;
 
@@ -914,12 +913,13 @@ begin
   else if (FoundNode = nil) then
     LapeException(lpeCannotContinue, DocPos)
   else
-      FoundNode.addContinueStatement(JumpSafe, Offset, @_DocPos);
+      FoundNode.addContinueStatement(Offset, @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_Exit.Compile(var Offset: Integer): TResVar;
 var
   Node: TLapeTree_Base;
+  Child: TLapeTree_Base;
   FoundNode: ILapeTree_CanExit;
   ResultDecl: TLapeDeclaration;
 begin
@@ -950,13 +950,17 @@ begin
   Node := FParent;
   FoundNode := nil;
 
+  Child := Self;
   while (Node <> nil) and (FoundNode = nil) do
   begin
+    if IsFinallyOf(Node, Child) then
+      LapeException(lpeJumpOutOfFinally, DocPos);
     if (Node.QueryInterface(ILapeTree_CanExit, FoundNode) = 0) then
       if FoundNode.canExit() then
-        FoundNode.addExitStatement(True, Offset, @_DocPos)
+        FoundNode.addExitStatement(Offset, @_DocPos)
       else
         FoundNode := nil;
+    Child := Node;
     Node := Node.Parent;
   end;
 
@@ -1043,7 +1047,9 @@ function TLapeTree_InternalMethod_New.Compile(var Offset: Integer): TResVar;
         Result := Compile(Offset);
       finally
         Free();
-      end;
+      end
+    else
+      Expr.Free();
 
     Result.isConstant := True;
   end;
@@ -2405,6 +2411,18 @@ begin
   end;
 end;
 
+// A goto's target is only known when the script runs, so it can't be checked against the tries it would enter or leave.
+function InTry(Node: TLapeTree_Base): Boolean;
+begin
+  while (Node <> nil) do
+  begin
+    if (Node is TLapeTree_Try) then
+      Exit(True);
+    Node := Node.Parent;
+  end;
+  Result := False;
+end;
+
 constructor TLapeTree_InternalMethod_Label.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
 begin
   inherited;
@@ -2419,6 +2437,8 @@ begin
   Result := NullResVar;
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+  if InTry(Self) then
+    LapeException(lpeJumpInTry, DocPos);
 
   ResVar := FParams[0].Compile(Offset);
   FCompiler.Emitter.CheckOffset(Offset);
@@ -2462,6 +2482,8 @@ begin
   tmpVar := NullResVar;
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+  if InTry(Self) then
+    LapeException(lpeJumpInTry, DocPos);
 
   Param := FParams[0].Compile(Offset);
   if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltPointer] + LapeProcTypes)) then
@@ -2480,26 +2502,6 @@ begin
 end;
 
 function TLapeTree_InternalMethod_Raise.Compile(var Offset: Integer): TResVar;
-
-  function InExceptBlock: Boolean;
-  var
-    Node: TLapeTree_Base;
-  begin
-    Node := Self;
-
-    while (Node.Parent <> nil) do
-    begin
-      if (Node.Parent is TLapeTree_Try) then
-        with Node.Parent as TLapeTree_Try do
-          if (Node = ExceptBody) then
-            Exit(True);
-
-      Node := Node.Parent;
-    end;
-
-    Result := False;
-  end;
-
 var
   Invoke: TLapeTree_Invoke;
 begin
@@ -2508,7 +2510,7 @@ begin
 
   if (FParams.Count = 0) then
   begin
-    if (not InExceptBlock()) then
+    if (not InExceptBlock(Self)) then
       LapeException(lpeOutsideExceptBlock, _DocPos);
 
     FCompiler.Emitter._ReRaiseException(Offset, @_DocPos);
@@ -2656,6 +2658,9 @@ end;
 
 function TLapeTree_InternalMethod_GetExceptionLocation.Compile(var Offset: Integer): TResVar;
 begin
+  if (not InExceptBlock(Self)) then
+    LapeException(lpeOutsideExceptBlock, DocPos);
+
   Result := CompileInterpreterCall(Self, ocExceptionLocation, resType(), NullResVar, nil, Offset, @_DocPos);
 end;
 
@@ -2669,6 +2674,7 @@ function TLapeTree_InternalMethod_GetExceptionLocationStr.Compile(var Offset: In
 begin
   with TLapeTree_Invoke.Create('_DocPosToStr', Self) do
   try
+    Parent := Self;
     addParam(TLapeTree_InternalMethod_GetExceptionLocation.Create(Self));
     Result := Compile(Offset);
   finally

@@ -1,0 +1,45 @@
+// Each caught exception used to leak stack space, which overran after about a thousand.
+function Fail(i: Int32): Int32;
+begin
+  raise 'x';
+end;
+
+var
+  i, Caught, Finals, Sum: Int32;
+begin
+  for i := 1 to 5000 do
+    try
+      raise 'x';
+    except
+      Inc(Caught);
+    end;
+
+  for i := 1 to 5000 do
+    try
+      Sum := Sum + Fail(i);
+    except
+      Inc(Caught);
+    end;
+
+  for i := 1 to 5000 do
+    try
+      try
+        raise 'x';
+      finally
+        Inc(Finals);
+      end;
+    except
+      Inc(Caught);
+    end;
+
+  for i := 1 to 5000 do
+    try
+      raise 'x';
+    except
+      Inc(Caught);
+    finally
+      Inc(Finals);
+    end;
+
+  WriteLn(Caught, ' ', Finals);
+end;

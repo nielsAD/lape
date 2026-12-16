@@ -98,20 +98,26 @@ var
     Inc(Code, SizeOf(TOC_JmpR));
   end;
 
-  procedure DoIncTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoEnterTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
   var
     s: string;
   begin
-    with POC_IncTry(Code)^ do
+    with POC_EnterTry(Code)^ do
     begin
-      s := 'IncTry';
+      s := 'EnterTry';
       if (JmpExcept <> 0) then
         s := s + Format(' Except $%x', [PtrInt(Code - CodeBase) + JmpExcept]);
       if (JmpFinally <> 0) then
         s := s + Format(' Finally $%x', [PtrInt(Code - CodeBase) + JmpFinally]);
       _WriteLn(s + Format(' End $%x', [PtrInt(Code - CodeBase) + JmpEnd]));
     end;
-    Inc(Code, SizeOf(TOC_IncTry));
+    Inc(Code, SizeOf(TOC_EnterTry));
+  end;
+
+  procedure DoEndExcept; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  begin
+    _WriteLn('EndExcept');
+    Inc(Code, SizeOf(TOC_None));
   end;
 
   procedure DoEndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -510,7 +516,8 @@ begin
         ocHalt: DoHalt();
         ocJmpSafeR: DoJmpSafeR();
 
-        ocIncTry: DoIncTry();
+        ocEnterTry: DoEnterTry();
+        ocEndExcept: DoEndExcept();
         ocEndTry: DoEndTry();
         ocReRaiseException: DoReRaiseException();
 

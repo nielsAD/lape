@@ -29,6 +29,7 @@ type
     property StackTrace: lpString read FStackTrace;
 
     constructor Create(AMessage: lpString; ADocPos: TDocPos; AStackTrace: lpString = ''; AHint: lpString = '');
+    constructor CreateRuntime(AError: lpString; ADocPos: TDocPos; AStackTrace: lpString = '');
   end;
 
 const
@@ -107,6 +108,8 @@ const
   lpeInvalidValueForType = 'Invalid value for type "%s"';
   lpeInvalidWithReference = 'Invalid with-reference';
   lpeInvalidSet = 'Invalid set';
+  lpeJumpInTry = 'Cannot use goto or labels in a try';
+  lpeJumpOutOfFinally = 'Cannot Break, Continue, Exit or fall through out of a finally block';
   lpeLostClosingParenthesis = 'Found closing parenthesis without matching opening parenthesis';
   lpeLostConditional = 'Found conditional without matching opening statement';
   lpeMethodOfObjectExpected = 'Expected method of object';
@@ -192,14 +195,20 @@ begin
   FHint := AHint;
 end;
 
+constructor lpException.CreateRuntime(AError: lpString; ADocPos: TDocPos; AStackTrace: lpString);
+begin
+  Create(Format(lpeRuntime, [AError]), ADocPos, AStackTrace);
+  FError := AError;
+end;
+
 procedure LapeExceptionRuntime(e: lpException; StackTrace: lpString);
 begin
-  raise lpException.Create(Format(lpeRuntime, [e.Error]), e.DocPos, StackTrace);
+  raise lpException.CreateRuntime(e.Error, e.DocPos, StackTrace);
 end;
 
 procedure LapeExceptionRuntime(e: Exception; StackTrace: lpString; DocPos: TDocPos);
 begin
-  raise lpException.Create(Format(lpeRuntime, [e.Message]), DocPos, StackTrace);
+  raise lpException.CreateRuntime(e.Message, DocPos, StackTrace);
 end;
 
 procedure LapeExceptionReraise(e: lpException; DocPos: TDocPos);

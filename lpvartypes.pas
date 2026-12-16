@@ -4017,7 +4017,7 @@ begin
     begin
       Emitter.FullEmit := False;
       Emitter._Frame(0, Offset, Pos);
-      AStackInfo.CodePos := Emitter._IncTry(0, 0, 0, Offset, Pos);
+      AStackInfo.CodePos := Emitter._EnterTry(0, 0, 0, Offset, Pos);
       Emitter.FullEmit := True;
     end;
   end;
@@ -4087,7 +4087,7 @@ begin
 
       JmpEnd := Offset - CodePos;
       Emitter._Return(Offset, Pos);
-      Emitter._IncTry(0, JmpFinally, JmpEnd, CodePos, Pos);
+      Emitter._EnterTry(0, JmpFinally, JmpEnd, CodePos, Pos);
 
       // Only now is the frame's size known: finalizing a param can need a temporary.
       FramePos := FStackInfo.CodePos - SizeOf(TOC_Frame);
