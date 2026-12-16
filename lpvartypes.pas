@@ -4166,13 +4166,14 @@ begin
 end;
 
 function TLapeCompilerBase.getConstant(Value: lpString; BaseType: ELapeBaseType): TLapeGlobalVar;
+var
+  IntType: ELapeBaseType;
 begin
   if (BaseType in LapeIntegerTypes + [ltUnknown]) then
   begin
-    if (BaseType = ltUnknown) then
-      BaseType := DetermineIntType(Value)
-    else
-      BaseType := DetermineIntType(Value, BaseType, False);
+    IntType := DetermineIntType(Value);
+    if (BaseType = ltUnknown) or (LapeTypeSize[IntType] >= LapeTypeSize[BaseType]) then
+      BaseType := IntType;
     Assert(BaseType in LapeIntegerTypes);
   end;
 
