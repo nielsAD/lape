@@ -20,7 +20,7 @@ const
   ParserToken_BlockEnd = [tk_kw_End, tk_kw_Finally, tk_kw_Except, tk_kw_Until];
 
 type
-  TLapeInternalMethodMap = {$IFDEF FPC}specialize{$ENDIF} TLapeUniqueStringDictionary<TLapeTree_InternalMethodClass>;
+  TLapeInternalMethodMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeTree_InternalMethodClass>;
   TLapeTypeForwards = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeType>;
   TLapeFuncForwards = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeGlobalVar>;
   TLapeTree_NodeStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeTree_ExprBase>;
@@ -4719,7 +4719,7 @@ begin
   FPreprocessorMacros.Add('NOW', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
   FPreprocessorMacros.Add('FUNC', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
 
-  FInternalMethodMap := TLapeInternalMethodMap.Create(nil);
+  FInternalMethodMap := TLapeInternalMethodMap.Create(nil, dupIgnore, True, '', False);
   FInternalMethodMap['Write'] := TLapeTree_InternalMethod_Write;
   FInternalMethodMap['WriteLn'] := TLapeTree_InternalMethod_WriteLn;
   FInternalMethodMap['ToStr'] := TLapeTree_InternalMethod_ToStr;
@@ -5188,7 +5188,7 @@ begin
   if (not Result) and LocalOnly and (AStackInfo <> nil) and (AStackInfo.Owner = nil) then
     Result := inherited hasDeclaration(AName, nil, Localonly, CheckWith);
   if (not Result) and ((AStackInfo = nil) or (not LocalOnly)) then
-    Result := FInternalMethodMap[AName] <> FInternalMethodMap.InvalidVal;
+    Result := FInternalMethodMap[AName] <> nil;
 end;
 
 function TLapeCompiler.hasDeclaration(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
