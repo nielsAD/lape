@@ -134,15 +134,8 @@ procedure _Natify(const Params: PParamArray; const Result: Pointer); {$IFDEF Lap
     Assert(i >= 0);
     Assert(i <= Length(c));
     b := c[i];
-    Assert(b.UserData.CodeRunner <> nil);
-    Assert(b.UserData.CodePos = nil);
-
-    r := TExportClosure.Create(b.Cif, b.Callback);
-    r.ManageCif := False;
-
-    r.UserData := b.UserData;
-    r.UserData._CodePos := p;
-    r.UserData.CodePos := @r.UserData._CodePos;
+    Assert(b.CodePos = 0);
+    r := TExportClosure.CreateFrom(b, p);
 
     AddNatifyClosure(c, r);
     Result := r.Func;
@@ -161,15 +154,8 @@ procedure _NatifyMethod(const Params: PParamArray; const Result: Pointer); {$IFD
     Assert(i >= 0);
     Assert(i <= Length(c));
     b := c[i];
-    Assert(b.UserData.CodeRunner <> nil);
-    Assert(b.UserData.CodePos = nil);
-
-    r := TExportClosure.Create(b.Cif, b.Callback);
-    r.ManageCif := False;
-
-    r.UserData := b.UserData;
-    r.UserData._CodePos := TCodePos(m.Code);
-    r.UserData.CodePos := @r.UserData._CodePos;
+    Assert(b.CodePos = 0);
+    r := TExportClosure.CreateFrom(b, TCodePos(m.Code));
 
     AddNatifyClosure(c, r);
     Result.Code := r.Func;
@@ -189,15 +175,8 @@ procedure _Lapify(const Params: PParamArray; const Result: Pointer); {$IFDEF Lap
     Assert(i >= 0);
     Assert(i <= Length(c));
     b := c[i];
-    Assert(b.UserData.FreeCif);
-    Assert(b.UserData.NativeFunc = nil);
-
-    r := TImportClosure.Create(b.Cif, b.Callback);
-    r.ManageCif := False;
-
-    r.UserData := b.UserData;
-    r.UserData.FreeCif := False;
-    r.UserData.NativeFunc := p;
+    Assert(b.NativeFunc = nil);
+    r := TImportClosure.CreateFrom(b, p);
 
     AddLapifyClosure(c, r);
     Result := r.Func;
@@ -216,15 +195,8 @@ procedure _LapifyMethod(const Params: PParamArray; const Result: Pointer); {$IFD
     Assert(i >= 0);
     Assert(i <= Length(c));
     b := c[i];
-    Assert(b.UserData.FreeCif);
-    Assert(b.UserData.NativeFunc = nil);
-
-    r := TImportClosure.Create(b.Cif, b.Callback);
-    r.ManageCif := False;
-
-    r.UserData := b.UserData;
-    r.UserData.FreeCif := False;
-    r.UserData.NativeFunc := m.Code;
+    Assert(b.NativeFunc = nil);
+    r := TImportClosure.CreateFrom(b, m.Code);
 
     AddLapifyClosure(c, r);
     Result.Code := r.Func;
@@ -266,15 +238,19 @@ var
   p: SizeInt;
 begin
   Arg := ParseExpression();
-  if (Arg = nil) then
-    ArgStr := ''
-  else if (Arg.resType() = nil) or (not (Arg.resType().BaseType in LapeStringTypes)) then
-    LapeExceptionFmt(lpeExpected, [LapeTypeToString(ltString)], DocPos)
-  else
-  begin
-    ArgStr := Arg.Evaluate().AsString;
-    Assert(Length(ArgStr) >= 2);
-    ArgStr := Copy(ArgStr, 2, Length(ArgStr) - 2);
+  try
+    if (Arg = nil) then
+      ArgStr := ''
+    else if (Arg.resType() = nil) or (not (Arg.resType().BaseType in LapeStringTypes)) then
+      LapeExceptionFmt(lpeExpected, [LapeTypeToString(ltString)], DocPos)
+    else
+    begin
+      ArgStr := Arg.Evaluate().AsString;
+      Assert(Length(ArgStr) >= 2);
+      ArgStr := Copy(ArgStr, 2, Length(ArgStr) - 2);
+    end;
+  finally
+    Arg.Free();
   end;
 
   if (Header = nil) or (not (Header.HasType())) or (not (Header.VarType is TLapeType_Method)) then
@@ -800,11 +776,9 @@ begin
     else
       LapeExceptionFmt(lpeExpected, [FABIType.AsString], [FParams[1], Self]);
 
-  Closure := LapeExportWrapper(FCompiler.Emitter, nil, Method.Header, Method.ABI);
+  Closure := LapeExportWrapper(FCompiler.Emitter, 0, Method.Header, Method.ABI);
   if (Closure = nil) then
-    LapeException(lpeImpossible, [FParams[0], Self])
-  else
-    Closure.Func; //Enforce closure to be prepared
+    LapeException(lpeImpossible, [FParams[0], Self]);
 
   FDest := NullResVar;
   Index := AddNatifyClosure(TFFINatifyClosures(FClosures.Ptr^), Closure);
@@ -897,9 +871,7 @@ begin
 
   Closure := LapeImportWrapper(nil, Method.Header, Method.ABI);
   if (Closure = nil) then
-    LapeException(lpeImpossible, [FParams[0], Self])
-  else
-    Closure.Func; //Enforce closure to be prepared
+    LapeException(lpeImpossible, [FParams[0], Self]);
 
   FDest := NullResVar;
   Index := AddLapifyClosure(TFFILapifyClosures(FClosures.Ptr^), Closure);

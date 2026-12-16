@@ -10,7 +10,7 @@ function RunTests: Integer;
 implementation
 
 uses
-  SysUtils, {$IFDEF FPC}LCLIntf,{$ELSE}{$IFDEF MSWINDOWS}Windows,{$ENDIF}{$ENDIF}
+  SysUtils, {$IFNDEF FPC}{$IFDEF MSWINDOWS}Windows,{$ENDIF}{$ENDIF}
   lptypes, ffi, ffitestbase;
 
 {$IFDEF FFITest_REGISTER}
@@ -668,6 +668,223 @@ begin
             (r.e = 5) and (r.f = 6) and (r.g = 7) and (r.h = 8);
 end;
 
+function Func28(const r: TRecDD): TRecDD; {$I cconv.inc}
+begin
+  Result.a := r.b;
+  Result.b := r.a;
+end;
+
+function RunFunc28(f: Pointer): Boolean;
+type
+  TF = function(const r: TRecDD): TRecDD; {$I cconv.inc}
+var
+  r: TRecDD;
+begin
+  r.a := 1.5;
+  r.b := 2.5;
+  r := TF(f)(r);
+  Result := (r.a = 2.5) and (r.b = 1.5);
+end;
+
+function Func29(r: TRecSS): TRecSS; {$I cconv.inc}
+begin
+  Result.a := r.b;
+  Result.b := r.a;
+end;
+
+function RunFunc29(f: Pointer): Boolean;
+type
+  TF = function(r: TRecSS): TRecSS; {$I cconv.inc}
+var
+  r: TRecSS;
+begin
+  r.a := 1.5;
+  r.b := 2.5;
+  r := TF(f)(r);
+  Result := (r.a = 2.5) and (r.b = 1.5);
+end;
+
+function Func30(const r: TRecSSS): TRecSSS; {$I cconv.inc}
+begin
+  Result.a := r.c;
+  Result.b := r.a;
+  Result.c := r.b;
+end;
+
+function RunFunc30(f: Pointer): Boolean;
+type
+  TF = function(const r: TRecSSS): TRecSSS; {$I cconv.inc}
+var
+  r: TRecSSS;
+begin
+  r.a := 1.5;
+  r.b := 2.5;
+  r.c := 3.5;
+  r := TF(f)(r);
+  Result := (r.a = 3.5) and (r.b = 1.5) and (r.c = 2.5);
+end;
+
+function Func31(r: TRecIS): TRecIS; {$I cconv.inc}
+begin
+  Result.a := r.a * 2;
+  Result.b := r.b * 2;
+end;
+
+function RunFunc31(f: Pointer): Boolean;
+type
+  TF = function(r: TRecIS): TRecIS; {$I cconv.inc}
+var
+  r: TRecIS;
+begin
+  r.a := -3;
+  r.b := 1.5;
+  r := TF(f)(r);
+  Result := (r.a = -6) and (r.b = 3);
+end;
+
+function Func32(const r: TRecBD): TRecBD; {$I cconv.inc}
+begin
+  Result.a := r.a + 1;
+  Result.b := r.b + 1;
+end;
+
+function RunFunc32(f: Pointer): Boolean;
+type
+  TF = function(const r: TRecBD): TRecBD; {$I cconv.inc}
+var
+  r: TRecBD;
+begin
+  r.a := -5;
+  r.b := 1.5;
+  r := TF(f)(r);
+  Result := (r.a = -4) and (r.b = 2.5);
+end;
+
+function Func33(r: TRecID): TRecID; {$I cconv.inc}
+begin
+  Result.a := r.a + 1;
+  Result.b := r.b + 1;
+end;
+
+function RunFunc33(f: Pointer): Boolean;
+type
+  TF = function(r: TRecID): TRecID; {$I cconv.inc}
+var
+  r: TRecID;
+begin
+  r.a := High(Int64) - 1;
+  r.b := 1.5;
+  r := TF(f)(r);
+  Result := (r.a = High(Int64)) and (r.b = 2.5);
+end;
+
+function Func34(const r: TRecDDD): TRecDDD; {$I cconv.inc}
+begin
+  Result.a := r.c;
+  Result.b := r.b;
+  Result.c := r.a;
+end;
+
+function RunFunc34(f: Pointer): Boolean;
+type
+  TF = function(const r: TRecDDD): TRecDDD; {$I cconv.inc}
+var
+  r: TRecDDD;
+begin
+  r.a := 1.5;
+  r.b := 2.5;
+  r.c := 3.5;
+  r := TF(f)(r);
+  Result := (r.a = 3.5) and (r.b = 2.5) and (r.c = 1.5);
+end;
+
+function Func35(const a: Int8): Int8; {$I cconv.inc}
+begin
+  Result := -a;
+end;
+
+function RunFunc35(f: Pointer): Boolean;
+type
+  TF = function(const a: Int8): Int8; {$I cconv.inc}
+begin
+  Result := TF(f)(100) = -100;
+end;
+
+function Func36(const a: Int16): Int16; {$I cconv.inc}
+begin
+  Result := -a;
+end;
+
+function RunFunc36(f: Pointer): Boolean;
+type
+  TF = function(const a: Int16): Int16; {$I cconv.inc}
+begin
+  Result := TF(f)(1000) = -1000;
+end;
+
+function Func37(const a: Int32): Int32; {$I cconv.inc}
+begin
+  Result := -a;
+end;
+
+function RunFunc37(f: Pointer): Boolean;
+type
+  TF = function(const a: Int32): Int32; {$I cconv.inc}
+begin
+  Result := TF(f)(100000) = -100000;
+end;
+
+function Func38(const a: Single): Single; {$I cconv.inc}
+begin
+  Result := -a;
+end;
+
+function RunFunc38(f: Pointer): Boolean;
+type
+  TF = function(const a: Single): Single; {$I cconv.inc}
+begin
+  Result := TF(f)(1.5) = -1.5;
+end;
+
+function Func39(const a, b: Currency): Currency; {$I cconv.inc}
+begin
+  Result := a - b;
+end;
+
+function RunFunc39(f: Pointer): Boolean;
+type
+  TF = function(const a, b: Currency): Currency; {$I cconv.inc}
+begin
+  Result := TF(f)(1.25, 3.5) = -2.25;
+end;
+
+procedure Proc11(a: TRecDD; b: TRecSS; c: TRecIS; d: Double; e: TRecBD; f: Single; g: TRecID); {$I cconv.inc}
+begin
+  Success := (a.a = 1.5) and (a.b = 2.5) and (b.a = 3.5) and (b.b = 4.5) and (c.a = -5) and (c.b = 6.5)
+         and (d = 7.5) and (e.a = -8) and (e.b = 9.5) and (f = 10.5) and (g.a = -11) and (g.b = 12.5);
+  Assert(Success);
+end;
+
+function RunProc11(p: Pointer): Boolean;
+type
+  TP = procedure(a: TRecDD; b: TRecSS; c: TRecIS; d: Double; e: TRecBD; f: Single; g: TRecID); {$I cconv.inc}
+var
+  a: TRecDD;
+  b: TRecSS;
+  c: TRecIS;
+  e: TRecBD;
+  g: TRecID;
+begin
+  Success := False;
+  a.a := 1.5;  a.b := 2.5;
+  b.a := 3.5;  b.b := 4.5;
+  c.a := -5;   c.b := 6.5;
+  e.a := -8;   e.b := 9.5;
+  g.a := -11;  g.b := 12.5;
+  TP(p)(a, b, c, 7.5, e, 10.5, g);
+  Result := Success;
+end;
+
 type
   TTestCallback = function: Int32; {$I cconv.inc}
   TTestCallbackObject = function: Int32 of object; {$I cconv.inc}
@@ -687,6 +904,11 @@ type
     function Meth7(const a: TLargeRec): TLargeRec; {$I cconv.inc}
     function Meth8(const Func: TTestCallback): Int32; {$I cconv.inc}
     function Meth9(const Func: TTestCallbackObject): Int32; {$I cconv.inc}
+    function Meth10(const a: lpString): lpString; {$I cconv.inc}
+    function Meth11(const a: TIntArr): TIntArr; {$I cconv.inc}
+    function Meth12: TTestCallbackObject; {$I cconv.inc}
+    function Meth13(const Func: TTestCallbackObject): Int32; {$I cconv.inc}
+    function Meth14(a: Double; b: Int32; c: Single; d: Double; e: Int64; f: Single): Double; {$I cconv.inc}
   end;
 
 const
@@ -891,8 +1113,257 @@ begin
   Result := TM(m)(@o.Callback) = 1989;
 end;
 
+function TTestObject.Meth10(const a: lpString): lpString; {$I cconv.inc}
+begin
+  Assert(MagicToken = NullTestObject.MagicToken);
+  Result := a + a;
+end;
+
+function RunMeth10(f: Pointer): Boolean;
+type
+  TM = function(const a: lpString): lpString of object; {$I cconv.inc}
+var
+  m: TM;
+  o: TTestObject;
+begin
+  o := NullTestObject;
+  TMethod(m).Code := f;
+  TMethod(m).Data := @o;
+  Result := TM(m)('ab') = 'abab';
+end;
+
+function TTestObject.Meth11(const a: TIntArr): TIntArr; {$I cconv.inc}
+begin
+  Assert(MagicToken = NullTestObject.MagicToken);
+  Result := Copy(a);
+  Result[1] := Result[0] + Result[1];
+end;
+
+function RunMeth11(f: Pointer): Boolean;
+type
+  TM = function(const a: TIntArr): TIntArr of object; {$I cconv.inc}
+var
+  m: TM;
+  o: TTestObject;
+  r: TIntArr;
+begin
+  o := NullTestObject;
+  TMethod(m).Code := f;
+  TMethod(m).Data := @o;
+  r := TM(m)([10, 20]);
+  Result := (Length(r) = 2) and (r[1] = 30);
+end;
+
+// Returns a native method for Lapify.
+function TTestObject.Meth12: TTestCallbackObject; {$I cconv.inc}
+begin
+  Assert(MagicToken = NullTestObject.MagicToken);
+  Result := @Callback;
+end;
+
+function RunMeth12(f: Pointer): Boolean;
+type
+  TM = function: TTestCallbackObject of object; {$I cconv.inc}
+var
+  m: TM;
+  o: TTestObject;
+  r: TTestCallbackObject;
+begin
+  o := NullTestObject;
+  TMethod(m).Code := f;
+  TMethod(m).Data := @o;
+  r := TM(m)();
+  Result := (TMethod(r).Data = @o) and (r() = 1989);
+end;
+
+function TTestObject.Meth13(const Func: TTestCallbackObject): Int32; {$I cconv.inc}
+begin
+  Assert(MagicToken = NullTestObject.MagicToken);
+  Result := Func();
+end;
+
+function RunMeth13(f: Pointer): Boolean;
+type
+  TM = function(const Func: TTestCallbackObject): Int32 of object; {$I cconv.inc}
+var
+  m: TM;
+  o: TTestObject;
+begin
+  o := NullTestObject;
+  TMethod(m).Code := f;
+  TMethod(m).Data := @o;
+  Result := TM(m)(@o.Callback) = 1989;
+end;
+
+function TTestObject.Meth14(a: Double; b: Int32; c: Single; d: Double; e: Int64; f: Single): Double; {$I cconv.inc}
+begin
+  Assert(MagicToken = NullTestObject.MagicToken);
+  Result := a + b + c + d + e + f;
+end;
+
+function RunMeth14(f: Pointer): Boolean;
+type
+  TM = function(a: Double; b: Int32; c: Single; d: Double; e: Int64; f: Single): Double of object; {$I cconv.inc}
+var
+  m: TM;
+  o: TTestObject;
+begin
+  o := NullTestObject;
+  TMethod(m).Code := f;
+  TMethod(m).Data := @o;
+  Result := TM(m)(1.5, -2, 3.5, 4.5, -5, 6.5) = 9;
+end;
+
+procedure Proc12(var a: Int32; out b: Double; var c: lpString; var d: TRecTest16); {$I cconv.inc}
+begin
+  Success := (a = 21) and (c = 'ab') and (d.a = 1) and (d.d = 4);
+  Assert(Success);
+  a := a * 2;
+  b := 1.5;
+  c := c + 'c';
+  d.a := d.d;
+end;
+
+function RunProc12(p: Pointer): Boolean;
+type
+  TP = procedure(var a: Int32; out b: Double; var c: lpString; var d: TRecTest16); {$I cconv.inc}
+var
+  a: Int32;
+  b: Double;
+  c: lpString;
+  d: TRecTest16;
+begin
+  Success := False;
+  a := 21;
+  b := 0;
+  c := 'ab';
+  d.a := 1; d.b := 2; d.c := 3; d.d := 4;
+  TP(p)(a, b, c, d);
+  Result := Success and (a = 42) and (b = 1.5) and (c = 'abc') and (d.a = 4);
+end;
+
+function Func40(var a: UInt8; out b: TShortRec): Int16; {$I cconv.inc}
+begin
+  Result := -a;
+  b.a := a;
+  a := a + 1;
+end;
+
+function RunFunc40(f: Pointer): Boolean;
+type
+  TF = function(var a: UInt8; out b: TShortRec): Int16; {$I cconv.inc}
+var
+  a: UInt8;
+  b: TShortRec;
+begin
+  a := 100;
+  Result := (TF(f)(a, b) = -100) and (a = 101) and (b.a = 100);
+end;
+
+function Func41(const a: UInt8): UInt8; {$I cconv.inc}
+begin
+  Result := High(UInt8) - a;
+end;
+
+function RunFunc41(f: Pointer): Boolean;
+type
+  TF = function(const a: UInt8): UInt8; {$I cconv.inc}
+begin
+  Result := TF(f)(1) = 254;
+end;
+
+function Func42(const a: UInt16): UInt16; {$I cconv.inc}
+begin
+  Result := High(UInt16) - a;
+end;
+
+function RunFunc42(f: Pointer): Boolean;
+type
+  TF = function(const a: UInt16): UInt16; {$I cconv.inc}
+begin
+  Result := TF(f)(1) = 65534;
+end;
+
+function Func43(const a: UInt32): UInt32; {$I cconv.inc}
+begin
+  Result := High(UInt32) - a;
+end;
+
+function RunFunc43(f: Pointer): Boolean;
+type
+  TF = function(const a: UInt32): UInt32; {$I cconv.inc}
+begin
+  Result := TF(f)(1) = 4294967294;
+end;
+
+function Func44(const a: Int16): Int16; {$I cconv.inc}
+begin
+  Result := -a - 1;
+end;
+
+function RunFunc44(f: Pointer): Boolean;
+type
+  TF = function(const a: Int16): Int16; {$I cconv.inc}
+begin
+  Result := TF(f)(0) = -1;
+end;
+
+// More floats than there are float registers.
+procedure Proc13(a, b, c, d, e, f, g, h, i, j: Double; k: Single; l: Int32; m: Single); {$I cconv.inc}
+begin
+  Success := (a = 1) and (b = 2) and (c = 3) and (d = 4) and (e = 5) and (f = 6) and (g = 7) and (h = 8)
+         and (i = 9) and (j = 10) and (k = 11.5) and (l = -12) and (m = 13.5);
+  Assert(Success);
+end;
+
+function RunProc13(p: Pointer): Boolean;
+type
+  TP = procedure(a, b, c, d, e, f, g, h, i, j: Double; k: Single; l: Int32; m: Single); {$I cconv.inc}
+begin
+  Success := False;
+  TP(p)(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.5, -12, 13.5);
+  Result := Success;
+end;
+
+function Func45(a, b, c, d, e, f, g, h, i: Double; j: Single): Double; {$I cconv.inc}
+begin
+  Result := a + b + c + d + e + f + g + h + i + j;
+end;
+
+function RunFunc45(f: Pointer): Boolean;
+type
+  TF = function(a, b, c, d, e, f, g, h, i: Double; j: Single): Double; {$I cconv.inc}
+begin
+  Result := TF(f)(1, 2, 3, 4, 5, 6, 7, 8, 9, 10.5) = 55.5;
+end;
+
+// Returns a native function for Lapify.
+function Func46(const a: NativeInt): Pointer; {$I cconv.inc}
+begin
+  Result := @Func1;
+end;
+
+function RunFunc46(f: Pointer): Boolean;
+type
+  TF = function(const a: NativeInt): Pointer; {$I cconv.inc}
+begin
+  Result := TF(f)(0) = Pointer(@Func1);
+end;
+
+function Func47(const Func: TTestCallback): Int32; {$I cconv.inc}
+begin
+  Result := Func();
+end;
+
+function RunFunc47(f: Pointer): Boolean;
+type
+  TF = function(const Func: TTestCallback): Int32; {$I cconv.inc}
+begin
+  Result := TF(f)(@Callback) = 1989;
+end;
+
 const
-  BiDiTests: array[1..46] of TRunProc = (
+  BiDiTests: array[1..74] of TRunProc = (
     (Fun: @Proc1;  Run: @RunProc1;  Str: 'procedure Proc1';                                                                                                        Arg: 'TestMe();'),
     (Fun: @Proc2;  Run: @RunProc2;  Str: 'procedure Proc2(a, b, c, d, e, f, g, h, i, j: NativeInt)';                                                               Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8, 9, -10);'),
     (Fun: @Proc3;  Run: @RunProc3;  Str: 'procedure Proc3(a: UInt8; b: Int64; c: UInt32; d: Int16; e: UInt16; f: Int32; g: UInt64; h: Int8)';                      Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8);'),
@@ -932,6 +1403,19 @@ const
     (Fun: @Func26; Run: @RunFunc26; Str: 'function Func26(const a: TRecTest32): TRecTest32';      Arg: 'Assert(TestMe([1, 2, 3, 4]) = [1, 2, 3, 4]);'),
     (Fun: @Func27; Run: @RunFunc27; Str: 'function Func27(const a: TRecTest64): TRecTest64';      Arg: 'Assert(TestMe([1, 2, 3, 4, 5, 6, 7, 8]) = [1, 2, 3, 4, 5, 6, 7, 8]);'),
 
+    (Fun: @Func28; Run: @RunFunc28; Str: 'function Func28(const r: TRecDD): TRecDD';             Arg: 'Assert(TestMe([1.5, 2.5]) = [2.5, 1.5]);'),
+    (Fun: @Func29; Run: @RunFunc29; Str: 'function Func29(r: TRecSS): TRecSS';                   Arg: 'Assert(TestMe([1.5, 2.5]) = [2.5, 1.5]);'),
+    (Fun: @Func30; Run: @RunFunc30; Str: 'function Func30(const r: TRecSSS): TRecSSS';           Arg: 'Assert(TestMe([1.5, 2.5, 3.5]) = [3.5, 1.5, 2.5]);'),
+    (Fun: @Func31; Run: @RunFunc31; Str: 'function Func31(r: TRecIS): TRecIS';                   Arg: 'Assert(TestMe([-3, 1.5]) = [-6, 3]);'),
+    (Fun: @Func32; Run: @RunFunc32; Str: 'function Func32(const r: TRecBD): TRecBD';             Arg: 'Assert(TestMe([-5, 1.5]) = [-4, 2.5]);'),
+    (Fun: @Func33; Run: @RunFunc33; Str: 'function Func33(r: TRecID): TRecID';                   Arg: 'Assert(TestMe([High(Int64) - 1, 1.5]) = [High(Int64), 2.5]);'),
+    (Fun: @Func34; Run: @RunFunc34; Str: 'function Func34(const r: TRecDDD): TRecDDD';           Arg: 'Assert(TestMe([1.5, 2.5, 3.5]) = [3.5, 2.5, 1.5]);'),
+    (Fun: @Func35; Run: @RunFunc35; Str: 'function Func35(const a: Int8): Int8';                 Arg: 'Assert(TestMe(100) = -100);'),
+    (Fun: @Func36; Run: @RunFunc36; Str: 'function Func36(const a: Int16): Int16';               Arg: 'Assert(TestMe(1000) = -1000);'),
+    (Fun: @Func37; Run: @RunFunc37; Str: 'function Func37(const a: Int32): Int32';               Arg: 'Assert(TestMe(100000) = -100000);'),
+    (Fun: @Func38; Run: @RunFunc38; Str: 'function Func38(const a: Single): Single';             Arg: 'Assert(TestMe(1.5) = -1.5);'),
+    (Fun: @Func39; Run: @RunFunc39; Str: 'function Func39(const a, b: Currency): Currency';      Arg: 'Assert(TestMe(1.25, 3.5) = -2.25);'),
+    (Fun: @Proc11; Run: @RunProc11; Str: 'procedure Proc11(a: TRecDD; b: TRecSS; c: TRecIS; d: Double; e: TRecBD; f: Single; g: TRecID)'; Arg: 'TestMe([1.5, 2.5], [3.5, 4.5], [-5, 6.5], 7.5, [-8, 9.5], 10.5, [-11, 12.5]);'),
     (Fun: @TTestObject.Meth1; Run: @RunMeth1; Str: 'procedure TTest.Meth1';                                          Arg: 'Test.TestMe();'),
     (Fun: @TTestObject.Meth2; Run: @RunMeth2; Str: 'procedure TTest.Meth2(a, b, c, d, e, f, g, h, i, j: NativeInt)'; Arg: 'Test.TestMe(1, -2, 3, -4, 5, -6, 7, -8, 9, -10);'),
     (Fun: @TTestObject.Meth3; Run: @RunMeth3; Str: 'function TTest.Meth3(const a: NativeInt): NativeInt';            Arg: 'Assert(Test.TestMe(10) = 11);'),
@@ -940,7 +1424,23 @@ const
     (Fun: @TTestObject.Meth6; Run: @RunMeth6; Str: 'function TTest.Meth6(constref a: TStrRec): TStrRec';             Arg: 'Assert(Test.TestMe(["123"]) = ["0123"]);'),
     (Fun: @TTestObject.Meth7; Run: @RunMeth7; Str: 'function TTest.Meth7(const a: TLargeRec): TLargeRec';            Arg: 'Assert(Test.TestMe([1, 2, 3, 4]) = [4, 3, 2, 1]);'),
     (Fun: @TTestObject.Meth8; Run: @RunMeth8; Str: 'function TTest.Meth8(const Func: Pointer): Int32';               Arg: 'Assert(Test.TestMe(Pointer(Natify(@LapeCallback, TEST_ABI))) = 1989);'),
-    (Fun: @TTestObject.Meth9; Run: @RunMeth9; Str: 'function TTest.Meth9(const Func: TMethod): Int32';               Arg: 'Assert(Test.TestMe(TMethod(Natify(@Test.LapeCallback, TEST_ABI))) = 1989);')
+    (Fun: @TTestObject.Meth9; Run: @RunMeth9; Str: 'function TTest.Meth9(const Func: TMethod): Int32';               Arg: 'Assert(Test.TestMe(TMethod(Natify(@Test.LapeCallback, TEST_ABI))) = 1989);'),
+    (Fun: @TTestObject.Meth10; Run: @RunMeth10; Str: 'function TTest.Meth10(const a: string): string';                                               Arg: 'Assert(Test.TestMe("ab") = "abab");'),
+    (Fun: @TTestObject.Meth11; Run: @RunMeth11; Str: 'function TTest.Meth11(const a: TIntArr): TIntArr';                                             Arg: 'Assert(Test.TestMe([10, 20])[1] = 30);'),
+    (Fun: @TTestObject.Meth12; Run: @RunMeth12; Str: 'function TTest.Meth12: TNativeMethod1';                                                        Arg: 'var i: Int32; for i := 1 to 3 do Assert(Lapify(Test.TestMe())() = 1989);'),
+    (Fun: @TTestObject.Meth13; Run: @RunMeth13; Str: 'function TTest.Meth13(const Func: TNativeMethod1): Int32';                                     Arg: 'Assert(Test.TestMe(Natify(@Test.LapeCallback, TEST_ABI)) = 1989);'),
+    (Fun: @TTestObject.Meth14; Run: @RunMeth14; Str: 'function TTest.Meth14(a: Double; b: Int32; c: Single; d: Double; e: Int64; f: Single): Double'; Arg: 'Assert(Test.TestMe(1.5, -2, 3.5, 4.5, -5, 6.5) = 9);'),
+
+    (Fun: @Proc12; Run: @RunProc12; Str: 'procedure Proc12(var a: Int32; out b: Double; var c: string; var d: TRecTest16)';        Arg: 'var a: Int32 := 21; var b: Double; var c: string := "ab"; var d: TRecTest16 := [1, 2, 3, 4]; TestMe(a, b, c, d); Assert((a = 42) and (b = 1.5) and (c = "abc") and (d.a = 4));'),
+    (Fun: @Func40; Run: @RunFunc40; Str: 'function Func40(var a: UInt8; out b: TShortRec): Int16';                                 Arg: 'var a: UInt8 := 100; var b: TShortRec; Assert(TestMe(a, b) = -100); Assert((a = 101) and (b.a = 100));'),
+    (Fun: @Func41; Run: @RunFunc41; Str: 'function Func41(const a: UInt8): UInt8';                                                 Arg: 'Assert(TestMe(1) = 254);'),
+    (Fun: @Func42; Run: @RunFunc42; Str: 'function Func42(const a: UInt16): UInt16';                                               Arg: 'Assert(TestMe(1) = 65534);'),
+    (Fun: @Func43; Run: @RunFunc43; Str: 'function Func43(const a: UInt32): UInt32';                                               Arg: 'Assert(TestMe(1) = 4294967294);'),
+    (Fun: @Func44; Run: @RunFunc44; Str: 'function Func44(const a: Int16): Int16';                                                 Arg: 'Assert(TestMe(0) = -1);'),
+    (Fun: @Proc13; Run: @RunProc13; Str: 'procedure Proc13(a, b, c, d, e, f, g, h, i, j: Double; k: Single; l: Int32; m: Single)'; Arg: 'TestMe(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.5, -12, 13.5);'),
+    (Fun: @Func45; Run: @RunFunc45; Str: 'function Func45(a, b, c, d, e, f, g, h, i: Double; j: Single): Double';                  Arg: 'Assert(TestMe(1, 2, 3, 4, 5, 6, 7, 8, 9, 10.5) = 55.5);'),
+    (Fun: @Func46; Run: @RunFunc46; Str: 'function Func46(const a: NativeInt): Pointer';                                           Arg: 'var i: Int32; for i := 1 to 3 do Assert(Lapify(TNativeFunc1(TestMe(0)))(i) = i + 1);'),
+    (Fun: @Func47; Run: @RunFunc47; Str: 'function Func47(const Func: Pointer): Int32';                                            Arg: 'var i: Int32; for i := 1 to 3 do Assert(TestMe(Pointer(Natify(@LapeCallback, TEST_ABI))) = 1989); Assert(TestMe(Pointer(Natify(@LapeCallback2, TEST_ABI))) = 2024);')
   );
 
 function RunTests: Integer;
@@ -959,7 +1459,7 @@ begin
   WriteLn('Running ', Length(BiDiTests), ' tests with ', ABIToStr(TEST_ABI), ' calling convention.');
   WriteLn();
 
-  StartTime := GetTickCount();
+  StartTime := {$IFDEF FPC}GetTickCount64(){$ELSE}GetTickCount(){$ENDIF};
 
   for t := Low(BiDiTests) to High(BiDiTests) do
     if (not TestBiDiFFI(BiDiTests[t].Str, BiDiTests[t].Fun, BiDiTests[t].Run, BiDiTests[t].Arg, TEST_ABI, TEST_ABI)) then
@@ -971,7 +1471,7 @@ begin
     end;
 
   WriteLn();
-  WriteLn(Format('Ran %d tests in %.2f seconds', [Length(BiDiTests), ((GetTickCount() - StartTime) / 1000)]));
+  WriteLn(Format('Ran %d tests in %.2f seconds', [Length(BiDiTests), (({$IFDEF FPC}GetTickCount64(){$ELSE}GetTickCount(){$ENDIF} - StartTime) / 1000)]));
   WriteLn(Format('%3d / %d tests failed', [Result,                     Length(BiDiTests)]));
   WriteLn(Format('%3d / %d tests passed', [Length(BiDiTests) - Result, Length(BiDiTests)]));
   WriteLn();

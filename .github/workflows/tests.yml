@@ -30,8 +30,7 @@ jobs:
 
           - name: Win32
             runs-on: windows-latest
-            lazbuild-args: --cpu=i386 --os=win32
-            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-x86_64-win64.exe
+            fpclazup-url: https://github.com/LongDirtyAnimAlf/Reiniero-fpcup/releases/download/v.2.4.0k/fpclazup-i386-win32.exe
             fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
             fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
@@ -53,9 +52,6 @@ jobs:
             fpclazup-lazcommit: 62c14a4d18c81f222127d42ce9b89b922c63fcbf # 4.8
             fpclazup-fpccommit: 66940ee65006538dba16b4c584d3cfb1cc08985e # 3.2.4
 
-    env:
-      LAZBUILD_ARGS: ${{ matrix.config.lazbuild-args }}
-
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -68,8 +64,8 @@ jobs:
 
       - name: Test Lape
         run: |
-          lazbuild $LAZBUILD_ARGS package/lape.lpk
-          lazbuild $LAZBUILD_ARGS tests/RunTests/LapeTest.lpi
+          lazbuild package/lape.lpk
+          lazbuild tests/RunTests/LapeTest.lpi
 
           cd tests/RunTests/ && ./LapeTest
 
@@ -78,11 +74,11 @@ jobs:
         run: |
           cd extensions/ffi/test/
 
-          lazbuild $LAZBUILD_ARGS LapeTestFFI.lpi
+          lazbuild LapeTestFFI.lpi
           ./LapeTestFFI
 
           # libffi is only bundled for Windows
           if [ "$RUNNER_OS" = "Windows" ]; then
-            lazbuild $LAZBUILD_ARGS LapeTestFFI.lpi --build-mode=static
+            lazbuild LapeTestFFI.lpi --build-mode=static
             ./LapeTestFFI
           fi

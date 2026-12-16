@@ -28,6 +28,13 @@ type
   TRecTest16  =        record a, b, c, d: Int32; end;
   TRecTest32  =        record a, b, c, d: Int64; end;
   TRecTest64  =        record a, b, c, d, e, f, g, h: Int64; end;
+  TRecDD      =        record a, b: Double; end;
+  TRecSS      =        record a, b: Single; end;
+  TRecSSS     =        record a, b, c: Single; end;
+  TRecIS      =        record a: Int32; b: Single; end;
+  TRecBD      =        record a: Int8; b: Double; end;
+  TRecID      =        record a: Int64; b: Double; end;
+  TRecDDD     =        record a, b, c: Double; end;
 
   // Same layout as TTestObject in ffitests.inc.
   TTestData = record
@@ -71,7 +78,7 @@ begin
     try
       InitializeFFI(GetSelf() as TLapeCompiler);
 
-      Options := Options + [lcoAssertions];
+      Options := Options + [lcoAssertions, lcoLooseSyntax];
 
       addGlobalVar(
         addGlobalType('record MagicToken: NativeInt; Success: Boolean; end', 'TTest'),
@@ -82,9 +89,12 @@ begin
       addGlobalType({$IFDEF Lape_NoExtended}'Double'{$ELSE}'Extended'{$ENDIF}, 'lpFloat');
 
       addDelayedCode('function LapeCallback: Int32; begin Result := 1989; end;');
+      addDelayedCode('function LapeCallback2: Int32; begin Result := 2024; end;');
       addDelayedCode('function TTest.LapeCallback: Int32; begin Assert(Self.MagicToken = 12345); Result := 1989; end;');
 
       addGlobalVar('TFFI_ABI', 'TFFI_ABI('+IntToStr(Ord(ExportABI))+')', 'TEST_ABI').isConstant := True;
+      addGlobalType('native(type function(const a: NativeInt): NativeInt, TEST_ABI)', 'TNativeFunc1');
+      addGlobalType('native(type function: Int32 of object, TEST_ABI)', 'TNativeMethod1');
 
       addGlobalType('(ESmallFirst = ' + IntToStr(Ord(Low(ELapeSmallEnum))) + ', ESmallLast = ' + IntToStr(Ord(High(ELapeSmallEnum))) + ')', 'TSmallEnum');
       addGlobalType('(ELargeFirst = ' + IntToStr(Ord(Low(ELapeSmallEnum))) + ', ELargeLast = ' + IntToStr(Ord(High(ELapeLargeEnum))) + ')', 'TLargeEnum');
@@ -107,6 +117,13 @@ begin
       addGlobalType('       record a, b, c, d: Int32; end;', 'TRecTest16');
       addGlobalType('       record a, b, c, d: Int64; end;', 'TRecTest32');
       addGlobalType('       record a, b, c, d, e, f, g, h: Int64; end;', 'TRecTest64');
+      addGlobalType('       record a, b: Double; end;', 'TRecDD');
+      addGlobalType('       record a, b: Single; end;', 'TRecSS');
+      addGlobalType('       record a, b, c: Single; end;', 'TRecSSS');
+      addGlobalType('       record a: Int32; b: Single; end;', 'TRecIS');
+      addGlobalType('       record a: Int8; b: Double; end;', 'TRecBD');
+      addGlobalType('       record a: Int64; b: Double; end;', 'TRecID');
+      addGlobalType('       record a, b, c: Double; end;', 'TRecDDD');
 
       i := LapeImportWrapper(ImportFun, TLapeCompiler(GetSelf()), Header, ImportABI);
       v := addGlobalFunc(Header, i.Func);

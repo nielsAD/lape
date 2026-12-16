@@ -3,7 +3,7 @@
   Project: Lape (https://github.com/nielsAD/lape)
   License: Mozilla Public License (http://mozilla.org/MPL/2.0)
 
-  Generate import/export wrappers using libffi libffi.
+  Wrappers for calling native methods from Lape (import) and Lape methods from native code (export), using libffi.
 }
 unit lpffiwrappers;
 
@@ -12,174 +12,133 @@ unit lpffiwrappers;
 interface
 
 uses
-  Classes, SysUtils, ffi,
+  SysUtils, ffi,
   lptypes, lpvartypes, lpcompiler, lpinterpreter;
 
 type
-  TFFITypeManager = class;
-  TFFITypeManager = class(TLapeBaseClass)
-  private
-    PElems: array of PFFIType;
-    Prepared: Boolean;
-    procedure TryAlter;
+  // A result on its way to or from libffi: a full ffi_arg or a long double.
+  TFFIResBuffer = array[0..1] of UInt64;
+
+  // The libffi type of a Lape type.
+  TLapeFFIType = class(TLapeBaseClass)
   protected
     FTyp: TFFIType;
-    FElems: array of record
-      Typ: TFFITypeManager;
-      DoFree: Boolean;
-    end;
+    FElems: array of PFFIType;
+    FOwned: array of TLapeFFIType;
 
-    function getTyp: TFFIType;
-    procedure setTyp(ATyp: TFFIType);
-    function getPTyp: PFFIType;
-    procedure PrepareType;
+    procedure Clear;
+    procedure AddElem(Elem: TLapeFFIType; Own: Boolean);
+    procedure AddBytes(Count: SizeInt);
+    procedure MakeStruct;
+    function TryRecordFields(VarType: TLapeType): Boolean;
   public
-    constructor Create(FFIType: TFFIType); reintroduce;
+    constructor Create(const Typ: TFFIType); reintroduce; overload;
+    constructor Create(VarType: TLapeType); reintroduce; overload;
     destructor Destroy; override;
 
-    procedure addElem(Elem: TFFITypeManager; DoManage: Boolean = True); overload;
-    procedure addElem(Elem: TFFIType); overload;
-
-    property Typ: TFFIType read getTyp write setTyp;
-    property PTyp: PFFIType read getPTyp;
+    function PTyp: PFFIType;
   end;
 
-  TFFIComplexReturn = (fcrNone, fcrFirstParam, fcrSecondParam, fcrLastParam);
-  TArrayOfPointer = array of Pointer;
+  TLapeFFIParam = record
+    VarType: TLapeType;
+    Typ: TLapeFFIType;      // What libffi gets: the value, or a pointer to it.
+    NativeRef: Boolean;     // libffi gets a pointer to the value.
+    LapeRef: Boolean;       // Lape's frame holds a pointer to the value.
+    Size: SizeInt;          // The value's size in Lape's frame.
+    Assign: TLapeEvalProc;  // Copies managed values into Lape's frame.
+  end;
 
-  TFFICifManager = class(TLapeBaseClass)
-  private
-    PArgs: array of PFFIType;
-    Prepared: Boolean;
-    procedure TryAlter;
+  // How a Lape method is called through libffi, in both directions. Reference counted, so closures can share it.
+  TLapeFFISignature = class(TLapeBaseClass)
   protected
-    FCif: TFFICif;
+    FRefCount: Integer;
     FABI: TFFIABI;
-    FArgs: array of record
-      Typ: TFFITypeManager;
-      DoFree: Boolean;
-      TakePointer: Boolean;
-    end;
+    FCif: TFFICif;
+    FArgTypes: array of PFFIType;
+    FParams: array of TLapeFFIParam;
     FRes: record
-      Typ: TFFITypeManager;
-      DoFree: Boolean;
-      Complex: TFFIComplexReturn;
-      Eval: TLapeEvalProc;
+      Present: Boolean;
+      Typ: TLapeFFIType;    // nil when there is none or it's hidden.
+      HiddenIndex: Integer; // Where libffi has the hidden result pointer, or -1.
+      FromFFI, ToFFI: TLapeEvalProc;
     end;
+    FFrameSize: SizeInt;
 
-    procedure setABI(AABI: TFFIABI);
-    function getComplexRes: Boolean;
-    function getCif: TFFICif;
-    function getPCif: PFFICif;
-    procedure PrepareCif;
+    function NativeIndex(i: Integer): Integer;
+    procedure AddParam(const Param: TLapeParameter; LapeRef: Boolean);
+    procedure SetResult(Res: TLapeType; ImplicitSelf: Boolean);
   public
-    constructor Create(AABI: TFFIABI = FFI_DEFAULT_ABI); reintroduce; overload;
-    constructor Create(ArgTypes: array of TFFITypeManager; ResType: TFFITypeManager = nil; AABI: TFFIABI = FFI_DEFAULT_ABI); overload;
-    constructor Create(ArgTypes: array of TFFIType; ResType: TFFIType; AABI: TFFIABI = FFI_DEFAULT_ABI); overload;
+    constructor Create(Header: TLapeType_Method; ABI: TFFIABI); reintroduce;
     destructor Destroy; override;
 
-    procedure addArg(Arg: TFFITypeManager; DoManage: Boolean = True; TakePtr: Boolean = False); overload;
-    procedure addArg(Arg: TFFIType; TakePtr: Boolean = False); overload;
-    procedure setRes(ARes: TFFITypeManager; DoManage: Boolean = True; EvalProc: TLapeEvalProc = nil); overload;
-    procedure setRes(ARes: TFFIType; EvalProc: TLapeEvalProc = nil); overload;
-    procedure setComplexRes(Complex: TFFIComplexReturn); overload;
-    procedure setComplexRes(Complex: Boolean; ImplicitSelf: Boolean); overload;
+    function Ref: TLapeFFISignature;
+    procedure Release;
 
-    function TakePointers(Args: PPointerArray; var Res: Pointer; TakeAddr: Boolean = True): TArrayOfPointer;
-    procedure Call(Func, Res: Pointer; Args: PPointerArray; ATakePointers: Boolean = True); overload;
-    procedure Call(Func, Res: Pointer); overload;
-    procedure Call(Func, Res: Pointer; Args: array of Pointer; ATakePointers: Boolean = True); overload;
-    procedure Call(Func: Pointer; Args: array of Pointer; ATakePointers: Boolean = True); overload;
+    procedure CheckLapeCallable;
+    procedure CallNative(Func: Pointer; Params: PPointerArray; Res: Pointer);
+    procedure CallLape(Runner: TLapeCodeRunner; CodePos: TCodePos; Args: PPointerArray; Res: Pointer);
 
-    property ABI: TFFIABI read FABI write setABI;
-    property Res: TFFITypeManager read FRes.Typ;
-    property ComplexRes: Boolean read getComplexRes;
-
-    property Cif: TFFICif read getCif;
-    property PCif: PFFICif read getPCif;
+    property ABI: TFFIABI read FABI;
+    property HasResult: Boolean read FRes.Present;
   end;
 
-  {$IFDEF FPC}generic{$ENDIF} TFFIClosureManager<TUserData> = class(TLapeBaseClass)
-  public type
-    TFreeUserData = procedure(const AData: TUserData);
-  var private
-    Prepared: Boolean;
-    procedure TryAlter;
+  // A native function pointer that calls Invoke.
+  TLapeFFIClosure = class(TLapeBaseClass)
   protected
     FClosure: PFFIClosure;
-    FCif: TFFICifManager;
-    FCallback: TClosureBindingFunction;
     FFunc: Pointer;
+    FSignature: TLapeFFISignature;
 
-    function getClosure: TFFIClosure;
-    function getPClosure: PFFIClosure;
-    procedure setCif(ACif: TFFICifManager);
-    procedure setCallback(AFunc: TClosureBindingFunction);
-    function getFunc: Pointer;
-    procedure PrepareClosure;
+    procedure Prepare(var Cif: TFFICif);
+    procedure Invoke(Res: Pointer; Args: PPointerArray); virtual; abstract;
   public
-    UserData: TUserData;
-    ManageCif: Boolean;
-    FreeData: TFreeUserData;
-
-    constructor Create(ACif: TFFICifManager = nil; ACallback: TClosureBindingFunction = nil); reintroduce;
+    constructor Create(ASignature: TLapeFFISignature); reintroduce;
     destructor Destroy; override;
 
-    property Closure: TFFIClosure read getClosure;
-    property PClosure: PFFIClosure read getPClosure;
-    property Cif: TFFICifManager read FCif write setCif;
-    property Callback: TClosureBindingFunction read FCallback write setCallback;
-    property Func: Pointer read getFunc;
+    property Func: Pointer read FFunc;
+    property Signature: TLapeFFISignature read FSignature;
   end;
 
-  PImportClosureData = ^TImportClosureData;
-  TImportClosureData = packed record
-    NativeFunc: Pointer;
-    NativeCif: TFFICifManager;
-    FreeCif: Boolean;
-  end;
-  TImportClosure = {$IFDEF FPC}specialize{$ENDIF} TFFIClosureManager<TImportClosureData>;
+  // Lets Lape call a native function: Func is a Lape imported method.
+  TImportClosure = class(TLapeFFIClosure)
+  protected
+    FNativeFunc: Pointer;
+    procedure Invoke(Res: Pointer; Args: PPointerArray); override;
+  public
+    constructor Create(ANativeFunc: Pointer; ASignature: TLapeFFISignature); reintroduce;
+    constructor CreateFrom(Template: TImportClosure; ANativeFunc: Pointer);
 
-  TExportClosureParamInfo = record
-    Size: SizeInt;
-    Eval: TLapeEvalProc;
+    property NativeFunc: Pointer read FNativeFunc;
   end;
 
-  PExportClosureData = ^TExportClosureData;
-  TExportClosureData = packed record
-    CodeRunner: TLapeCodeRunner;
-    _CodePos: TCodePos;
-    CodePos: PCodePos;
-    NativeCif: TFFICifManager;
-    ParamInfo: array of TExportClosureParamInfo;
-    TotalParamSize: Integer;
+  // Lets native code call a Lape method: Func is a native function.
+  TExportClosure = class(TLapeFFIClosure)
+  protected
+    FRunner: TLapeCodeRunner;
+    FOwnsRunner: Boolean;
+    FCodePos: TCodePos;
+    procedure Invoke(Res: Pointer; Args: PPointerArray); override;
+  public
+    constructor Create(Emitter: TLapeCodeEmitter; ACodePos: TCodePos; ASignature: TLapeFFISignature); reintroduce;
+    constructor CreateFrom(Template: TExportClosure; ACodePos: TCodePos);
+    destructor Destroy; override;
+
+    property CodePos: TCodePos read FCodePos;
   end;
-  TExportClosure = {$IFDEF FPC}specialize{$ENDIF} TFFIClosureManager<TExportClosureData>;
 
 const
-  lpeAlterPrepared   = 'Cannot alter an already prepared object';
-  lpeCannotPrepare   = 'Cannot prepare object';
+  lpeCannotPrepare   = 'Cannot prepare libffi call';
   lpeUnsupportedType = 'Type "%s" cannot be used in this FFI context';
+  lpeTooManyParams   = 'FFI methods can have at most %d parameters';
+
+  // So the arguments fit in a fixed array.
+  FFIMaxParams = 64;
 
   FFI_LAPE_ABI = {$IF DEFINED(Lape_CDECL) AND DECLARED(FFI_CDECL)}FFI_CDECL{$ELSE}FFI_DEFAULT_ABI{$IFEND};
 
-function LapeTypeToFFIType(const VarType: TLapeType): TFFITypeManager;
-function LapeFFIPointerParam(const Param: TLapeParameter; ABI: TFFIABI): Boolean;
-function LapeParamToFFIType(const Param: TLapeParameter; ABI: TFFIABI): TFFITypeManager;
-function LapeFFIComplexReturn(const VarType: TLapeType; ABI: TFFIABI): Boolean;
-function LapeResultToFFIType(const Res: TLapeType; ABI: TFFIABI): TFFITypeManager;
-function LapeResultEvalProc(const Res: TLapeType; ABI: TFFIABI): TLapeEvalProc;
-
-function LapeHeaderToFFICif(Header: TLapeType_Method; ABI: TFFIABI = FFI_LAPE_ABI): TFFICifManager; overload;
-function LapeHeaderToFFICif(Compiler: TLapeCompiler; Header: lpString; ABI: TFFIABI = FFI_LAPE_ABI): TFFICifManager; overload;
-
-function LapeImportWrapper(Func: Pointer; NativeCif: TFFICifManager): TImportClosure; overload;
+// These return nil if the header can't be used with libffi.
 function LapeImportWrapper(Func: Pointer; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TImportClosure; overload;
 function LapeImportWrapper(Func: Pointer; Compiler: TLapeCompiler; Header: lpString; ABI: TFFIABI = FFI_DEFAULT_ABI): TImportClosure; overload;
-
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: PCodePos; NativeCif: TFFICifManager; ParamInfo: array of TExportClosureParamInfo): TExportClosure; overload;
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: TCodePos; NativeCif: TFFICifManager; ParamInfo: array of TExportClosureParamInfo): TExportClosure; overload;
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: PCodePos; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure; overload;
 function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: TCodePos; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure; overload;
 function LapeExportWrapper(Func: TLapeGlobalVar; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure; overload;
 
@@ -188,38 +147,194 @@ function _ParseMethodHeader(Compiler: TLapeCompiler; Header: lpString): TLapeTyp
 implementation
 
 uses
-  lpmessages, lpparser, lpeval, lpinterpreter_types, lpvartypes_array, lpvartypes_record, lpffi;
+  lpmessages, lpparser, lpeval, lpvartypes_array, lpvartypes_record, lpffi;
 
-const
-  PowerTwoRegs = [SizeOf(UInt8), SizeOf(UInt16), SizeOf(UInt32), SizeOf(UInt64)];
+// Like in FPC, Currency is passed as an Int64, but on x86 (except Win64) it's returned on the x87 stack.
+{$IF DEFINED(CPU86) OR (DEFINED(CPUX86_64) AND DEFINED(FPC) AND (NOT DEFINED(MSWINDOWS)))}
+  {$DEFINE CurrencyResultInX87}
 
-{$IF DEFINED(CurrencyImportExport)
-  OR DEFINED(CPU86)
-  OR (DEFINED(CPUX86_64) AND DEFINED(FPC) AND (NOT DEFINED(MSWINDOWS)))
-}
-  {$DEFINE CurrencyImportExport}
-  {$ASMMODE intel}
-
-  procedure _CurrencyImport(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-  var
-    Res: Currency;
+  procedure _Int64FromExtended(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   begin
-    asm
-        fistp Res
-    end;
-    PCurrency(Dest)^ := Res;
+    PInt64(Dest)^ := Round(PExtended(Left)^);
   end;
 
-  procedure _CurrencyExport(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-  var
-    Res: Currency;
+  procedure _Int64ToExtended(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   begin
-    Res := PCurrency(Left)^;
-    asm
-        fild Res
-    end;
+    PExtended(Dest)^ := PInt64(Left)^;
   end;
 {$IFEND}
+
+{$IF SizeOf(ffi_arg) <> SizeOf(NativeUInt)}
+  {$ERROR ffi_arg must be a NativeUInt}
+{$IFEND}
+
+// Sizes passed in a single register.
+function IsRegSize(Size: SizeInt): Boolean;
+begin
+  Result := (Size = SizeOf(UInt8)) or (Size = SizeOf(UInt16)) or (Size = SizeOf(UInt32)) or (Size = SizeOf(UInt64));
+end;
+
+// A method of object is a record of code and data, like TMethod.
+function IsMethodOfObject(VarType: TLapeType): Boolean;
+begin
+  if (VarType is TLapeType_NativeMethod) then
+    VarType := TLapeType_NativeMethod(VarType).Header;
+  Result := MethodOfObject(VarType);
+end;
+
+// The base type that decides how a type is passed.
+function PassType(VarType: TLapeType): ELapeBaseType;
+begin
+  if IsMethodOfObject(VarType) then
+    Result := ltRecord
+  else
+    Result := VarType.BaseType;
+end;
+
+// How parameters and results are passed on each platform, like FPC does. Only for parameters passed by value and
+// results that don't need finalization, the others always go by reference.
+{$IF DEFINED(CPUX86_64) AND DEFINED(MSWINDOWS)}
+  // Win64: only values of 1, 2, 4 or 8 bytes go by value.
+  function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet, ltStaticArray, ltVariant: Result := True;
+      ltRecord: Result := IsConst or (not IsRegSize(VarType.Size));
+      else Result := not IsRegSize(VarType.Size);
+    end;
+  end;
+
+  function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet, ltStaticArray: Result := True;
+      ltRecord: Result := not IsRegSize(VarType.Size);
+      else Result := False;
+    end;
+  end;
+{$ELSEIF DEFINED(CPUX86_64)}
+  // SysV x86_64: records of up to 16 bytes go in registers.
+  function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet, ltStaticArray, ltVariant: Result := True;
+      ltRecord: Result := IsConst and (VarType.Size > 16);
+      else Result := False;
+    end;
+  end;
+
+  function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet, ltStaticArray: Result := True;
+      ltRecord: Result := VarType.Size > 16;
+      else Result := False;
+    end;
+  end;
+{$ELSEIF DEFINED(CPUAARCH64)}
+  // AArch64: const records only go by reference when managed. Results are returned as in C, so large ones by a
+  // pointer in x8.
+  function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet: Result := True;
+      ltRecord: Result := IsConst and VarType.NeedFinalization and (VarType.Size > 8);
+      ltStaticArray: Result := IsConst or (VarType.Size > 16);
+      else Result := False;
+    end;
+  end;
+
+  function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;
+  begin
+    Result := False;
+  end;
+{$ELSEIF DEFINED(CPU86)}
+  // i386: depends on the calling convention.
+  function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
+  begin
+    if (ABI in [FFI_CDECL, FFI_MS_CDECL]) then
+      Exit(PassType(VarType) in [ltShortString, ltStaticArray]);
+
+    case PassType(VarType) of
+      ltShortString, ltLargeSet: Result := True;
+      ltRecord: Result := (IsConst or (ABI in [FFI_REGISTER, FFI_PASCAL, FFI_FASTCALL])) and (VarType.Size > 4);
+      ltStaticArray: Result := (ABI in [FFI_REGISTER, FFI_PASCAL, FFI_FASTCALL]) and (VarType.Size > 4);
+      ltVariant: Result := (ABI = FFI_REGISTER) or ((ABI = FFI_STDCALL) and IsConst);
+      else Result := False;
+    end;
+  end;
+
+  // Methods of object aren't returned in registers like small records are.
+  function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;
+  begin
+    if IsMethodOfObject(VarType) then
+      Exit(True);
+
+    case PassType(VarType) of
+      ltShortString, ltLargeSet, ltStaticArray: Result := True;
+      ltRecord:
+        case ABI of
+          FFI_PASCAL: Result := True;
+          FFI_STDCALL, FFI_REGISTER: Result := not (VarType.Size in [1, 2, 4]);
+          else Result := not IsRegSize(VarType.Size);
+        end;
+      else Result := False;
+    end;
+  end;
+{$ELSEIF DEFINED(CPUARM)}
+  function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
+  begin
+    case PassType(VarType) of
+      ltShortString, ltLargeSet: Result := True;
+      ltRecord: Result := IsConst and (VarType.Size > 4) and (not ((ABI = FFI_CDECL) and (VarType.Size = 8)));
+      else Result := False;
+    end;
+  end;
+
+  function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;
+  begin
+    Result := PassType(VarType) in [ltShortString, ltLargeSet, ltStaticArray];
+  end;
+{$ELSE}
+  {$ERROR FFI parameter passing is unknown for this platform}
+{$IFEND}
+
+// The result's libffi type, and how to convert from (import) and to (export) what libffi uses for it.
+function ResultToFFI(Res: TLapeType; out FromFFI, ToFFI: TLapeEvalProc): TLapeFFIType;
+begin
+  FromFFI := nil;
+  ToFFI := nil;
+
+  case Res.BaseType of
+    {$IFDEF CurrencyResultInX87}
+    // The x87 holds the Int64, which libffi sees as a long double.
+    ltCurrency:
+      begin
+        FromFFI := @_Int64FromExtended;
+        ToFFI := @_Int64ToExtended;
+        Exit(TLapeFFIType.Create(ffi_type_longdouble));
+      end;
+    {$ENDIF}
+    {$IFNDEF Lape_NoExtended}
+    // libffi's long double can be larger than Extended.
+    ltExtended: FromFFI := LapeEval_GetProc(op_Assign, ltExtended, ltExtended);
+    {$ENDIF}
+    else
+      // libffi uses a full ffi_arg for integers, which is a NativeUInt.
+      if (Res.BaseIntType <> ltUnknown) and (Res.Size < SizeOf(NativeInt)) then
+      begin
+        FromFFI := LapeEval_GetProc(op_Assign, Res.BaseIntType, ltNativeUInt);
+        ToFFI := LapeEval_GetProc(op_Assign, ltNativeUInt, Res.BaseIntType);
+      end;
+  end;
+
+  if (not ValidEvalFunction(FromFFI)) then
+    FromFFI := nil;
+  if (not ValidEvalFunction(ToFFI)) then
+    ToFFI := nil;
+
+  Result := TLapeFFIType.Create(Res);
+end;
 
 type
   __LapeCompiler = class(TLapeCompiler);
@@ -244,457 +359,95 @@ begin
   end;
 end;
 
-procedure TFFITypeManager.TryAlter;
-begin
-  if Prepared then
-    LapeException(lpeAlterPrepared);
-end;
-
-function TFFITypeManager.getTyp: TFFIType;
-begin
-  PrepareType();
-  Result := FTyp;
-end;
-
-procedure TFFITypeManager.setTyp(ATyp: TFFIType);
-begin
-  TryAlter();
-  FTyp := ATyp;
-end;
-
-function TFFITypeManager.getPTyp: PFFIType;
-begin
-  PrepareType();
-  Result := @FTyp;
-end;
-
-procedure TFFITypeManager.PrepareType;
+procedure TLapeFFIType.Clear;
 var
-  i, l: Integer;
+  i: Integer;
 begin
-  l := Length(FElems);
-  if (l < 1) or Prepared then
-    Exit;
+  for i := 0 to High(FOwned) do
+    FOwned[i].Free();
 
-  FillChar(FTyp, SizeOf(TFFIType), 0);
-
-  SetLength(PElems, l + 1);
-  for i := 0 to l - 1 do
-    PElems[i] := FElems[i].Typ.PTyp;
-  PElems[l] := nil;
-
-  FTyp._type := Ord(FFI_CTYPE_STRUCT);
-  FTyp.elements := @PElems[0];
-  Prepared := True;
-end;
-
-constructor TFFITypeManager.Create(FFIType: TFFIType);
-begin
-  inherited Create();
-
-  FTyp := FFIType;
-  Prepared := TFFI_CTYPE(FFIType._type) <> FFI_CTYPE_VOID;
-
+  FOwned := nil;
   FElems := nil;
-  PElems := nil;
+  FTyp := ffi_type_void;
 end;
 
-destructor TFFITypeManager.Destroy;
-var
-  i: Integer;
+procedure TLapeFFIType.AddElem(Elem: TLapeFFIType; Own: Boolean);
 begin
-  for i := 0 to High(FElems) do
-    if FElems[i].DoFree then
-      FElems[i].Typ.Free();
-  inherited;
-end;
-
-procedure TFFITypeManager.addElem(Elem: TFFITypeManager; DoManage: Boolean = True);
-begin
-  Assert(Elem <> nil);
-  TryAlter();
-
   SetLength(FElems, Length(FElems) + 1);
-  with FElems[High(FElems)] do
+  FElems[High(FElems)] := Elem.PTyp;
+
+  if Own then
   begin
-    Typ := Elem;
-    DoFree := DoManage;
+    SetLength(FOwned, Length(FOwned) + 1);
+    FOwned[High(FOwned)] := Elem;
   end;
 end;
 
-procedure TFFITypeManager.addElem(Elem: TFFIType);
-begin
-  addElem(TFFITypeManager.Create(Elem), True);
-end;
-
-procedure TFFICifManager.TryAlter;
-begin
-  if Prepared then
-    LapeException(lpeAlterPrepared);
-end;
-
-procedure TFFICifManager.setABI(AABI: TFFIABI);
-begin
-  TryAlter();
-  FABI := AABI;
-end;
-
-function TFFICifManager.getComplexRes: Boolean;
-begin
-  Result := FRes.Complex <> fcrNone;
-end;
-
-function TFFICifManager.getCif: TFFICif;
-begin
-  PrepareCif();
-  Result := FCif;
-end;
-
-function TFFICifManager.getPCif: PFFICif;
-begin
-  PrepareCif();
-  Result := @FCif;
-end;
-
-procedure TFFICifManager.PrepareCif;
+procedure TLapeFFIType.AddBytes(Count: SizeInt);
 var
   i: Integer;
-  r, a: Pointer;
+  Elem: TLapeFFIType;
 begin
-  if Prepared then
-    Exit;
-
-  SetLength(PArgs, Length(FArgs));
-  for i := 0 to High(FArgs) do
-    PArgs[i] := FArgs[i].Typ.PTyp;
-
-  case FRes.Complex of
-    fcrFirstParam, fcrSecondParam:
-      begin
-        SetLength(PArgs, Length(PArgs) + 1);
-        Move(PArgs[0], PArgs[1], SizeOf(PArgs[0]) * Length(FArgs));
-        PArgs[0] := @ffi_type_pointer;
-
-        if (FRes.Complex = fcrSecondParam) then
-        begin
-          Assert(Length(FArgs) > 0);
-          Assert(FArgs[0].TakePointer);
-          Swap(PArgs[0], PArgs[1]);
-        end;
-      end;
-    fcrLastParam:
-      begin
-        SetLength(PArgs, Length(PArgs) + 1);
-        PArgs[High(PArgs)] := @ffi_type_pointer;
-      end;
-  end;
-
-  if (FRes.Typ <> nil) then
-    r := FRes.Typ.PTyp
-  else
-    r := @ffi_type_void;
-
-  if (Length(PArgs) > 0) then
-    a := @PArgs[0]
-  else
-    a := @ffi_type_void;
-
-  Assert(FFILoaded());
-
-  if (ffi_prep_cif(FCif, FABI, Length(PArgs), r, a) <> FFI_OK) then
-    LapeException(lpeCannotPrepare);
-
-  Prepared := True;
+  Elem := TLapeFFIType.Create(ffi_type_uint8);
+  for i := 0 to Count - 1 do
+    AddElem(Elem, i = 0);
 end;
 
-constructor TFFICifManager.Create(AABI: TFFIABI = FFI_DEFAULT_ABI);
+// Makes a struct of the added elements. libffi works out its size and alignment.
+procedure TLapeFFIType.MakeStruct;
 begin
-  inherited Create();
-  FillChar(FCif, SizeOf(TFFICif), 0);
+  SetLength(FElems, Length(FElems) + 1);
+  FElems[High(FElems)] := nil;
 
-  PArgs := nil;
-  Prepared := False;
-
-  FABI := AABI;
-  FArgs := nil;
-  FRes.Typ := nil;
+  FillChar(FTyp, SizeOf(FTyp), 0);
+  FTyp._type := Ord(FFI_CTYPE_STRUCT);
+  FTyp.elements := @FElems[0];
 end;
 
-constructor TFFICifManager.Create(ArgTypes: array of TFFITypeManager; ResType: TFFITypeManager = nil; AABI: TFFIABI = FFI_DEFAULT_ABI);
+// Field by field, so libffi puts float fields in float registers. Fails if libffi would lay the fields out differently
+// (packed records).
+function TLapeFFIType.TryRecordFields(VarType: TLapeType): Boolean;
 var
-  i: Integer;
+  i, Pos: SizeInt;
+  Elem: PFFIType;
+  Cif: TFFICif;
+  Fields: TRecordFieldMap;
 begin
-  Create(AABI);
-  setRes(ResType);
-  for i := 0 to High(ArgTypes) do
-    addArg(ArgTypes[i]);
-end;
-
-constructor TFFICifManager.Create(ArgTypes: array of TFFIType; ResType: TFFIType; AABI: TFFIABI = FFI_DEFAULT_ABI);
-var
-  i: Integer;
-begin
-  Create(AABI);
-  setRes(ResType);
-  for i := 0 to High(ArgTypes) do
-    addArg(ArgTypes[i]);
-end;
-
-destructor TFFICifManager.Destroy;
-var
-  i: Integer;
-begin
-  Prepared := False;
-  setRes(nil);
-
-  for i := 0 to High(FArgs) do
-    if FArgs[i].DoFree then
-      FArgs[i].Typ.Free();
-
-  inherited;
-end;
-
-procedure TFFICifManager.addArg(Arg: TFFITypeManager; DoManage: Boolean = True; TakePtr: Boolean = False);
-begin
-  Assert(Arg <> nil);
-  TryAlter();
-
-  SetLength(FArgs, Length(FArgs) + 1);
-  with FArgs[High(FArgs)] do
-  begin
-    Typ := Arg;
-    DoFree := DoManage;
-    TakePointer := TakePtr;
+  Fields := TLapeType_Record(VarType).FieldMap;
+  try
+    for i := 0 to Fields.Count - 1 do
+      AddElem(TLapeFFIType.Create(Fields.ItemsI[i].FieldType), True);
+  except
+    Clear();
+    Exit(False);
   end;
-end;
+  MakeStruct();
 
-procedure TFFICifManager.addArg(Arg: TFFIType; TakePtr: Boolean = False);
-begin
-  addArg(TFFITypeManager.Create(Arg), True, TakePtr);
-end;
+  Result := (ffi_prep_cif(Cif, FFI_DEFAULT_ABI, 0, @FTyp, nil) = FFI_OK) and (SizeInt(FTyp.size) = VarType.Size);
 
-procedure TFFICifManager.setRes(ARes: TFFITypeManager; DoManage: Boolean = True; EvalProc: TLapeEvalProc = nil);
-begin
-  TryAlter();
-
-  with FRes do
-  begin
-    if (Typ <> nil) and (Typ <> ARes) and DoFree then
-      Typ.Free();
-
-    Typ := ARes;
-    DoFree := DoManage;
-    Complex := fcrNone;
-    Eval := EvalProc;
-  end;
-end;
-
-procedure TFFICifManager.setRes(ARes: TFFIType; EvalProc: TLapeEvalProc = nil);
-begin
-  setRes(TFFITypeManager.Create(ARes), True, EvalProc);
-end;
-
-procedure TFFICifManager.setComplexRes(Complex: TFFIComplexReturn);
-begin
-  if (Complex <> FRes.Complex) then
-  begin
-    setRes(nil);
-    FRes.Complex := Complex;
-  end;
-end;
-
-procedure TFFICifManager.setComplexRes(Complex: Boolean; ImplicitSelf: Boolean);
-begin
-  if (not Complex) then
-    setComplexRes(fcrNone)
-  else
-  {$IF DECLARED(FFI_REGISTER) AND DECLARED(FFI_REGISTER) AND DECLARED(FFI_FASTCALL)}
-  if (ABI in [FFI_REGISTER, FFI_PASCAL, FFI_FASTCALL]) then
-    setComplexRes(fcrLastParam)
-  else
-  {$IFEND}
-  if ImplicitSelf then
-    setComplexRes(fcrSecondParam)
-  else
-    setComplexRes(fcrFirstParam);
-end;
-
-function TFFICifManager.TakePointers(Args: PPointerArray; var Res: Pointer; TakeAddr: Boolean = True): TArrayOfPointer;
-var
-  i, l, o: Integer;
-begin
-  Result := nil;
-
-  o := 0;
-  l := Length(FArgs);
-  if (FRes.Complex <> fcrNone) then
-    Inc(l);
-
-  if (Args = nil) or (l <= 0) then
-    Exit;
-
-  SetLength(Result, l);
-  case FRes.Complex of
-    fcrFirstParam,
-    fcrSecondParam: begin Dec(l); Inc(o); end;
-    fcrLastParam:   begin Dec(l);         end;
-  end;
-
-  if TakeAddr then
-    for i := 0 to l-1 do
-      if FArgs[i].TakePointer then
-        Result[i+o] := @Args^[i]
-      else
-        Result[i+o] := Args^[i]
-  else
-    for i := 0 to l-1 do
-      if FArgs[i].TakePointer then
-        Result[i] := PPointer(Args^[i+o])^
-      else
-        Result[i] := Args^[i+o];
-
-  if TakeAddr then
-    case FRes.Complex of
-      fcrFirstParam:  begin Result[0] := @Res;                             end;
-      fcrSecondParam: begin Result[0] := @Res; Swap(Result[0], Result[1]); end;
-      fcrLastParam:   begin Result[l] := @Res;                             end;
-    end
-  else
-  begin
-    case FRes.Complex of
-      fcrFirstParam:  begin Res := Args^[0]; Result[l] := PPointer(Res)^; end;
-      fcrSecondParam: begin Res := Args^[0]; Result[l] := PPointer(Res)^; Swap(Result[0], Result[l]); end;
-      fcrLastParam:   begin Res := Args^[l]; Result[l] := PPointer(Res)^; end;
+  Pos := 0;
+  for i := 0 to Fields.Count - 1 do
+    if Result then
+    begin
+      Elem := FElems[i];
+      Pos := (Pos + Elem^.alignment - 1) div Elem^.alignment * Elem^.alignment;
+      Result := Pos = Fields.ItemsI[i].Offset;
+      Inc(Pos, Elem^.size);
     end;
-  end;
+
+  if (not Result) then
+    Clear();
 end;
 
-procedure TFFICifManager.Call(Func, Res: Pointer; Args: PPointerArray; ATakePointers: Boolean = True);
-var
-  p: TArrayOfPointer;
-  r: UInt64;
-begin
-  PrepareCif();
-  if ATakePointers then
-  begin
-    p := TakePointers(Args, Res);
-    if (Length(p) > 0) then
-      Args := @p[0]
-    else
-      Args := nil;
-  end;
-
-  if ({$IFNDEF FPC}@{$ENDIF}FRes.Eval = nil) then
-    ffi_call(FCif, Func, Res, Args)
-  else
-  begin
-    //Workaround for libffi quirk that causes integers to always be returned in "full" size
-    r := 0;
-    ffi_call(FCif, Func, @r, Args);
-    FRes.Eval(Res, @r, nil);
-  end;
-end;
-
-procedure TFFICifManager.Call(Func, Res: Pointer);
-begin
-  Call(Func, Res, PPointerArray(nil), False);
-end;
-
-procedure TFFICifManager.Call(Func, Res: Pointer; Args: array of Pointer; ATakePointers: Boolean = True);
-begin
-  if (Length(Args) > 0) then
-    Call(Func, Res, PPointerArray(@Args[0]), ATakePointers)
-  else
-    Call(Func, Res);
-end;
-
-procedure TFFICifManager.Call(Func: Pointer; Args: array of Pointer; ATakePointers: Boolean = True);
-begin
-  Call(Func, nil, Args, ATakePointers);
-end;
-
-procedure TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.TryAlter;
-begin
-  if Prepared then
-    LapeException(lpeAlterPrepared);
-end;
-
-function TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.getClosure: TFFIClosure;
-begin
-  PrepareClosure();
-  Result := FClosure^;
-end;
-
-function TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.getPClosure: PFFIClosure;
-begin
-  PrepareClosure();
-  Result := FClosure;
-end;
-
-procedure TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.setCif(ACif: TFFICifManager);
-begin
-  TryAlter();
-  if (FCif <> nil) and (FCif <> ACif) and ManageCif then
-    FCif.Free();
-  FCif := ACif;
-end;
-
-procedure TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.setCallback(AFunc: TClosureBindingFunction);
-begin
-  TryAlter();
-  FCallback := AFunc;
-end;
-
-function TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.getFunc: Pointer;
-begin
-  PrepareClosure();
-  Result := FFunc;
-end;
-
-procedure TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.PrepareClosure;
-begin
-  if Prepared then
-    Exit;
-
-  Assert(FFILoaded());
-
-  if (FCif = nil) or
-     ({$IFNDEF FPC}@{$ENDIF}FCallback = nil) or
-     (ffi_prep_closure_loc(FClosure^, FCif.PCif^, FCallback, @UserData, FFunc) <> FFI_OK)
-  then
-    LapeException(lpeCannotPrepare);
-
-  Prepared := True;
-end;
-
-constructor TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.Create(ACif: TFFICifManager = nil; ACallback: TClosureBindingFunction = nil);
+constructor TLapeFFIType.Create(const Typ: TFFIType);
 begin
   inherited Create();
-  Assert(FFILoaded());
-
-  Prepared := False;
-  ManageCif := True;
-  FreeData := nil;
-
-  FClosure := ffi_closure_alloc(SizeOf(TFFIClosure), FFunc);
-  FCif := ACif;
-  FCallback := ACallback;
+  FTyp := Typ;
 end;
 
-destructor TFFIClosureManager{$IFNDEF FPC}<TUserData>{$ENDIF}.Destroy;
-begin
-  if ({$IFNDEF FPC}@{$ENDIF}FreeData <> nil) then
-    FreeData(UserData);
-  if (FCif <> nil) and ManageCif then
-    FCif.Free();
-  if (FClosure <> nil) then
-    ffi_closure_free(FClosure);
-  inherited;
-end;
+constructor TLapeFFIType.Create(VarType: TLapeType);
 
-function LapeTypeToFFIType(const VarType: TLapeType): TFFITypeManager;
-
-  function ConvertBaseIntType(BaseType: ELapeBaseType): TFFIType;
+  function IntType(BaseType: ELapeBaseType): TFFIType;
   begin
     case BaseType of
       ltUInt8:  Result := ffi_type_uint8;
@@ -709,446 +462,492 @@ function LapeTypeToFFIType(const VarType: TLapeType): TFFITypeManager;
     end;
   end;
 
-  procedure FFIArray(Size: SizeInt; FFIType: TFFITypeManager);
+  procedure StaticArray(VarType: TLapeType_StaticArray);
   var
     i: Integer;
+    Elem: TLapeFFIType;
   begin
-    for i := 0 to Size - 1 do
-      Result.addElem(FFIType, i = 0);
-  end;
-
-  procedure FFIStaticArray(VarType: TLapeType_StaticArray);
-  begin
-    if (VarType = nil) or (VarType.Range.Lo > VarType.Range.Hi) then
-      LapeException(lpeInvalidCast);
-    FFIArray(VarType.Range.Hi - VarType.Range.Lo + 1, LapeTypeToFFIType(VarType.PType));
-  end;
-
-  procedure FFIRecord(VarType: TLapeType_Record);
-  begin
-    if (VarType = nil) or (VarType.FieldMap.Count < 1) then
+    if (VarType.Range.Lo > VarType.Range.Hi) then
       LapeException(lpeInvalidCast);
 
-    // Treat records as blobs to enforce record alignment
-    FFIArray(VarType.Size, TFFITypeManager.Create(ffi_type_uint8));
-
-    //for i := 0 to VarType.FieldMap.Count - 1 do
-    //  Result.addElem(LapeTypeToFFIType(VarType.FieldMap.ItemsI[i].FieldType));
+    Elem := TLapeFFIType.Create(VarType.PType);
+    for i := 0 to VarType.Range.Hi - VarType.Range.Lo do
+      AddElem(Elem, i = 0);
   end;
 
-  procedure FFIUnion(VarType: TLapeType_Union);
+  // As its largest field.
+  procedure Union(VarType: TLapeType_Union);
   var
     i, m: Integer;
   begin
-    if (VarType = nil) or (VarType.FieldMap.Count < 1) then
+    if (VarType.FieldMap.Count < 1) then
       LapeException(lpeInvalidCast);
 
-    with VarType.FieldMap do
-    begin
-      m := 0;
-      for i := 1 to Count - 1 do
-        if (ItemsI[i].FieldType.Size > ItemsI[m].FieldType.Size) then
-          m := i;
+    m := 0;
+    for i := 1 to VarType.FieldMap.Count - 1 do
+      if (VarType.FieldMap.ItemsI[i].FieldType.Size > VarType.FieldMap.ItemsI[m].FieldType.Size) then
+        m := i;
 
-      Result.addElem(LapeTypeToFFIType(ItemsI[m].FieldType));
-    end;
+    AddElem(TLapeFFIType.Create(VarType.FieldMap.ItemsI[m].FieldType), True);
   end;
 
 begin
-  Result := TFFITypeManager.Create(ffi_type_void);
+  inherited Create();
+  FTyp := ffi_type_void;
   if (VarType = nil) or (VarType.Size <= 0) then
     Exit;
 
-  try
-    if (VarType.BaseIntType <> ltUnknown) then
-      Result.Typ := ConvertBaseIntType(VarType.BaseIntType)
-    else if (VarType.BaseType in LapePointerTypes) or (VarType is TLapeType_NativeMethod) then
-      Result.Typ := ffi_type_pointer
+  if (VarType.BaseIntType <> ltUnknown) then
+    FTyp := IntType(VarType.BaseIntType)
+  else if IsMethodOfObject(VarType) then
+  begin
+    AddElem(TLapeFFIType.Create(ffi_type_pointer), True);
+    AddElem(TLapeFFIType.Create(ffi_type_pointer), True);
+    MakeStruct();
+  end
+  else if (VarType.BaseType in LapePointerTypes) or (VarType is TLapeType_NativeMethod) then
+    FTyp := ffi_type_pointer
+  else
+    case VarType.BaseType of
+      ltSingle:   FTyp := ffi_type_float;
+      ltDouble:   FTyp := ffi_type_double;
+      ltCurrency: FTyp := ffi_type_sint64;
+      {$IFNDEF Lape_NoExtended}
+      ltExtended: FTyp := ffi_type_longdouble;
+      {$ENDIF}
+      ltSmallEnum,
+      ltLargeEnum,
+      ltSmallSet: FTyp := IntType(DetermineIntType(VarType.Size, False));
+      ltShortString,
+      ltVariant,
+      ltLargeSet:
+        begin
+          AddBytes(VarType.Size);
+          MakeStruct();
+        end;
+      ltStaticArray:
+        begin
+          StaticArray(VarType as TLapeType_StaticArray);
+          MakeStruct();
+        end;
+      ltRecord:
+        begin
+          if (TLapeType_Record(VarType).FieldMap.Count < 1) then
+            LapeException(lpeInvalidCast);
+          if (not TryRecordFields(VarType)) then
+          begin
+            AddBytes(VarType.Size);
+            MakeStruct();
+          end;
+        end;
+      ltUnion:
+        begin
+          Union(VarType as TLapeType_Union);
+          MakeStruct();
+        end;
+      else
+        LapeExceptionFmt(lpeUnsupportedType, [VarType.AsString]);
+    end;
+end;
+
+destructor TLapeFFIType.Destroy;
+begin
+  Clear();
+  inherited;
+end;
+
+function TLapeFFIType.PTyp: PFFIType;
+begin
+  Result := @FTyp;
+end;
+
+// Where libffi has parameter i.
+function TLapeFFISignature.NativeIndex(i: Integer): Integer;
+begin
+  Result := i;
+  if (FRes.HiddenIndex >= 0) and (i >= FRes.HiddenIndex) then
+    Inc(Result);
+end;
+
+procedure TLapeFFISignature.AddParam(const Param: TLapeParameter; LapeRef: Boolean);
+var
+  p: TLapeFFIParam;
+begin
+  p.VarType := Param.VarType;
+  p.Typ := nil;
+  p.NativeRef := (Param.VarType = nil) or (Param.ParType in Lape_RefParams) or
+                 ParamByRef(Param.VarType, Param.ParType in Lape_ConstParams, FABI);
+  p.LapeRef := LapeRef or (Param.VarType = nil) or (Param.ParType in Lape_RefParams);
+  p.Size := 0;
+  p.Assign := nil;
+
+  if p.LapeRef then
+    Inc(FFrameSize, SizeOf(Pointer))
+  else
+  begin
+    p.Size := Param.VarType.Size;
+    Inc(FFrameSize, p.Size);
+
+    if (p.Size = LapeTypeSize[Param.VarType.BaseType]) then
+    begin
+      p.Assign := LapeEval_GetProc(op_Assign, Param.VarType.BaseType, Param.VarType.BaseType);
+      if (not ValidEvalFunction(p.Assign)) then
+        p.Assign := nil;
+    end;
+  end;
+
+  SetLength(FParams, Length(FParams) + 1);
+  FParams[High(FParams)] := p;
+
+  if p.NativeRef then
+    FParams[High(FParams)].Typ := TLapeFFIType.Create(ffi_type_pointer)
+  else
+    FParams[High(FParams)].Typ := TLapeFFIType.Create(Param.VarType);
+end;
+
+procedure TLapeFFISignature.SetResult(Res: TLapeType; ImplicitSelf: Boolean);
+begin
+  FRes.HiddenIndex := -1;
+  FRes.Present := Res <> nil;
+  if (not FRes.Present) then
+    Exit;
+  Inc(FFrameSize, SizeOf(Pointer));
+
+  // Returned by a hidden pointer parameter: first, after Self, or last for Delphi's own conventions.
+  if Res.NeedFinalization or ResultByRef(Res, FABI) then
+  begin
+    {$IF DECLARED(FFI_REGISTER) AND DECLARED(FFI_PASCAL) AND DECLARED(FFI_FASTCALL)}
+    if (FABI in [FFI_REGISTER, FFI_PASCAL, FFI_FASTCALL]) then
+      FRes.HiddenIndex := Length(FParams)
     else
-      case VarType.BaseType of
-        ltSingle:      Result.Typ := ffi_type_float;
-        ltDouble:      Result.Typ := ffi_type_double;
-        ltCurrency:    Result.Typ := ffi_type_uint64;
-        {$IFNDEF Lape_NoExtended}
-        ltExtended:    Result.Typ := ffi_type_longdouble;
-        {$ENDIF}
-        ltSmallEnum,
-        ltLargeEnum,
-        ltSmallSet:    Result.Typ := ConvertBaseIntType(DetermineIntType(VarType.Size, False));
-        ltShortString,
-        ltVariant,
-        ltLargeSet:    FFIArray(VarType.Size, TFFITypeManager.Create(ffi_type_uint8));
-        ltStaticArray: FFIStaticArray(VarType as TLapeType_StaticArray);
-        ltRecord:      FFIRecord(VarType as TLapeType_Record);
-        ltUnion:       FFIUnion(VarType as TLapeType_Union);
-        else Assert(False);
-      end;
-  except
-    FreeAndNil(Result);
+    {$IFEND}
+    if ImplicitSelf then
+    begin
+      Assert(FParams[0].NativeRef);
+      FRes.HiddenIndex := 1;
+    end
+    else
+      FRes.HiddenIndex := 0;
+  end
+  else
+  begin
+    FRes.Typ := ResultToFFI(Res, FRes.FromFFI, FRes.ToFFI);
+    Assert(({$IFNDEF FPC}@{$ENDIF}FRes.FromFFI = nil) or (FRes.Typ.PTyp^.size <= SizeOf(TFFIResBuffer)));
+    Assert(({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI = nil) or (Res.Size <= SizeOf(TFFIResBuffer)));
   end;
 end;
 
-function LapeFFIPointerParam(const Param: TLapeParameter; ABI: TFFIABI): Boolean;
-begin
-  //http://docwiki.embarcadero.com/RADStudio/en/Program_Control#Register_Convention
-  if (Param.VarType = nil) or (Param.ParType in Lape_RefParams) then
-    Exit(True);
-
-  {$IF DECLARED(FFI_UNIX64)}
-    if (ABI = FFI_UNIX64) and (Param.ParType in Lape_ConstParams) and (Param.VarType.BaseType = ltRecord) and (Param.VarType.Size = SizeOf(Pointer) * 2) then
-      Exit(False);
-  {$IFEND}
-
-  {$IF DECLARED(FFI_SYSV)}
-    if (ABI = FFI_SYSV) and (Param.ParType in Lape_ConstParams) and (Param.VarType.BaseType = ltRecord) and (Param.VarType.Size = SizeOf(Pointer) * 2) then
-      Exit(False);
-  {$IFEND}
-
-  {$IF DEFINED(CPU86) AND DECLARED(FFI_CDECL) AND DECLARED(FFI_MS_CDECL)}
-    if (ABI in [FFI_CDECL, FFI_MS_CDECL]) then
-      Exit(Param.VarType.BaseType in [ltShortString, ltStaticArray]);
-  {$IFEND}
-
-  Result := (Param.VarType.BaseType in [ltShortString, ltLargeSet])
-      or   ((Param.ParType in Lape_ConstParams) and (Param.VarType.BaseType = ltRecord) and (Param.VarType.Size > SizeOf(Pointer)))
-
-  {$IF DECLARED(FFI_STDCALL)}
-      or ((ABI = FFI_STDCALL) and (Param.VarType.BaseType in [ltVariant]) and (Param.ParType in Lape_ConstParams))
-  {$IFEND}
-
-  {$IF DECLARED(FFI_REGISTER)}
-      or ((ABI = FFI_REGISTER) and (Param.VarType.BaseType in [ltVariant]))
-  {$IFEND}
-
-  {$IF DECLARED(FFI_REGISTER) AND DECLARED(FFI_PASCAL) AND DECLARED(FFI_FASTCALL)}
-      or ((ABI in [FFI_REGISTER, FFI_PASCAL, FFI_FASTCALL]) and (Param.VarType.BaseType in [ltRecord, ltStaticArray]) and (Param.VarType.Size > SizeOf(Pointer)))
-  {$IFEND}
-
-  {$IFDEF CPUX86_64}
-      or (Param.VarType.BaseType in [ltStaticArray, ltVariant])
-  {$ENDIF}
-
-  {$IF DECLARED(FFI_WIN64)}
-      or ((ABI = FFI_WIN64) and (Param.VarType.BaseType = ltRecord) and ((Param.ParType in Lape_ConstParams) and (Param.VarType.Size in PowerTwoRegs))) or (not (UInt8(Param.VarType.Size) in PowerTwoRegs))
-  {$IFEND}
-  ;
-end;
-
-function LapeParamToFFIType(const Param: TLapeParameter; ABI: TFFIABI): TFFITypeManager;
-begin
-  if LapeFFIPointerParam(Param, ABI) then
-    Result := TFFITypeManager.Create(ffi_type_pointer)
-  else
-    Result := LapeTypeToFFIType(Param.VarType);
-end;
-
-function LapeFFIComplexReturn(const VarType: TLapeType; ABI: TFFIABI): Boolean;
-const
-  ComplexTypes = LapeStringTypes + [ltStaticArray, ltLargeSet, ltVariant];
-begin
-  Result := False;
-
-  if (VarType = nil) or (VarType.BaseType in ComplexTypes) or VarType.NeedFinalization then
-    Exit(True);
-
-  {$IF DECLARED(FFI_PASCAL) and DECLARED(FFI_REGISTER) and DECLARED(FFI_STDCALL)}
-    if (ABI in [FFI_PASCAL, FFI_REGISTER, FFI_STDCALL]) and (VarType.BaseType = ltRecord) and (VarType.Size = SizeOf(Pointer) * 2) then
-      Exit(True);
-  {$IFEND}
-
-  {$IFDEF CPU86}
-    Result := (VarType.BaseType = ltRecord) and (
-      (not (UInt8(VarType.Size) in PowerTwoRegs))
-        {$IF DECLARED(FFI_PASCAL)} or ((ABI = FFI_PASCAL) and (VarType.Size <= SizeOf(Pointer))) {$IFEND}
-      )
-    ;
-  {$ENDIF}
-
-  {$IF DECLARED(FFI_UNIX64)}
-    Result := (ABI = FFI_UNIX64) and (VarType.BaseType = ltRecord) and (VarType.Size > SizeOf(Pointer) * 2);
-  {$IFEND}
-
-  {$IF DECLARED(FFI_WIN64)}
-    Result := (ABI = FFI_WIN64)  and (VarType.BaseType = ltRecord) and (not (UInt8(VarType.Size) in PowerTwoRegs));
-  {$IFEND}
-end;
-
-function LapeResultToFFIType(const Res: TLapeType; ABI: TFFIABI): TFFITypeManager;
-begin
-  {$IFDEF CurrencyImportExport}
-  if (Res <> nil) and (Res.BaseType = ltCurrency) then
-    Result := TFFITypeManager.Create(ffi_type_void)
-  else
-  {$ENDIF}
-    Result := LapeTypeToFFIType(Res);
-end;
-
-function LapeResultEvalProc(const Res: TLapeType; ABI: TFFIABI): TLapeEvalProc;
-begin
-  if (Res = nil) then
-    Exit(nil);
-  if (Res.BaseType in LapeIntegerTypes) and (Res.Size < SizeOf(NativeInt)) then
-  begin
-    Result := LapeEval_GetProc(op_Assign, DetermineIntType(Res.size, False), ltNativeUInt);
-    if (not ValidEvalFunction(Result)) then
-      Result := nil;
-  end
-  {$IFDEF CurrencyImportExport}
-  else if (Res.BaseType = ltCurrency) then
-    Result := @_CurrencyImport
-  {$ENDIF}
-  else
-    Result := nil;
-end;
-
-function LapeHeaderToFFICif(Header: TLapeType_Method; ABI: TFFIABI = FFI_LAPE_ABI): TFFICifManager;
+constructor TLapeFFISignature.Create(Header: TLapeType_Method; ABI: TFFIABI);
 var
   i: Integer;
   SelfParam: TLapeParameter;
+  ResType: PFFIType;
+  ArgTypes: Pointer;
 begin
-  if (Header = nil) then
-    Exit(nil);
+  Assert(Header <> nil);
+  Assert(FFILoaded());
+  inherited Create();
 
-  Result := TFFICifManager.Create(ABI);
-  if (Header.Res <> nil) then
-    if LapeFFIComplexReturn(Header.Res, ABI) then
-      Result.setComplexRes(True, MethodOfObject(Header))
-    else
-      Result.setRes(LapeResultToFFIType(Header.Res, ABI), True, LapeResultEvalProc(Header.Res, ABI));
+  FRefCount := 1;
+  FABI := ABI;
 
-  try
-    if MethodOfObject(Header) then
+  if MethodOfObject(Header) then
+  begin
+    SelfParam := NullParameter;
+    if (Header is TLapeType_MethodOfType) then
     begin
-      SelfParam := NullParameter;
-      if (Header is TLapeType_MethodOfType) then
+      SelfParam.ParType := TLapeType_MethodOfType(Header).SelfParam;
+      SelfParam.VarType := TLapeType_MethodOfType(Header).ObjectType;
+    end
+    else
+      SelfParam.ParType := Lape_SelfParam;
+    AddParam(SelfParam, True);
+  end;
+
+  for i := 0 to Header.Params.Count - 1 do
+    AddParam(Header.Params[i], False);
+  if (Length(FParams) > FFIMaxParams) then
+    LapeExceptionFmt(lpeTooManyParams, [FFIMaxParams]);
+
+  SetResult(Header.Res, MethodOfObject(Header));
+
+  if (FRes.HiddenIndex >= 0) then
+  begin
+    SetLength(FArgTypes, Length(FParams) + 1);
+    FArgTypes[FRes.HiddenIndex] := @ffi_type_pointer;
+  end
+  else
+    SetLength(FArgTypes, Length(FParams));
+
+  for i := 0 to High(FParams) do
+    FArgTypes[NativeIndex(i)] := FParams[i].Typ.PTyp;
+
+  if (FRes.Typ <> nil) then
+    ResType := FRes.Typ.PTyp
+  else
+    ResType := @ffi_type_void;
+
+  if (Length(FArgTypes) > 0) then
+    ArgTypes := @FArgTypes[0]
+  else
+    ArgTypes := nil;
+
+  if (ffi_prep_cif(FCif, FABI, Length(FArgTypes), ResType, ArgTypes) <> FFI_OK) then
+    LapeException(lpeCannotPrepare);
+end;
+
+destructor TLapeFFISignature.Destroy;
+var
+  i: Integer;
+begin
+  FRes.Typ.Free();
+  for i := 0 to High(FParams) do
+    FParams[i].Typ.Free();
+
+  inherited;
+end;
+
+function TLapeFFISignature.Ref: TLapeFFISignature;
+begin
+  Inc(FRefCount);
+  Result := Self;
+end;
+
+procedure TLapeFFISignature.Release;
+begin
+  Dec(FRefCount);
+  if (FRefCount = 0) then
+    Free();
+end;
+
+// Lape can only copy managed values into its frame when it has an assign for them.
+procedure TLapeFFISignature.CheckLapeCallable;
+var
+  i: Integer;
+begin
+  for i := 0 to High(FParams) do
+    with FParams[i] do
+      if (not LapeRef) and ({$IFNDEF FPC}@{$ENDIF}Assign = nil) and VarType.NeedFinalization then
+        LapeExceptionFmt(lpeUnsupportedType, [VarType.AsString]);
+end;
+
+// Calls native code with Lape's parameters.
+procedure TLapeFFISignature.CallNative(Func: Pointer; Params: PPointerArray; Res: Pointer);
+var
+  i: Integer;
+  Args: array[0..FFIMaxParams] of Pointer; // and the hidden result
+  Buffer: TFFIResBuffer;
+begin
+  for i := 0 to High(FParams) do
+    if FParams[i].NativeRef then
+      Args[NativeIndex(i)] := @Params^[i]
+    else
+      Args[NativeIndex(i)] := Params^[i];
+
+  if (FRes.HiddenIndex >= 0) then
+    Args[FRes.HiddenIndex] := @Res;
+
+  if ({$IFNDEF FPC}@{$ENDIF}FRes.FromFFI = nil) then
+    ffi_call(FCif, Func, Res, @Args[0])
+  else
+  begin
+    ffi_call(FCif, Func, @Buffer, @Args[0]);
+    FRes.FromFFI(Res, @Buffer, nil);
+  end;
+end;
+
+// Runs Lape code with native code's arguments, written straight into the runner's frame.
+procedure TLapeFFISignature.CallLape(Runner: TLapeCodeRunner; CodePos: TCodePos; Args: PPointerArray; Res: Pointer);
+var
+  i: Integer;
+  Value: Pointer;
+  Frame, p: PByte;
+  Buffer: TFFIResBuffer;
+begin
+  Frame := Runner.FrameStart(FFrameSize);
+
+  p := Frame;
+  for i := 0 to High(FParams) do
+    with FParams[i] do
+    begin
+      if NativeRef then
+        Value := PPointer(Args^[NativeIndex(i)])^
+      else
+        Value := Args^[NativeIndex(i)];
+
+      if LapeRef then
       begin
-        SelfParam.ParType := TLapeType_MethodOfType(Header).SelfParam;
-        SelfParam.VarType := TLapeType_MethodOfType(Header).ObjectType;
+        PPointer(p)^ := Value;
+        Inc(p, SizeOf(Pointer));
       end
       else
-        SelfParam.ParType := Lape_SelfParam;
-      Result.addArg(LapeParamToFFIType(SelfParam, ABI), True, LapeFFIPointerParam(SelfParam, ABI))
+      begin
+        if ({$IFNDEF FPC}@{$ENDIF}Assign <> nil) then
+        begin
+          FillChar(p^, Size, 0);
+          Assign(p, Value, nil);
+        end
+        else
+          Move(Value^, p^, Size);
+        Inc(p, Size);
+      end;
     end;
 
-    for i := 0 to Header.Params.Count - 1 do
-      Result.addArg(LapeParamToFFIType(Header.Params[i], ABI), True, LapeFFIPointerParam(Header.Params[i], ABI));
-  except
-    FreeAndNil(Result);
-  end;
-end;
-
-function LapeHeaderToFFICif(Compiler: TLapeCompiler; Header: lpString; ABI: TFFIABI = FFI_LAPE_ABI): TFFICifManager;
-begin
-  Result := LapeHeaderToFFICif(_ParseMethodHeader(Compiler, Header), ABI);
-end;
-
-procedure FreeExportClosureData(const AData: TExportClosureData);
-begin
-  if (AData.CodeRunner <> nil) then
-    AData.CodeRunner.Free();
-end;
-
-procedure FreeImportClosureData(const AData: TImportClosureData);
-begin
-  if (AData.NativeCif <> nil) and AData.FreeCif then
-    AData.NativeCif.Free();
-end;
-
-procedure LapeImportBinder(var Cif: TFFICif; Res: Pointer; Args: PPointerArray; UserData: Pointer); cdecl;
-begin
-  with PImportClosureData(UserData)^ do
-    if (NativeCif.Res <> nil) or NativeCif.ComplexRes then
-      NativeCif.Call(NativeFunc, Pointer(Args^[1]^), PPointerArray(Args^[0]^))
+  if FRes.Present then
+    if (FRes.HiddenIndex >= 0) then
+      PPointer(p)^ := PPointer(Args^[FRes.HiddenIndex])^
+    else if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
+    begin
+      FillChar(Buffer, SizeOf(Buffer), 0);
+      PPointer(p)^ := @Buffer;
+    end
     else
-      NativeCif.Call(NativeFunc, nil, PPointerArray(Args^[0]^));
+    begin
+      FillChar(Res^, FRes.Typ.PTyp^.size, 0);
+      PPointer(p)^ := Res;
+    end;
+
+  Runner.RunFrame(CodePos, FFrameSize);
+
+  if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
+    FRes.ToFFI(Res, @Buffer, nil);
 end;
 
-function LapeImportWrapper(Func: Pointer; NativeCif: TFFICifManager): TImportClosure;
+procedure ClosureBinder(var Cif: TFFICif; Res: Pointer; Args: PPointerArray; UserData: Pointer); cdecl;
 begin
-  Assert(NativeCif <> nil);
+  TLapeFFIClosure(UserData).Invoke(Res, Args);
+end;
 
-  Result := TImportClosure.Create(TFFICifManager.Create(FFI_LAPE_ABI), @LapeImportBinder);
-  Result.FreeData := @FreeImportClosureData;
+procedure TLapeFFIClosure.Prepare(var Cif: TFFICif);
+begin
+  if (ffi_prep_closure_loc(FClosure^, Cif, @ClosureBinder, Self, FFunc) <> FFI_OK) then
+    LapeException(lpeCannotPrepare);
+end;
 
-  try
-    Result.UserData.NativeFunc := Func;
-    Result.UserData.NativeCif := NativeCif;
-    Result.UserData.FreeCif := True;
+// Takes over the reference to ASignature.
+constructor TLapeFFIClosure.Create(ASignature: TLapeFFISignature);
+begin
+  Assert(ASignature <> nil);
+  inherited Create();
 
-    Result.Cif.addArg(ffi_type_pointer);
-    if (Result.UserData.NativeCif.Res <> nil) or Result.UserData.NativeCif.ComplexRes then
-      Result.Cif.addArg(ffi_type_pointer);
-  except
-    FreeAndNil(Result);
-  end;
+  FSignature := ASignature;
+  FClosure := ffi_closure_alloc(SizeOf(TFFIClosure), FFunc);
+  if (FClosure = nil) then
+    LapeException(lpeCannotPrepare);
+end;
+
+destructor TLapeFFIClosure.Destroy;
+begin
+  if (FClosure <> nil) then
+    ffi_closure_free(FClosure);
+  if (FSignature <> nil) then
+    FSignature.Release();
+
+  inherited;
+end;
+
+var
+  // How Lape calls imported methods: (Params: PParamArray) or (Params: PParamArray; Result: Pointer).
+  LapeCif: array[Boolean] of TFFICif;
+  LapeCifArgs: array[0..1] of PFFIType;
+  LapeCifPrepared: Boolean;
+
+procedure PrepareLapeCif;
+begin
+  if LapeCifPrepared then
+    Exit;
+
+  LapeCifArgs[0] := @ffi_type_pointer;
+  LapeCifArgs[1] := @ffi_type_pointer;
+  if (ffi_prep_cif(LapeCif[False], FFI_LAPE_ABI, 1, @ffi_type_void, @LapeCifArgs[0]) <> FFI_OK) or
+     (ffi_prep_cif(LapeCif[True],  FFI_LAPE_ABI, 2, @ffi_type_void, @LapeCifArgs[0]) <> FFI_OK)
+  then
+    LapeException(lpeCannotPrepare);
+
+  LapeCifPrepared := True;
+end;
+
+procedure TImportClosure.Invoke(Res: Pointer; Args: PPointerArray);
+begin
+  if FSignature.HasResult then
+    FSignature.CallNative(FNativeFunc, PPointerArray(Args^[0]^), PPointer(Args^[1])^)
+  else
+    FSignature.CallNative(FNativeFunc, PPointerArray(Args^[0]^), nil);
+end;
+
+constructor TImportClosure.Create(ANativeFunc: Pointer; ASignature: TLapeFFISignature);
+begin
+  inherited Create(ASignature);
+  FNativeFunc := ANativeFunc;
+
+  PrepareLapeCif();
+  Prepare(LapeCif[FSignature.HasResult]);
+end;
+
+constructor TImportClosure.CreateFrom(Template: TImportClosure; ANativeFunc: Pointer);
+begin
+  Create(ANativeFunc, Template.Signature.Ref());
+end;
+
+procedure TExportClosure.Invoke(Res: Pointer; Args: PPointerArray);
+begin
+  FSignature.CallLape(FRunner, FCodePos, Args, Res);
+end;
+
+constructor TExportClosure.Create(Emitter: TLapeCodeEmitter; ACodePos: TCodePos; ASignature: TLapeFFISignature);
+begin
+  inherited Create(ASignature);
+  FSignature.CheckLapeCallable();
+
+  FCodePos := ACodePos;
+  FOwnsRunner := True;
+  FRunner := TLapeCodeRunner.Create(Emitter);
+  FRunner.DefFrameStackSize := 256 * 1024;
+  FRunner.DefTryStackSize := 8;
+  FRunner.DefCallStackSize := 8;
+
+  Prepare(FSignature.FCif);
+end;
+
+// Shares the template's code runner, which must outlive this.
+constructor TExportClosure.CreateFrom(Template: TExportClosure; ACodePos: TCodePos);
+begin
+  inherited Create(Template.Signature.Ref());
+
+  FCodePos := ACodePos;
+  FRunner := Template.FRunner;
+
+  Prepare(FSignature.FCif);
+end;
+
+destructor TExportClosure.Destroy;
+begin
+  if FOwnsRunner then
+    FRunner.Free();
+  inherited;
 end;
 
 function LapeImportWrapper(Func: Pointer; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TImportClosure;
 begin
-  Result := LapeImportWrapper(Func, LapeHeaderToFFICif(Header, ABI));
+  try
+    Result := TImportClosure.Create(Func, TLapeFFISignature.Create(Header, ABI));
+  except
+    Result := nil;
+  end;
 end;
 
 function LapeImportWrapper(Func: Pointer; Compiler: TLapeCompiler; Header: lpString; ABI: TFFIABI = FFI_DEFAULT_ABI): TImportClosure;
 begin
-  Result := LapeImportWrapper(Func, LapeHeaderToFFICif(Compiler, Header, ABI));
-end;
-
-procedure LapeExportBinder(var Cif: TFFICif; Res: Pointer; Args: PPointerArray; UserData: Pointer); cdecl;
-var
-  i, b: Integer;
-  r: UInt64;
-  Frame: TByteArray;
-  Pointers: TArrayOfPointer;
-begin
-  with PExportClosureData(UserData)^ do
-  begin
-    SetLength(Frame, TotalParamSize);
-
-    Pointers := NativeCif.TakePointers(Args, Res, False);
-    Assert(Length(ParamInfo) - Length(Pointers) <= 1);
-
-    b := 0;
-    for i := 0 to High(Pointers) do
-      if (ParamInfo[i].Size < 0) then
-      begin
-        PPointer(@Frame[b])^ := Pointers[i];
-        Inc(b, SizeOf(Pointer));
-      end
-      else
-      begin
-        if ({$IFNDEF FPC}@{$ENDIF}ParamInfo[i].Eval <> nil) then
-        begin
-          FillChar(Frame[b], ParamInfo[i].Size, 0);
-          ParamInfo[i].Eval(@Frame[b], Pointers[i], nil)
-        end
-        else
-          Move(Pointers[i]^, Frame[b], ParamInfo[i].Size);
-        Inc(b, ParamInfo[i].Size);
-      end;
-
-    if (NativeCif.Res <> nil) then
-      if ({$IFNDEF FPC}@{$ENDIF}ParamInfo[High(ParamInfo)].Eval <> nil) then
-      begin
-        r := 0;
-        PPointer(@Frame[b])^ := @r;
-      end
-      else
-      begin
-        FillChar(Res^, NativeCif.Res.Typ.size, 0);
-        PPointer(@Frame[b])^ := Res;
-      end;
-
-    CodeRunner.Run(CodePos^, Frame);
-
-    if (NativeCif.Res <> nil) and ({$IFNDEF FPC}@{$ENDIF}ParamInfo[High(ParamInfo)].Eval <> nil) then
-      ParamInfo[High(ParamInfo)].Eval(Res, @r, nil);
-  end;
-end;
-
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: PCodePos; NativeCif: TFFICifManager; ParamInfo: array of TExportClosureParamInfo): TExportClosure;
-var
-  i: Integer;
-begin
-  Assert(NativeCif <> nil);
-
-  Result := TExportClosure.Create(NativeCif, @LapeExportBinder);
-  Result.FreeData := @FreeExportClosureData;
-  try
-    Result.UserData.CodeRunner := TLapeCodeRunner.Create(Emitter);
-    with Result.UserData.CodeRunner do
-    begin
-      DefFrameStackSize := 256 * 1024;
-      DefTryStackSize := 8;
-      DefCallStackSize := 8;
-    end;
-
-    Result.UserData.CodePos := Func;
-    Result.UserData.NativeCif := NativeCif;
-    Result.UserData.TotalParamSize := 0;
-
-    SetLength(Result.UserData.ParamInfo, Length(ParamInfo));
-    for i := 0 to High(ParamInfo) do
-    begin
-      Result.UserData.ParamInfo[i] := ParamInfo[i];
-      if (ParamInfo[i].Size < 0) then
-        Inc(Result.UserData.TotalParamSize, SizeOf(Pointer))
-      else
-        Inc(Result.UserData.TotalParamSize, ParamInfo[i].Size);
-    end;
-  except
-    FreeAndNil(Result);
-  end;
-end;
-
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: TCodePos; NativeCif: TFFICifManager; ParamInfo: array of TExportClosureParamInfo): TExportClosure;
-begin
-  Result := LapeExportWrapper(Emitter, nil, NativeCif, ParamInfo);
-  Result.UserData._CodePos := Func;
-  Result.UserData.CodePos := @Result.UserData._CodePos;
-end;
-
-function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: PCodePos; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure;
-const
-  RefPar: TExportClosureParamInfo = (Size: -1; Eval: nil);
-var
-  i, c: Integer;
-  ParInfo: array of TExportClosureParamInfo;
-begin
-  if (Header = nil) then
-    Exit(nil);
-
-  c := 0;
-  SetLength(ParInfo, Header.Params.Count);
-
-  if MethodOfObject(Header) then
-  begin
-    SetLength(ParInfo, Length(ParInfo) + 1);
-    ParInfo[0] := RefPar;
-    Inc(c);
-  end;
-
-  for i := 0 to Header.Params.Count - 1 do
-  begin
-    if (Header.Params[i].ParType in Lape_RefParams) or (Header.Params[i].VarType = nil) then
-      ParInfo[c] := RefPar
-    else
-    begin
-      ParInfo[c].Size := Header.Params[i].VarType.Size;
-
-      if (ParInfo[c].Size = LapeTypeSize[Header.Params[i].VarType.BaseType]) then
-      begin
-        ParInfo[c].Eval := getEvalProc(op_Assign, Header.Params[i].VarType.BaseType, Header.Params[i].VarType.BaseType);
-        if (not ValidEvalFunction({$IFNDEF FPC}@{$ENDIF}ParInfo[c].Eval)) then
-          ParInfo[c].Eval := nil;
-      end
-      else
-        ParInfo[c].Eval := nil;
-
-      if ({$IFNDEF FPC}@{$ENDIF}ParInfo[c].Eval = nil) and Header.Params[i].VarType.NeedFinalization then
-        LapeExceptionFmt(lpeUnsupportedType, [Header.Params[i].VarType.AsString]);
-    end;
-    Inc(c);
-  end;
-
-  if (Header.Res <> nil) then
-  begin
-    SetLength(ParInfo, c + 1);
-    ParInfo[c] := RefPar;
-
-    {$IFDEF CurrencyImportExport}
-    if (Header.Res.BaseType = ltCurrency) then
-      ParInfo[c].Eval := @_CurrencyExport;
-    {$ENDIF}
-  end;
-
-  Result := LapeExportWrapper(Emitter, Func, LapeHeaderToFFICif(Header, ABI), ParInfo);
+  Result := LapeImportWrapper(Func, _ParseMethodHeader(Compiler, Header), ABI);
 end;
 
 function LapeExportWrapper(Emitter: TLapeCodeEmitter; Func: TCodePos; Header: TLapeType_Method; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure;
 begin
-  Result := LapeExportWrapper(Emitter, nil, Header, ABI);
-  Result.UserData._CodePos := Func;
-  Result.UserData.CodePos := @Result.UserData._CodePos;
+  try
+    Result := TExportClosure.Create(Emitter, Func, TLapeFFISignature.Create(Header, ABI));
+  except
+    Result := nil;
+  end;
 end;
 
 function LapeExportWrapper(Func: TLapeGlobalVar; ABI: TFFIABI = FFI_DEFAULT_ABI): TExportClosure;
@@ -1159,12 +958,7 @@ begin
   then
     Exit(nil);
 
-  Result := LapeExportWrapper(
-    Func.VarType.Compiler.Emitter,
-    PCodePos(Func.Ptr),
-    Func.VarType as TLapeType_Method,
-    ABI);
+  Result := LapeExportWrapper(Func.VarType.Compiler.Emitter, PCodePos(Func.Ptr)^, Func.VarType as TLapeType_Method, ABI);
 end;
 
 end.
-
