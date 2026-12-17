@@ -1,5 +1,3 @@
-{$MEMORYINIT ON}
-
 type
   TRec = record x ,y: Integer; end;
   TSArr = array[1..2] of Integer;

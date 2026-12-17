@@ -20,7 +20,6 @@ type
     lcoAssertions,                     // {$C} {$ASSERTIONS}
     lcoRangeCheck,                     // {$R} {$RANGECHECKS}
     lcoShortCircuit,                   // {$B} {$BOOLEVAL}
-    lcoAlwaysInitialize,               // {$M} {$MEMORYINIT}
     lcoLooseSemicolon,                 // {$L} {$LOOSESEMICOLON}
     lcoLooseSyntax,                    // {$X} {$EXTENDEDSYNTAX}
     lcoAutoInvoke,                     // {$F} {$AUTOINVOKE}
@@ -49,7 +48,7 @@ type
   EStackFlagsSet = set of EStackFlags;
 
 const
-  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoRangeCheck, lcoHints, lcoShortCircuit, lcoAlwaysInitialize, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
+  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoRangeCheck, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
   Lape_PackRecordsDef = 8;
 
 type
@@ -507,18 +506,15 @@ type
     function getTotalSize: SizeInt; virtual;
     function getTotalParamSize: SizeInt; virtual;
     function getTotalNoParamSize: SizeInt; virtual;
-    function getInitialization: Boolean; virtual;
     function getFinalization: Boolean; virtual;
   public
     Parent: TLapeDeclarationList;
     Owner: TLapeStackInfo;
     CodePos: Integer;
 
-    ForceInitialization: Boolean;
-
     FuncName: String;
 
-    constructor Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil); reintroduce; virtual;
+    constructor Create(AOwner: TLapeStackInfo = nil); reintroduce; virtual;
     destructor Destroy; override;
 
     function getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration; virtual;
@@ -546,7 +542,6 @@ type
     property TotalSize: SizeInt read getTotalSize;
     property TotalParamSize: SizeInt read getTotalParamSize;
     property TotalNoParamSize: SizeInt read getTotalNoParamSize;
-    property NeedInitialization: Boolean read getInitialization;
     property NeedFinalization: Boolean read getFinalization;
   end;
 
@@ -3386,19 +3381,6 @@ begin
       Result := Result + FLocalVars[i].Size;
 end;
 
-function TLapeStackInfo.getInitialization: Boolean;
-var
-  i: Integer;
-begin
-  if ForceInitialization then
-    Exit(True);
-
-  for i := 0 to FLocalVars.Count - 1 do
-    if FLocalVars[i].NeedInitialization then
-      Exit(True);
-  Result := False;
-end;
-
 function TLapeStackInfo.getFinalization: Boolean;
 var
   i: Integer;
@@ -3409,7 +3391,7 @@ begin
   Result := False;
 end;
 
-constructor TLapeStackInfo.Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil);
+constructor TLapeStackInfo.Create(AOwner: TLapeStackInfo = nil);
 begin
   inherited Create();
 
@@ -3417,8 +3399,6 @@ begin
   FLocalVars := TLapeLocalVarList.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
   CodePos := -1;
-
-  ForceInitialization := AlwaysInitialize;
 end;
 
 destructor TLapeStackInfo.Destroy;
@@ -3595,7 +3575,7 @@ end;
 constructor TLapeTypeScope.Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
 begin
   Assert(AList <> nil);
-  inherited Create(False, AOwner);
+  inherited Create(AOwner);
 
   Parent := AList.ManagedDeclarations;
   FType := AList;
@@ -4054,7 +4034,7 @@ end;
 
 function TLapeCompilerBase.IncStackInfo(var Offset: Integer; Flags: EStackFlagsSet; Pos: PDocPos = nil): TLapeStackInfo;
 begin
-  Result := IncStackInfo(TLapeStackInfo.Create(lcoAlwaysInitialize in FOptions, FStackInfo), Offset, Flags, Pos);
+  Result := IncStackInfo(TLapeStackInfo.Create(FStackInfo), Offset, Flags, Pos);
 end;
 
 function TLapeCompilerBase.IncStackInfo(Flags: EStackFlagsSet): TLapeStackInfo;

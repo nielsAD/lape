@@ -2002,9 +2002,6 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizerBase; Directive, Ar
     if (Name = 'booleval') then
       Result := (lcoShortCircuit in FOptions)
     else
-    if (Name = 'memoryinit') then
-      Result := (lcoAlwaysInitialize in FOptions)
-    else
     if (Name = 'loosesemicolon') then
       Result := (lcoLooseSemicolon in FOptions)
     else
@@ -2216,9 +2213,6 @@ begin
     else
     if (Directive = 'b') or (Directive = 'booleval') then
       setOption(lcoShortCircuit)
-    else
-    if (Directive = 'm') or (Directive = 'memoryinit') then
-      setOption(lcoAlwaysInitialize)
     else
     if (Directive = 'l') or (Directive = 'loosesemicolon') then
       setOption(lcoLooseSemicolon)

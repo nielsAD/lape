@@ -1498,7 +1498,7 @@ function TLapeTree_OpenArray.Compile(var Offset: Integer): TResVar;
         end
       else if (not isEmpty(FValues[i])) then
         LapeException(lpeInvalidCast, FValues[i].DocPos)
-      else if (lcoAlwaysInitialize in FCompilerOptions) then
+      else
         with TLapeTree_Operator.Create(op_Dot, Self) do
         try
           Left := TLapeTree_ResVar.Create(Result, Self);
@@ -2406,8 +2406,7 @@ var
       if (Result.VarPos.MemPos = NullResVar.VarPos.MemPos) then
       begin
         Result := _ResVar.New(FCompiler.getTempVar(Header.Res));
-        if (lcoAlwaysInitialize in FCompilerOptions) then
-          FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+        FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
       end;
 
       Result.isConstant := True;
