@@ -327,7 +327,7 @@ begin
     Result := Method.Method;
     Result.VarType.Name := FName;
 
-    FManagedDecls.addDeclaration(Result);
+    FManagedDecls.Add(Result);
   end;
 end;
 
@@ -839,7 +839,7 @@ procedure LapeCreateArrayHelpers(Compiler: TLapeCompilerBase);
     Typ: TLapeType;
   begin
     for Typ in Types do
-      Typ.ManagedDeclarations.addDeclaration(
+      Typ.ManagedDeclarations.Add(
         TLapeType_Helper(Compiler.addManagedType(Helper.Create(Compiler, Name))).NewGlobalVar(Name)
       );
   end;

@@ -133,7 +133,7 @@ function TLapeType_DynArray.canInlineHelper(Field: TLapeGlobalVar; out Typ: TLap
 var
   Decl: TLapeDeclaration;
 begin
-  if ValidFieldName(Field) and FManagedDecls.Get(PlpString(Field.Ptr)^, TLapeGlobalVar, Decl, bTrue) then
+  if ValidFieldName(Field) and FManagedDecls.Get(PlpString(Field.Ptr)^, Decl, bTrue, TLapeGlobalVar) then
   begin
     Typ := TLapeGlobalVar(Decl).VarType;
 

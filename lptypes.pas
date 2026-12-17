@@ -460,107 +460,45 @@ type
   TLapeDeclarationClass = class of TLapeDeclaration;
   TLapeDeclArray = array of TLapeDeclaration;
 
-  TLapeDeclCollection = class(TLapeBaseClass)
-  protected
-    FCount: Integer;
-    FItems: TLapeDeclArray;
-
-    procedure NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32); virtual;
-
-    function getCount: Integer; virtual;
-    function getItem(Index: Integer): TLapeDeclaration; virtual;
-  public
-    procedure Clear; virtual;
-    procedure Add(Decl: TLapeDeclaration); virtual;
-    function Delete(Decl: TLapeDeclaration): Boolean; virtual;
-
-    function Get(Name: lpString; out Decl: TLapeDeclaration): Boolean; overload; virtual;
-    function Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration): Boolean; overload; virtual;
-    function GetByClass(AClass: TLapeDeclarationClass): TLapeDeclArray; virtual;
-
-    function IndexOf(Decl: TLapeDeclaration): Integer; virtual;
-    function Exists(Decl: TLapeDeclaration): Boolean; virtual;
-
-    function ExportToArray: TLapeDeclArray; virtual;
-
-    property Count: Integer read getCount;
-    property Items[Index: Integer]: TLapeDeclaration read getItem; default;
-  end;
-
-  TLapeDeclCollectionDict = class(TLapeDeclCollection)
-  protected
-  type
-    TBucket = record
-      Items: TLapeDeclArray;
-      Count: Integer;
-    end;
-    TBucketArray = array of TBucket;
-  protected
-    FBuckets: TBucketArray;
-    //FCount: Integer;
-
-    procedure NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32); override;
-
-    function getBucketIndex(const Hash: UInt32): Integer; {$IFDEF Lape_Inline}inline;{$ENDIF}
-
-    function getCount: Integer; override;
-    function getItem(Index: Integer): TLapeDeclaration; override;
-  public
-    constructor Create(Size: Integer = 1024); reintroduce;
-
-    procedure Add(Decl: TLapeDeclaration); override;
-    function Delete(Decl: TLapeDeclaration): Boolean; override;
-    procedure Clear; override;
-
-    function Get(Name: lpString; out Decl: TLapeDeclaration): Boolean; override;
-    function Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration): Boolean; override;
-    function GetByClass(AClass: TLapeDeclarationClass): TLapeDeclArray; override;
-
-    function IndexOf(Decl: TLapeDeclaration): Integer; override;
-    function Exists(Decl: TLapeDeclaration): Boolean; override;
-
-    function ExportToArray: TLapeDeclArray; override;
-  end;
-
   TLapeDeclarationList = class(TLapeBaseClass)
   protected
-    FList: TLapeDeclCollection;
+    FItems: TLapeDeclArray;
+    FCount: Integer;
 
-    procedure NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32); virtual;
+    // A hash index over FItems. A name's hash picks a bucket: FBuckets[Bucket] is the position in FItems of the first
+    // declaration in it, and FNext[Position] the position of the next, -1 ending the chain.
+    // Unnamed declarations are in no chain.
+    FBuckets: array of Int32;
+    FNext: array of Int32;
+    // The index is out of date
+    FNeedRebuild: Boolean;
 
-    function getItem(Index: Integer): TLapeDeclaration; virtual;
-    function getItemCount: Integer; virtual;
-    function getCount: Integer; virtual;
+    procedure AddToChain(Index: Integer);
+    procedure Rebuild;
+    function Find(const Name: lpString; AClass: TLapeDeclarationClass): TLapeDeclaration;
+    procedure NameChanged(Decl: TLapeDeclaration; OldHash: UInt32);
+
+    function getItem(Index: Integer): TLapeDeclaration;
   public
     Parent: TLapeDeclarationList;
-    FreeDecls: Boolean;
 
-    constructor Create(AList: TLapeDeclCollection = nil; ManageDeclarations: Boolean = True); reintroduce; virtual;
+    constructor Create; reintroduce; virtual;
     destructor Destroy; override;
 
-    function IsDictionary: Boolean; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function HasParent: Boolean; virtual;
     procedure Clear; virtual;
+    procedure ClearByClass(AClass: TLapeDeclarationClass); virtual;
     procedure ClearSubDeclarations; virtual;
 
-    procedure addDeclaration(Decl: TLapeDeclaration); virtual;
-    function HasSubDeclaration(Name: lpString; CheckParent: TInitBool): Boolean; overload; virtual;
-    function HasSubDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean; overload; virtual;
-
+    procedure Add(Decl: TLapeDeclaration); virtual;
+    function Contains(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean; virtual;
     function IndexOf(Decl: TLapeDeclaration): Integer; virtual;
+    function Extract(Decl: TLapeDeclaration): TLapeDeclaration; virtual;
 
-    procedure Delete(Decl: TLapeDeclaration; DoFree: Boolean = False); overload; virtual;
-    procedure Delete(AClass: TLapeDeclarationClass; DoFree: Boolean = False); overload; virtual;
-
-    function Get(Name: lpString; out Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean; overload; virtual;
-    function Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean; overload; virtual;
+    function Get(Name: lpString; out Decl: TLapeDeclaration; CheckParent: TInitBool; AClass: TLapeDeclarationClass = nil): Boolean; virtual;
     function GetByClass(AClass: TLapeDeclarationClass; CheckParent: TInitBool): TLapeDeclArray; virtual;
 
-    function ExportToArray: TLapeDeclArray; virtual;
-
-    property Count: Integer read getCount;
+    property Count: Integer read FCount;
     property Items[Index: Integer]: TLapeDeclaration read getItem; default;
-    property ItemCount: Integer read getItemCount;
   end;
 
   EDeclarationUsed = (duFalse, duTrue, duIgnore);
@@ -601,6 +539,7 @@ type
 
     property DeclarationList: TLapeDeclarationList read FList write setList;
     property Name: lpString read FName write setName;
+    property NameHash: UInt32 read FNameHash;
     property Hints: TLapeDeclarationHints read FHints;
   end;
 
@@ -2200,17 +2139,83 @@ begin
   end;
 end;
 
-procedure TLapeDeclCollection.NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32);
+procedure TLapeDeclarationList.AddToChain(Index: Integer);
+var
+  P: PInt32;
 begin
-  { nothing }
+  FNext[Index] := -1;
+  if (FItems[Index].FName = '') then
+    Exit;
+
+  P := @FBuckets[FItems[Index].FNameHash and High(FBuckets)];
+  while (P^ >= 0) do
+    P := @FNext[P^];
+  P^ := Index;
 end;
 
-function TLapeDeclCollection.getCount: Integer;
+procedure TLapeDeclarationList.Rebuild;
+var
+  i, Size: Integer;
 begin
-  Result := FCount;
+  Size := 8;
+  while (Size < FCount * 2) do
+    Size := Size * 2;
+
+  SetLength(FBuckets, Size);
+  for i := 0 to Size - 1 do
+    FBuckets[i] := -1;
+  SetLength(FNext, Length(FItems));
+  for i := 0 to FCount - 1 do
+    AddToChain(i);
+
+  FNeedRebuild := False;
 end;
 
-function TLapeDeclCollection.getItem(Index: Integer): TLapeDeclaration;
+function TLapeDeclarationList.Find(const Name: lpString; AClass: TLapeDeclarationClass): TLapeDeclaration;
+var
+  Hash: UInt32;
+  i: Integer;
+begin
+  if FNeedRebuild then
+    Rebuild();
+
+  Hash := LapeHashAlpha(Name);
+  i := FBuckets[Hash and High(FBuckets)];
+  while (i >= 0) do
+  begin
+    Result := FItems[i];
+    if (Result.FNameHash = Hash) and LapeSameString(Result.FName, Name) and ((AClass = nil) or (Result is AClass)) then
+      Exit;
+    i := FNext[i];
+  end;
+
+  Result := nil;
+end;
+
+procedure TLapeDeclarationList.NameChanged(Decl: TLapeDeclaration; OldHash: UInt32);
+var
+  P: PInt32;
+  i: Integer;
+begin
+  if FNeedRebuild then
+    Exit;
+
+  P := @FBuckets[OldHash and High(FBuckets)];
+  while (P^ >= 0) and (FItems[P^] <> Decl) do
+    P := @FNext[P^];
+
+  if (P^ >= 0) then
+  begin
+    i := P^;
+    P^ := FNext[i];
+  end else
+    i := IndexOf(Decl); // was unnamed
+
+  if (i >= 0) then
+    AddToChain(i);
+end;
+
+function TLapeDeclarationList.getItem(Index: Integer): TLapeDeclaration;
 begin
   if (Index >= 0) and (Index < FCount) then
     Result := FItems[Index]
@@ -2218,95 +2223,21 @@ begin
     Result := nil;
 end;
 
-procedure TLapeDeclCollection.Clear;
+constructor TLapeDeclarationList.Create;
 begin
-  FCount := 0;
-  // FItems := nil;
+  inherited Create();
+
+  FNeedRebuild := True;
 end;
 
-procedure TLapeDeclCollection.Add(Decl: TLapeDeclaration);
+destructor TLapeDeclarationList.Destroy;
 begin
-  if (FCount >= Length(FItems)) then
-    SetLength(FItems, 4 + (Length(FItems) * 2));
+  Clear();
 
-  FItems[FCount] := Decl;
-  Inc(FCount);
+  inherited;
 end;
 
-function TLapeDeclCollection.Delete(Decl: TLapeDeclaration): Boolean;
-var
-  i: Integer;
-begin
-  i := IndexOf(Decl);
-  if (i > -1) then
-  begin
-    if (i < FCount - 1) then
-      Move(FItems[i + 1], FItems[i], (FCount - (i + 1)) * SizeOf(TLapeDeclaration));
-    Dec(FCount);
-
-    Result := True;
-  end else
-    Result := False;
-end;
-
-function TLapeDeclCollection.Get(Name: lpString; out Decl: TLapeDeclaration): Boolean;
-var
-  Hash: UInt32;
-  i: Integer;
-begin
-  Result := False;
-  if (FCount = 0) then
-    Exit;
-
-  Hash := LapeHashAlpha(Name);
-
-  for i := 0 to FCount - 1 do
-    if (FItems[i].FNameHash = Hash) and LapeSameString(FItems[i].FName, Name) then
-    begin
-      Decl := FItems[i];
-      Result := True;
-      Exit;
-    end;
-end;
-
-function TLapeDeclCollection.Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration): Boolean;
-var
-  Hash: UInt32;
-  i: Integer;
-begin
-  Result := False;
-  if (FCount = 0) then
-    Exit;
-
-  Hash := LapeHashAlpha(Name);
-
-  for i := 0 to FCount - 1 do
-    if (FItems[i].FNameHash = Hash) and LapeSameString(FItems[i].FName, Name) and (FItems[i] is AClass) then
-    begin
-      Decl := FItems[i];
-      Result := True;
-      Exit;
-    end;
-end;
-
-function TLapeDeclCollection.GetByClass(AClass: TLapeDeclarationClass): TLapeDeclArray;
-var
-  i, Cur: Integer;
-begin
-  Cur := 0;
-  SetLength(Result, FCount);
-
-  for i := 0 to FCount - 1 do
-    if (FItems[i] is AClass) then
-    begin
-      Result[Cur] := FItems[i];
-      Inc(Cur);
-    end;
-
-  SetLength(Result, Cur);
-end;
-
-function TLapeDeclCollection.IndexOf(Decl: TLapeDeclaration): Integer;
+function TLapeDeclarationList.IndexOf(Decl: TLapeDeclaration): Integer;
 begin
   if (FCount > 0) then
     Result := _IndexPointer(FItems[0], FCount, Decl)
@@ -2314,296 +2245,30 @@ begin
     Result := -1;
 end;
 
-function TLapeDeclCollection.Exists(Decl: TLapeDeclaration): Boolean;
-begin
-  Result := IndexOf(Decl) > -1;
-end;
-
-function TLapeDeclCollection.ExportToArray: TLapeDeclArray;
-begin
-  Result := Copy(FItems, 0, FCount);
-end;
-
-procedure TLapeDeclCollectionDict.NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32);
-var
-  i, oldBucket, newBucket: Integer;
-begin
-  oldBucket := getBucketIndex(OldHash);
-  newBucket := getBucketIndex(NewHash);
-
-  // same bucket
-  if (oldBucket = newBucket) then
-    Exit;
-
-  with FBuckets[oldBucket] do
-    if (Count > 0) then
-    begin
-      i := _IndexPointer(Items[0], Count, Decl);
-      if (i > -1) then
-      begin
-        Dec(Count);
-        if (i < Count) then
-          Items[i] := Items[Count];
-      end;
-    end;
-
-  with FBuckets[newBucket] do
-  begin
-    if (Count = Length(Items)) then
-      SetLength(Items, 4 + (Length(Items) * 2));
-
-    Items[Count] := Decl;
-    Inc(Count);
-  end;
-end;
-
-function TLapeDeclCollectionDict.getBucketIndex(const Hash: UInt32): Integer;
-begin
-  Result := Hash and High(FBuckets);
-end;
-
-function TLapeDeclCollectionDict.getCount: Integer;
-begin
-  Result := FCount;
-end;
-
-function TLapeDeclCollectionDict.getItem(Index: Integer): TLapeDeclaration;
-begin
-  Result := nil;
-  LapeExceptionFmt(lpeInvalidDictionaryOperation, ['getItem']);
-end;
-
-constructor TLapeDeclCollectionDict.Create(Size: Integer);
-begin
-  inherited Create();
-
-  SetLength(FBuckets, Size);
-end;
-
-procedure TLapeDeclCollectionDict.Add(Decl: TLapeDeclaration);
-begin
-  with FBuckets[getBucketIndex(Decl.FNameHash)] do
-  begin
-    if (Count = Length(Items)) then
-      SetLength(Items, 4 + (Length(Items) * 2));
-
-    Items[Count] := Decl;
-    Inc(Count);
-  end;
-
-  Inc(FCount);
-end;
-
-function TLapeDeclCollectionDict.Delete(Decl: TLapeDeclaration): Boolean;
-var
-  i: Integer;
-begin
-  Result := False;
-
-  with FBuckets[getBucketIndex(Decl.FNameHash)] do
-    if (Count > 0) then
-    begin
-      i := _IndexPointer(Items[0], Count, Decl);
-
-      if (i > -1) then
-      begin
-        Dec(Count);
-        if (i < Count) then
-          Items[i] := Items[Count];
-
-        Result := True;
-      end;
-    end;
-
-  if Result then
-    Dec(FCount);
-end;
-
-procedure TLapeDeclCollectionDict.Clear;
-var
-  i: Integer;
-begin
-  FCount := 0;
-  for i := 0 to High(FBuckets) do
-    FBuckets[i].Count := 0;
-end;
-
-function TLapeDeclCollectionDict.Get(Name: lpString; out Decl: TLapeDeclaration): Boolean;
-var
-  Hash: UInt32;
-  i: Integer;
-begin
-  Hash := LapeHashAlpha(Name);
-
-  with FBuckets[GetBucketIndex(Hash)] do
-    for i := 0 to Count - 1 do
-      if (Items[i].FNameHash = Hash) and LapeSameString(Items[i].FName, Name) then
-      begin
-        Decl := Items[i];
-
-        Result := True;
-        Exit;
-      end;
-
-  Result := False;
-end;
-
-function TLapeDeclCollectionDict.Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration): Boolean;
-var
-  Hash: UInt32;
-  i: Integer;
-begin
-  Hash := LapeHashAlpha(Name);
-
-  with FBuckets[GetBucketIndex(Hash)] do
-    for i := 0 to Count - 1 do
-      if (Items[i].FNameHash = Hash) and LapeSameString(Items[i].FName, Name) and (Items[i] is AClass) then
-      begin
-        Decl := Items[i];
-
-        Result := True;
-        Exit;
-      end;
-
-  Result := False;
-end;
-
-function TLapeDeclCollectionDict.GetByClass(AClass: TLapeDeclarationClass): TLapeDeclArray;
-var
-  i,j,Cur: Integer;
-begin
-  SetLength(Result, FCount);
-  Cur := 0;
-
-  for i := 0 to High(FBuckets) do
-    with FBuckets[i] do
-      for j := 0 to Count - 1 do
-        if (Items[j] is AClass) then
-        begin
-          Result[Cur] := Items[j];
-          Inc(Cur);
-        end;
-
-  SetLength(Result, Cur);
-end;
-
-function TLapeDeclCollectionDict.IndexOf(Decl: TLapeDeclaration): Integer;
-begin
-  Result := -1;
-  LapeExceptionFmt(lpeInvalidDictionaryOperation, ['IndexOf']);
-end;
-
-function TLapeDeclCollectionDict.Exists(Decl: TLapeDeclaration): Boolean;
-begin
-  Result := False;
-
-  with FBuckets[GetBucketIndex(Decl.FNameHash)] do
-    if (Count > 0) then
-      Result := _IndexPointer(Items[0], Count, Decl) > -1;
-end;
-
-function TLapeDeclCollectionDict.ExportToArray: TLapeDeclArray;
-var
-  i, Cur: Integer;
-begin
-  SetLength(Result, FCount);
-  Cur := 0;
-  for i := 0 to High(FBuckets) do
-    if (FBuckets[i].Count > 0) then
-    begin
-      Move(FBuckets[i].Items[0], Result[Cur], FBuckets[i].Count * SizeOf(TLapeDeclaration));
-
-      Inc(Cur, FBuckets[i].Count);
-    end;
-
-  Assert(Cur = Length(Result));
-end;
-
-constructor TLapeDeclarationList.Create(AList: TLapeDeclCollection; ManageDeclarations: Boolean);
-begin
-  inherited Create();
-
-  if (AList = nil) then
-    AList := TLapeDeclCollection.Create();
-
-  FList := AList;
-  FreeDecls := ManageDeclarations;
-end;
-
-destructor TLapeDeclarationList.Destroy;
-begin
-  Clear();
-  if (FList <> nil) then
-    FList.Free();
-
-  inherited;
-end;
-
-function TLapeDeclarationList.IsDictionary: Boolean;
-begin
-  Result := (FList <> nil) and (FList.ClassType = TLapeDeclCollectionDict);
-end;
-
-function TLapeDeclarationList.HasParent: Boolean;
-begin
-  Result := Parent <> nil;
-end;
-
-function TLapeDeclarationList.getItemCount: Integer;
-begin
-  Result := Count;
-  if HasParent() then
-    Inc(Result, Parent.ItemCount);
-end;
-
-function TLapeDeclarationList.getCount: Integer;
-begin
-  if (FList <> nil) then
-    Result := FList.Count
-  else
-    Result := 0;
-end;
-
-function TLapeDeclarationList.IndexOf(Decl: TLapeDeclaration): Integer;
-begin
-  if (FList <> nil) then
-    Result := FList.IndexOf(Decl)
-  else
-    Result := -1;
-end;
-
-procedure TLapeDeclarationList.NameChanged(const Decl: TLapeDeclaration; const OldHash, NewHash: UInt32);
-begin
-  FList.NameChanged(Decl, OldHash, NewHash);
-end;
-
-function TLapeDeclarationList.getItem(Index: Integer): TLapeDeclaration;
-begin
-  if (FList <> nil) then
-    Result := FList[Index]
-  else
-    Result := nil;
-end;
-
 procedure TLapeDeclarationList.Clear;
-var
-  Decl: TLapeDeclaration;
 begin
-  if (FList <> nil) then
-  begin
-    if FreeDecls then
-    begin
-      ClearSubDeclarations();
+  ClearSubDeclarations();
+  ClearByClass(TLapeDeclaration);
+end;
 
-      for Decl in FList.ExportToArray() do
-      begin
-        Decl.FList := nil;
-        Decl.Free();
-      end;
+procedure TLapeDeclarationList.ClearByClass(AClass: TLapeDeclarationClass);
+var
+  i, Kept: Integer;
+begin
+  Kept := 0;
+  for i := 0 to FCount - 1 do
+    if (FItems[i] is AClass) then
+    begin
+      FItems[i].FList := nil;
+      FItems[i].Free();
+    end else
+    begin
+      FItems[Kept] := FItems[i];
+      Inc(Kept);
     end;
 
-    FList.Clear();
-  end;
+  FCount := Kept;
+  FNeedRebuild := True;
 end;
 
 procedure TLapeDeclarationList.ClearSubDeclarations;
@@ -2616,102 +2281,88 @@ begin
     TLapeManagingDeclaration(Decls[i]).ClearSubDeclarations();
 end;
 
-procedure TLapeDeclarationList.addDeclaration(Decl: TLapeDeclaration);
+procedure TLapeDeclarationList.Add(Decl: TLapeDeclaration);
 begin
-  if (FList <> nil) and (Decl <> nil) and (not HasSubDeclaration(Decl, bFalse)) then
-  begin
-    FList.Add(Decl);
-    if (Decl.DeclarationList <> nil) then
-      Decl.DeclarationList := Self
+  if (Decl = nil) or (Decl.FList = Self) then
+    Exit;
+  if (Decl.FList <> nil) then
+    Decl.FList.Extract(Decl);
+
+  if (FCount = Length(FItems)) then
+    SetLength(FItems, 4 + (Length(FItems) * 2));
+  FItems[FCount] := Decl;
+  Inc(FCount);
+  Decl.FList := Self;
+
+  if (not FNeedRebuild) then
+    if (FCount * 2 > Length(FBuckets)) then
+      FNeedRebuild := True
     else
-      Decl.FList := Self;
-  end;
+    begin
+      if (Length(FNext) < Length(FItems)) then
+        SetLength(FNext, Length(FItems));
+      AddToChain(FCount - 1);
+    end;
 end;
 
-function TLapeDeclarationList.HasSubDeclaration(Name: lpString; CheckParent: TInitBool): Boolean;
-var
-  Decl: TLapeDeclaration;
+function TLapeDeclarationList.Contains(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
 begin
-  Result := Get(Name, Decl, CheckParent);
-end;
+  Result := (Decl.FList = Self);
 
-function TLapeDeclarationList.HasSubDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
-begin
-  if (FList = nil) then
-    Exit(False);
-
-  Result := FList.Exists(Decl);
-  if (not Result) and HasParent() then
+  if (not Result) and (Parent <> nil) then
     if (CheckParent = bUnknown) then
-      Result := Parent.HasSubDeclaration(Decl, bFalse)
+      Result := Parent.Contains(Decl, bFalse)
     else if (CheckParent = bTrue) then
-      Result := Parent.HasSubDeclaration(Decl, bTrue);
+      Result := Parent.Contains(Decl, bTrue);
 end;
 
-function TLapeDeclarationList.ExportToArray: TLapeDeclArray;
-begin
-  Result := FList.ExportToArray;
-end;
-
-procedure TLapeDeclarationList.Delete(Decl: TLapeDeclaration; DoFree: Boolean);
-begin
-  if (FList <> nil) and FList.Delete(Decl) then
-    if DoFree then
-      Decl.Free()
-    else
-      Decl.FList := nil;
-end;
-
-procedure TLapeDeclarationList.Delete(AClass: TLapeDeclarationClass; DoFree: Boolean = False);
+function TLapeDeclarationList.Extract(Decl: TLapeDeclaration): TLapeDeclaration;
 var
-  ClassItems: TLapeDeclArray;
   i: Integer;
 begin
-  ClassItems := GetByClass(AClass, bFalse);
-  for i := High(ClassItems) downto 0 do
-    Delete(ClassItems[i], DoFree);
+  i := IndexOf(Decl);
+  if (i < 0) then
+    Exit(nil);
+
+  if (i < FCount - 1) then
+    Move(FItems[i + 1], FItems[i], (FCount - (i + 1)) * SizeOf(TLapeDeclaration));
+  Dec(FCount);
+  FNeedRebuild := True;
+  Decl.FList := nil;
+  Result := Decl;
 end;
 
-function TLapeDeclarationList.Get(Name: lpString; out Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
+function TLapeDeclarationList.Get(Name: lpString; out Decl: TLapeDeclaration; CheckParent: TInitBool; AClass: TLapeDeclarationClass): Boolean;
 begin
-  Result := False;
+  Decl := nil;
   if (Name = '') then
-    Exit;
+    Exit(False);
 
-  if (FList <> nil) then
-    Result := FList.Get(Name, Decl);
+  Decl := Find(Name, AClass);
+  Result := (Decl <> nil);
 
-  if (not Result) and HasParent() then
+  if (not Result) and (Parent <> nil) then
     if (CheckParent = bUnknown) then
-      Result := Parent.Get(Name, Decl, bFalse)
+      Result := Parent.Get(Name, Decl, bFalse, AClass)
     else if (CheckParent = bTrue) then
-      Result := Parent.Get(Name, Decl, bTrue);
-end;
-
-function TLapeDeclarationList.Get(Name: lpString; AClass: TLapeDeclarationClass; out Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
-begin
-  Result := False;
-  if (Name = '') then
-    Exit;
-
-  if (FList <> nil) then
-    Result := FList.Get(Name, AClass, Decl);
-
-  if (not Result) and HasParent() then
-    if (CheckParent = bUnknown) then
-      Result := Parent.Get(Name, AClass, Decl, bFalse)
-    else if (CheckParent = bTrue) then
-      Result := Parent.Get(Name, AClass, Decl, bTrue);
+      Result := Parent.Get(Name, Decl, bTrue, AClass);
 end;
 
 function TLapeDeclarationList.GetByClass(AClass: TLapeDeclarationClass; CheckParent: TInitBool): TLapeDeclArray;
+var
+  i, Cur: Integer;
 begin
-  Result := nil;
+  Cur := 0;
+  SetLength(Result, FCount);
+  for i := 0 to FCount - 1 do
+    if (FItems[i] is AClass) then
+    begin
+      Result[Cur] := FItems[i];
+      Inc(Cur);
+    end;
+  SetLength(Result, Cur);
 
-  if (FList <> nil) then
-    Result := FList.GetByClass(AClass);
-
-  if (Result = nil) and HasParent() then
+  if (Result = nil) and (Parent <> nil) then
     if (CheckParent = bUnknown) then
       Result := Parent.GetByClass(AClass, bFalse)
     else if (CheckParent = bTrue) then
@@ -2725,14 +2376,10 @@ end;
 
 procedure TLapeDeclaration.setList(AList: TLapeDeclarationList);
 begin
-  if (AList <> FList) then
-  begin
-    if (FList <> nil) then
-      FList.Delete(Self);
-    FList := AList;
-    if (AList <> nil) then
-      FList.addDeclaration(Self);
-  end;
+  if (AList <> nil) then
+    AList.Add(Self)
+  else if (FList <> nil) then
+    FList.Extract(Self);
 end;
 
 procedure TLapeDeclaration.setName(const AName: lpString);
@@ -2746,8 +2393,8 @@ begin
     FName := AName;
     FNameHash := LapeHashAlpha(FName);
 
-    if (FList <> nil) and FList.IsDictionary() then // only needed for dictionaries
-      FList.NameChanged(Self, OldHash, FNameHash);
+    if (FList <> nil) then
+      FList.NameChanged(Self, OldHash);
   end;
 end;
 
@@ -2853,17 +2500,19 @@ end;
 
 procedure TLapeManagingDeclaration.addSubDeclaration(ADecl: TLapeDeclaration);
 begin
-  FManagedDecls.addDeclaration(ADecl);
+  FManagedDecls.Add(ADecl);
 end;
 
 function TLapeManagingDeclaration.HasSubDeclaration(AName: lpString; CheckParent: TInitBool): Boolean;
+var
+  Decl: TLapeDeclaration;
 begin
-  Result := FManagedDecls.HasSubDeclaration(AName, CheckParent);
+  Result := FManagedDecls.Get(AName, Decl, CheckParent);
 end;
 
 function TLapeManagingDeclaration.HasSubDeclaration(ADecl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
 begin
-  Result := FManagedDecls.HasSubDeclaration(ADecl, CheckParent);
+  Result := FManagedDecls.Contains(ADecl, CheckParent);
 end;
 
 procedure TLapeManagingDeclaration.ClearSubDeclarations;
