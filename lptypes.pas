@@ -14,10 +14,6 @@ interface
 uses
   Classes, SysUtils;
 
-const
-  LapeCaseSensitive = {$IFDEF Lape_CaseSensitive}True{$ELSE}False{$ENDIF};
-  LapeSystemCaseSensitive = {$IFDEF Unix}True{$ELSE}False{$ENDIF};
-
 type
   PUInt8 = ^UInt8;
   PInt8 = ^Int8;
@@ -70,7 +66,7 @@ type
   PlpFloat = ^lpFloat;
 
   TVarRecArray = array of TVarRec;
-  TVarRecContainer = {$IFDEF Lape_SmallCode}packed{$ENDIF} record
+  TVarRecContainer = record
     CVar: Variant;
     case SizeInt of
       vtExtended: (CExtended: Extended);
@@ -83,7 +79,7 @@ type
   end;
   TVarRecContainerArray = array of TVarRecContainer;
 
-  TVarRecList = {$IFDEF Lape_SmallCode}packed{$ENDIF} record
+  TVarRecList = record
     Containers: TVarRecContainerArray;
     VarRecs: TVarRecArray;
   end;
@@ -106,7 +102,7 @@ type
 
   PDocPos = ^TDocPos;
   TDocPos = record
-    Line, Col: {$IFDEF Lape_SmallCode}UInt16{$ELSE}UInt32{$ENDIF};
+    Line, Col: UInt32;
     FileName: lpString;
   end;
 
@@ -120,18 +116,10 @@ type
   TCodeOffset = SizeInt;
   PCodeOffset = ^TCodeOffset;
 
-  {$IFDEF Lape_SmallCode}
-  //Means Lape can only locate up to 65kb of local variables (per stackframe)
-  TStackOffset = UInt16;
-  TFrameOffset = UInt16;
-  TPointerOffset = Int16;
-  TParamSize = UInt16;
-  {$ELSE}
   TStackOffset = NativeUInt;
   TFrameOffset = NativeUInt;
   TPointerOffset = NativeInt;
   TParamSize = NativeUInt;
-  {$ENDIF}
 
   PStackOffset = ^TStackOffset;
   PFrameOffset = ^TFrameOffset;
@@ -232,9 +220,6 @@ type
     function _Release: Integer; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
   public
     constructor Create; virtual;
-    {$IFDEF Lape_TrackObjects}
-    destructor Destroy; override;
-    {$ENDIF}
     function QueryInterface({$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
     function GetSelf: TLapeBaseClass; inline;
   end;
@@ -393,7 +378,7 @@ type
     function getSorted: Boolean; virtual;
     procedure setSorted(Sort: Boolean); virtual;
   public
-    constructor Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = LapeCaseSensitive); reintroduce; virtual;
+    constructor Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = False); reintroduce; virtual;
     destructor Destroy; override;
     procedure Clear; virtual;
 
@@ -595,7 +580,6 @@ type
 
     FName: lpString;
     FNameHash: UInt32;
-    FNameLapeCase: lpString;
 
     FHints: TLapeDeclarationHints;
 
@@ -762,9 +746,10 @@ var
     @highUInt8, @highInt8, @highUInt16, @highInt16, @highUInt32, @highInt32, @highUInt64, @highInt64
   );
 
-function LapeCase(const Str: lpString): lpString; {$IFDEF Lape_Inline}inline;{$ENDIF}
-function LapeHash(Data: Pointer; Len: UInt32; const Seed: UInt32 = 0): UInt32; overload;
-function LapeHash(const Str: lpString): UInt32; overload; {$IFDEF Lape_Inline}inline;{$ENDIF}
+// Names are compared ignoring the case of A..Z only. These hash, lower and compare them without making a copy.
+function LapeHashAlpha(const Str: lpString): UInt32; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function LapeLowerCase(const Str: lpString): lpString; {$IFDEF Lape_Inline}inline;{$ENDIF}
+function LapeSameString(const A, B: lpString): Boolean; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function LapeTypeToString(Token: ELapeBaseType): lpString;
 function LapeOperatorToString(Token: EOperator): lpString;
 function LapeMethodDefToString(Value: EMethodDef): lpString;
@@ -797,68 +782,81 @@ procedure _Reverse32(const Arr: PByte; const Len: SizeInt);
 procedure _Reverse64(const Arr: PByte; const Len: SizeInt);
 procedure _Reverse(const Arr: PByte; const ElSize, Len: SizeInt);
 
-{$IFDEF Lape_TrackObjects}
-var
-  lpgCounter: Integer;
-  lpgList: TList;
-{$ENDIF}
-
 implementation
 
 uses
   typinfo, variants, {$IFNDEF FPC}Generics.Defaults,{$ENDIF}
   lpmessages;
 
-function LapeCase(const Str: lpString): lpString;
-begin
-  {$IFDEF Lape_CaseSensitive}
-  Result := Str;
-  {$ELSE}
-  Result := LowerCase(Str);
-  {$ENDIF}
-end;
-
-//MurMurHas2 by Tommi Prami & optimizations by Patrick van Logchem
-function LapeHash(Data: Pointer; Len: UInt32; const Seed: UInt32 = 0): UInt32;
-const
-  cM: UInt32 = $5BD1E995;
-  cR: UInt32 = 24;
+function LapeHashAlpha(const Str: lpString): UInt32;
 var
-  i, k: UInt32;
+  P, Last: PlpChar;
+  c: UInt32;
 begin
   {$UNDEF REDO_Q}{$IFOPT Q+}{$Q-}{$DEFINE REDO_Q}{$ENDIF}
   {$UNDEF REDO_R}{$IFOPT R+}{$R-}{$DEFINE REDO_R}{$ENDIF}
-  Result := Seed xor Len;
-  for i := 1 to Len div SizeOf(UInt32) do
+  Result := $811C9DC5;
+  P := PlpChar(Str);
+  Last := P + Length(Str);
+  while (P < Last) do
   begin
-    k := PUInt32(Data)^ * cM;
-    Result := (Result * cM) xor ((k xor (k shr cR)) * cM);
-    Inc(PtrUInt(Data), SizeOf(UInt32));
+    c := Ord(P^);
+    if (c >= Ord('a')) and (c <= Ord('z')) then
+      Dec(c, Ord('a') - Ord('A'));
+    Result := (Result xor c) * $01000193;
+    Inc(P);
   end;
-
-  Len := Len and 3;
-  if (Len > 0) then
-  begin
-    if (Len >= SizeOf(UInt16)) then
-    begin
-      k := PUInt16(Data)^;
-      if (Len > SizeOf(UInt16)) then
-        k := k + (UInt32(PUInt8(PtrUInt(Data) + SizeOf(UInt16))^) shl 16);
-    end
-    else
-      k := PUInt8(Data)^;
-    Result := (Result xor k) * cM;
-  end;
-
-  Result := (Result xor (Result shr 13)) * cM;
-  Result := (Result xor (Result shr 15));
   {$IFDEF REDO_Q}{$Q+}{$ENDIF}
   {$IFDEF REDO_R}{$R+}{$ENDIF}
 end;
 
-function LapeHash(const Str: lpString): UInt32;
+function LapeLowerCase(const Str: lpString): lpString;
+var
+  P, Last: PlpChar;
 begin
-  Result := LapeHash(PChar(Str), Length(Str) * SizeOf(lpChar));
+  P := PlpChar(Str);
+  Last := P + Length(Str);
+  while (P < Last) and ((P^ < 'A') or (P^ > 'Z')) do
+    Inc(P);
+  if (P = Last) then
+    Exit(Str);
+
+  SetString(Result, PlpChar(Str), Length(Str));
+  P := PlpChar(Result);
+  Last := P + Length(Result);
+  while (P < Last) do
+  begin
+    if (P^ >= 'A') and (P^ <= 'Z') then
+      P^ := lpChar(Ord(P^) + (Ord('a') - Ord('A')));
+    Inc(P);
+  end;
+end;
+
+function LapeSameString(const A, B: lpString): Boolean;
+var
+  PA, PB, Last: PlpChar;
+  c: UInt32;
+begin
+  if (Pointer(A) = Pointer(B)) then
+    Exit(True);
+  if (Length(A) <> Length(B)) then
+    Exit(False);
+
+  PA := PlpChar(A);
+  PB := PlpChar(B);
+  Last := PA + Length(A);
+  while (PA < Last) do
+  begin
+    if (PA^ <> PB^) then
+    begin
+      c := Ord(PA^) or $20;
+      if (c <> (Ord(PB^) or $20)) or (c < Ord('a')) or (c > Ord('z')) then
+        Exit(False);
+    end;
+    Inc(PA);
+    Inc(PB);
+  end;
+  Result := True;
 end;
 
 function LapeTypeToString(Token: ELapeBaseType): lpString;
@@ -1393,28 +1391,7 @@ end;
 constructor TLapeBaseClass.Create;
 begin
   inherited;
-  {$IFDEF Lape_TrackObjects}
-  Inc(lpgCounter);
-  lpgList.Add(Pointer(Self));
-  if (Self is TLapeDeclaration) and (TLapeDeclaration(Self).Name <> '') then
-    WriteLn('New(', ClassName, '::', TLapeDeclaration(Self).Name, ') ', lpgCounter, ' -- [',  PtrInt(Self), ']')
-  else
-    WriteLn('New(', ClassName, ') ', lpgCounter, ' -- [',  PtrInt(Self), ']');
-  {$ENDIF}
 end;
-
-{$IFDEF Lape_TrackObjects}
-destructor TLapeBaseClass.Destroy;
-begin
-  Dec(lpgCounter);
-  lpgList.Delete(lpgList.IndexOf(Pointer(Self)));
-  if (Self is TLapeDeclaration) and (TLapeDeclaration(Self).Name <> '') then
-    WriteLn('Free(', ClassName, '::', TLapeDeclaration(Self).Name, ') ', lpgCounter, ' -- [',  PtrInt(Self), ']')
-  else
-    WriteLn('Free(', ClassName, ') ', lpgCounter, ' -- [',  PtrInt(Self), ']');
-  inherited;
-end;
-{$ENDIF}
 
 function TLapeBaseClass.QueryInterface({$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
 begin
@@ -1881,7 +1858,7 @@ begin
   Assert(FHashList.Count = Count);
 
   Item := CaseSens(Item);
-  Result := FHashList.Add(LapeHash(Item));
+  Result := FHashList.Add(LapeHashAlpha(Item));
 
   if (Result > -1) then
   try
@@ -1918,7 +1895,7 @@ begin
     Exit(-1);
 
   Item := CaseSens(Item);
-  Result := FHashList.IndexOf(LapeHash(Item), Lo, Hi);
+  Result := FHashList.IndexOf(LapeHashAlpha(Item), Lo, Hi);
 
   if (Result > -1) and (FItems[Result] <> Item) then
     Result := IndexOf(Item, Result + 1, Hi);
@@ -2004,7 +1981,7 @@ begin
   FStringList.Sorted := Sort;
 end;
 
-constructor TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = LapeCaseSensitive);
+constructor TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = False);
 begin
   inherited Create();
 
@@ -2281,11 +2258,10 @@ begin
   if (FCount = 0) then
     Exit;
 
-  Name := LapeCase(Name);
-  Hash := LapeHash(Name);
+  Hash := LapeHashAlpha(Name);
 
   for i := 0 to FCount - 1 do
-    if (FItems[i].FNameHash = Hash) and (FItems[i].FNameLapeCase = Name) then
+    if (FItems[i].FNameHash = Hash) and LapeSameString(FItems[i].FName, Name) then
     begin
       Decl := FItems[i];
       Result := True;
@@ -2302,11 +2278,10 @@ begin
   if (FCount = 0) then
     Exit;
 
-  Name := LapeCase(Name);
-  Hash := LapeHash(Name);
+  Hash := LapeHashAlpha(Name);
 
   for i := 0 to FCount - 1 do
-    if (FItems[i].FNameHash = Hash) and (FItems[i].FNameLapeCase = Name) and (FItems[i] is AClass) then
+    if (FItems[i].FNameHash = Hash) and LapeSameString(FItems[i].FName, Name) and (FItems[i] is AClass) then
     begin
       Decl := FItems[i];
       Result := True;
@@ -2458,12 +2433,11 @@ var
   Hash: UInt32;
   i: Integer;
 begin
-  Name := LapeCase(Name);
-  Hash := LapeHash(Name);
+  Hash := LapeHashAlpha(Name);
 
   with FBuckets[GetBucketIndex(Hash)] do
     for i := 0 to Count - 1 do
-      if (Items[i].FNameHash = Hash) and (Items[i].FNameLapeCase = Name) then
+      if (Items[i].FNameHash = Hash) and LapeSameString(Items[i].FName, Name) then
       begin
         Decl := Items[i];
 
@@ -2479,12 +2453,11 @@ var
   Hash: UInt32;
   i: Integer;
 begin
-  Name := LapeCase(Name);
-  Hash := LapeHash(Name);
+  Hash := LapeHashAlpha(Name);
 
   with FBuckets[GetBucketIndex(Hash)] do
     for i := 0 to Count - 1 do
-      if (Items[i].FNameHash = Hash) and (Items[i].FNameLapeCase = Name) and (Items[i] is AClass) then
+      if (Items[i].FNameHash = Hash) and LapeSameString(Items[i].FName, Name) and (Items[i] is AClass) then
       begin
         Decl := Items[i];
 
@@ -2705,7 +2678,6 @@ begin
   if (Name = '') then
     Exit;
 
-  Name := LapeCase(Name);
   if (FList <> nil) then
     Result := FList.Get(Name, Decl);
 
@@ -2722,7 +2694,6 @@ begin
   if (Name = '') then
     Exit;
 
-  Name := LapeCase(Name);
   if (FList <> nil) then
     Result := FList.Get(Name, AClass, Decl);
 
@@ -2773,8 +2744,7 @@ begin
     OldHash := FNameHash;
 
     FName := AName;
-    FNameLapeCase := LapeCase(FName);
-    FNameHash := LapeHash(FNameLapeCase);
+    FNameHash := LapeHashAlpha(FName);
 
     if (FList <> nil) and FList.IsDictionary() then // only needed for dictionaries
       FList.NameChanged(Self, OldHash, FNameHash);
@@ -2900,13 +2870,6 @@ procedure TLapeManagingDeclaration.ClearSubDeclarations;
 begin
   FManagedDecls.Clear();
 end;
-
-{$IFDEF Lape_TrackObjects}
-initialization
-  lpgList := TList.Create();
-finalization
-  lpgList.Free();
-{$ENDIF}
 
 end.
 

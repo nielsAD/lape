@@ -1262,15 +1262,9 @@ begin
 
   if Initialize and (Size > 0) then
   begin
-    {$IFDEF Lape_SmallCode}
-    //FPtr := AllocMem(Size);
-    FBasePtr := AllocMem(Size + 4);
-    FPtr := {$IFDEF FPC}Align(FBasePtr, 4){$ELSE}Pointer((PtrUInt(FBasePtr) + 3) and not 3){$ENDIF};
-    {$ELSE}
     //Assure aligned memory
     FBasePtr := AllocMem(Size + 16);
     FPtr := {$IFDEF FPC}Align(FBasePtr, 16){$ELSE}Pointer((PtrUInt(FBasePtr) + 15) and not 15){$ENDIF};
-    {$ENDIF}
   end;
 end;
 
@@ -2222,7 +2216,7 @@ end;
 
 function TLapeType_Pointer.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
 begin
-  if (LapeCase(lpString(Str)) = 'nil') then
+  if LapeSameString(lpString(Str), 'nil') then
     Result := NewGlobalVar(nil, AName, ADocPos)
   else
     Result := NewGlobalVar(Pointer(StrToInt64(string(Str))), AName, ADocPos);
@@ -3470,7 +3464,7 @@ procedure TLapeStackInfo.addDeclaration(Decl: TLapeDeclaration);
 begin
   if (Decl <> nil) then
   begin
-    if FList.Exists(Decl) or ((Decl.Name <> '') and hasDeclaration(Decl.Name, bTrue, True)) or (Pos(LapeCase('|'+Decl.Name+'|'), LapeReservedLocals) > 0) then
+    if FList.Exists(Decl) or ((Decl.Name <> '') and hasDeclaration(Decl.Name, bTrue, True)) or (Pos(LapeLowerCase('|'+Decl.Name+'|'), LapeReservedLocals) > 0) then
       LapeExceptionFmt(lpeDuplicateDeclaration, [Decl.Name]);
 
     FList.Add(Decl);
@@ -4401,7 +4395,7 @@ begin
 end;
 
 initialization
-  LapeReservedLocals := LapeCase(LapeReservedLocals);
+  LapeReservedLocals := LapeLowerCase(LapeReservedLocals);
   EmptyStackInfo := TLapeEmptyStack.Create();
 finalization
   EmptyStackInfo.Free();
