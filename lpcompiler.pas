@@ -1490,11 +1490,7 @@ begin
   addBaseDefine('Lape');
   addBaseDefine('Sesquipedalian');
 
-  {$IFDEF Lape_CaseSensitive}
-  addBaseDefine('Lape_CaseSensitive');
-  {$ELSE}
   addBaseDefine('Lape_CaseInsensitive');
-  {$ENDIF}
   {$IFDEF Lape_PascalLabels}
   addBaseDefine('Lape_PascalLabels');
   {$ELSE}
@@ -2497,7 +2493,7 @@ function TLapeCompiler.ParseMethodHeader(out Name: lpString; addToScope: Boolean
     if addToScope then
       if (FStackInfo = nil) then
         LapeException(lpeImpossible, Tokenizer.DocPos)
-      else if (LapeCase(Name) = LapeCase(AVar)) or hasDeclaration(AVar, True) then
+      else if LapeSameString(Name, AVar) or hasDeclaration(AVar, True) then
         LapeExceptionFmt(lpeDuplicateDeclaration, [AVar], Tokenizer.DocPos)
       else
       begin
@@ -4694,7 +4690,7 @@ begin
 
   FIncludes := TStringList.Create();
   FIncludes.Duplicates := dupIgnore;
-  FIncludes.CaseSensitive := {$IFDEF DARWIN}False{$ELSE}LapeSystemCaseSensitive{$ENDIF};
+  FIncludes.CaseSensitive := {$IF DEFINED(Unix) and not DEFINED(DARWIN)}True{$ELSE}False{$ENDIF}; // As the file system is
   FConditionalStack := TLapeConditionalStack.Create(0);
 
   FOnHandleDirective := nil;
