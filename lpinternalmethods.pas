@@ -2558,8 +2558,7 @@ end;
 function TLapeTree_InternalMethod_Objectify.Compile(var Offset: Integer): TResVar;
 var
   Method: TLapeGlobalVar;
-  Param: TResVar;
-  _Method, _Callback: TResVar;
+  Callback: TResVar;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -2572,63 +2571,36 @@ begin
   with FCompiler['_Objectify'].VarType as TLapeType_OverloadedMethod do
     Method := OnFunctionNotFound(TLapeType_OverloadedMethod(GetSelf()), TLapeType_Method(resType()));
 
-  Result := _ResVar.New(Method);
+  // The callback itself goes in Self, so each result stands on its own.
+  Callback := FParams[0].Compile(Offset);
+  Callback.VarType := FCompiler.getBaseType(ltPointer);
 
-  Param := FParams[0].Compile(Offset);
+  Result := _ResVar.New(FCompiler.getTempVar(Method.VarType));
+  Result.isConstant := False;
 
-  if (Param.VarPos.MemPos = mpGlobal) then
-  begin
-    if (Param.VarPos.GlobalVar.Ptr = nil) then
-      LapeException(lpeImpossible, DocPos);
+  with TLapeTree_Operator.Create(op_Assign, Self) do
+  try
+    Left := TLapeTree_ResVar.Create(Result, Self);
+    Right := TLapeTree_GlobalVar.Create(Method, Self);
 
-    PMethod(Method.Ptr)^.Data := Param.VarPos.GlobalVar.Ptr;
-  end else
-  begin
-    _Callback := _ResVar.New(FCompiler.getTempVar(ltPointer));
-    _Callback.isConstant := False;
+    Compile(Offset);
+  finally
+    Free();
+  end;
 
-    with TLapeTree_Operator.Create(op_Assign, Self) do
-    try
-      Left := TLapeTree_ResVar.Create(_Callback, Self);
-      Right := TLapeTree_ResVar.Create(Param, Self);
-
-      Compile(Offset);
-    finally
-      Free();
+  with TLapeTree_Operator.Create(op_Assign, Self) do
+  try
+    Left := TLapeTree_Operator.Create(op_Dot, Self);
+    with Left as TLapeTree_Operator do
+    begin
+      Left := TLapeTree_ResVar.Create(Result, Self);
+      Right := TLapeTree_String.Create('Self', Self);
     end;
+    Right := TLapeTree_ResVar.Create(Callback, Self);
 
-    Result.isConstant := False;
-
-    with TLapeTree_Operator.Create(op_Deref, Self) do
-    try
-      Left := TLapeTree_Operator.Create(op_Addr, Self);
-      with Left as TLapeTree_Operator do
-        Left := TLapeTree_ResVar.Create(Result, Self);
-
-      _Method := Compile(Offset);
-    finally
-      Free();
-    end;
-
-    with TLapeTree_Operator.Create(op_Assign, Self) do
-    try
-      Left := TLapeTree_Operator.Create(op_Dot, Self);
-      with Left as TLapeTree_Operator do
-      begin
-        Left := TLapeTree_ResVar.Create(_Method, Self);
-        Right := TLapeTree_String.Create('Self', Self);
-      end;
-
-      Right := TLapeTree_Operator.Create(op_Addr, Self);
-      with Right as TLapeTree_Operator do
-        Left := TLapeTree_ResVar.Create(_Callback, Self);
-
-      Compile(Offset);
-    finally
-      Free();
-    end;
-
-    Result.isConstant := True;
+    Compile(Offset);
+  finally
+    Free();
   end;
 end;
 

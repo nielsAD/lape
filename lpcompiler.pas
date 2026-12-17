@@ -557,7 +557,7 @@ var
   Method: TLapeTree_Method;
   Invoke: TLapeTree_Invoke;
   Assignment: TLapeTree_Operator;
-  Callback: TResVar;
+  Callback: TLapeTree_Cast;
   i: Int32;
   AType: TLapeType_MethodOfObject;
 begin
@@ -575,10 +575,13 @@ begin
     Method := TLapeTree_Method.Create(Result, FStackInfo, Self);
     Method.Statements := TLapeTree_StatementList.Create(Method);
 
-    Callback := _ResVar.New(FStackInfo.addSelfVar(lptConstRef, getGlobalType('ConstPointer')));
-    Callback.VarType := addManagedType(TLapeType_Method.Create(AType));
+    // Self (the Data half of the method) is the callback itself, so it is @Self.
+    Callback := TLapeTree_Cast.Create(Self);
+    Callback.CastTo := TLapeTree_VarType.Create(addManagedType(TLapeType_Method.Create(AType)), Self);
+    Callback.Param := TLapeTree_Operator.Create(op_Addr, Self);
+    TLapeTree_Operator(Callback.Param).Left := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addSelfVar(lptConstRef, getGlobalType('ConstPointer'))), Self);
 
-    Invoke := TLapeTree_Invoke.Create(TLapeTree_ResVar.Create(Callback, Self), Self);
+    Invoke := TLapeTree_Invoke.Create(Callback, Self);
     for i := 0 to AType.Params.Count - 1 do
       Invoke.addParam(TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(AType.Params[i].ParType, AType.Params[i].VarType)), Self));
 
