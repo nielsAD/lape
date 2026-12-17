@@ -419,7 +419,7 @@ begin
       else
       begin
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := FCompiler.getArgsVar(3);
+        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
@@ -458,7 +458,7 @@ begin
         Assert(op in [op_cmp_Equal, op_cmp_NotEqual]);
 
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := FCompiler.getArgsVar(3);
+        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
         FCompiler.setArg(tmpVar, 0, Left, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Offset, @Self._DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);

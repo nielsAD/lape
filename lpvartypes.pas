@@ -568,13 +568,13 @@ type
 
   TLapeCodeEmitter = class(TLapeCodeEmitterBase)
   public
-    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallScript(ACodePos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
 
-    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
-    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedProc(AMemPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer; overload;
+    function _CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer; overload;
 
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; var Offset: Integer; Pos: PDocPos = nil): Integer; overload; virtual;
     function _JmpRIf(Jmp: TCodeOffset; Cond: TResVar; Pos: PDocPos = nil): Integer; overload; virtual;
@@ -596,6 +596,7 @@ type
     FGlobalDeclarations: TLapeDeclarationList;
     FManagedDeclarations: TLapeDeclarationList;
     FCachedDeclarations: array[ELapeBaseType] of TLapeVarMap;
+    FArgsBlockTypes: array of TLapeType; // The types of blocks of arguments, one per size
 
     FBaseOptions: ECompilerOptionsSet;
     FBaseOptions_PackRecords: UInt8;
@@ -643,8 +644,7 @@ type
     procedure getDestVar(var Dest, Res: TResVar; Op: EOperator); virtual;
     function getTempVar(VarType: ELapeBaseType): TLapeTempVar; overload; virtual;
     function getTempVar(VarType: TLapeType): TLapeTempVar; overload; virtual;
-    function getArgsVar(Count: Integer): TResVar; virtual;
-    function getValueArgsVar(Size: Integer): TResVar; virtual;
+    function getArgsBlock(Size: Integer): TResVar; virtual;
     procedure setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil); virtual;
 
     function getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
@@ -3617,7 +3617,7 @@ begin
   LapeException(lpeImpossible);
 end;
 
-function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(ACodePos.HasType());
 
@@ -3630,7 +3630,7 @@ begin
   end;
 end;
 
-function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3638,7 +3638,7 @@ begin
   Result := _CallScript(ACodePos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 begin
   Assert(AMemPos.HasType());
 
@@ -3651,7 +3651,7 @@ begin
   end;
 end;
 
-function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedProc(AMemPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3659,7 +3659,7 @@ begin
   Result := _CallImportedProc(AMemPos, AParamSize, AArgs, Offset, Pos);
 end;
 
-function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; var Offset: Integer; Pos: PDocPos = nil): Integer;
 var
   e: Boolean;
   MVOffset, RVOffset: TFrameOffset;
@@ -3706,7 +3706,7 @@ begin
   end;
 end;
 
-function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: UInt16; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
+function TLapeCodeEmitter._CallImportedFunc(AMemPos, AResPos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; Pos: PDocPos = nil): Integer;
 var
   Offset: Integer;
 begin
@@ -3956,6 +3956,7 @@ begin
   FManagedDeclarations.ClearByClass(TLapeType_OverloadedMethod);
   FGlobalDeclarations.Clear();
   FManagedDeclarations.Clear();
+  FArgsBlockTypes := nil;
   for BaseType in LapeBaseTypes do
   begin
     FCachedDeclarations[BaseType].Clear();
@@ -4258,26 +4259,23 @@ begin
 end;
 
 
-function TLapeCompilerBase.getArgsVar(Count: Integer): TResVar;
+// A call's block of arguments, Size bytes, as an array of bytes. An imported method's holds pointers to them. A script
+// method's holds its by-value params as values, assigned into it, which needs it zeroed: the runner zeroes the frame
+// on entry, and CallScript zeroes the block once it has moved it to the new frame. Its type is made once per size.
+function TLapeCompilerBase.getArgsBlock(Size: Integer): TResVar;
 var
   Range: TLapeRange;
+  i: Integer;
 begin
-  Range.Lo := 0;
-  Range.Hi := Count - 1;
-  Result := _ResVar.New(getTempVar(addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltPointer), Self))));
-end;
+  for i := 0 to High(FArgsBlockTypes) do
+    if (FArgsBlockTypes[i].Size = Size) then
+      Exit(_ResVar.New(getTempVar(FArgsBlockTypes[i])));
 
-// A script method's block of arguments, Size bytes: by-value params are written into it as values, which needs it to
-// start zeroed. The frame is zeroed on entry, and CallScript zeroes the block once it has moved it to the new frame. Its
-// type is an array of bytes, so a block of pointers for an imported method (getArgsVar) is never reused for it.
-function TLapeCompilerBase.getValueArgsVar(Size: Integer): TResVar;
-var
-  Range: TLapeRange;
-begin
   Range.Lo := 0;
   Range.Hi := Size - 1;
-  Result := _ResVar.New(getTempVar(addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltUInt8), Self))));
-  FStackInfo.ForceInitialization := True;
+  SetLength(FArgsBlockTypes, Length(FArgsBlockTypes) + 1);
+  FArgsBlockTypes[High(FArgsBlockTypes)] := addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltUInt8), Self));
+  Result := _ResVar.New(getTempVar(FArgsBlockTypes[High(FArgsBlockTypes)]));
 end;
 
 procedure TLapeCompilerBase.setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; var Offset: Integer; Pos: PDocPos = nil);

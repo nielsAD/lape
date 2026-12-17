@@ -1151,7 +1151,7 @@ begin
         Left.VarType := Self;
 
         IndexHigh := FCompiler.getConstant(Size, ltSizeInt);
-        tmpVar := FCompiler.getArgsVar(3);
+        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
         FCompiler.setArg(tmpVar, 0, Right, True, Offset, Pos);
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, Pos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), _ResVar.New(IndexHigh), True, Offset, Pos);

@@ -2240,7 +2240,7 @@ var
   IdentVar: TResVar;
   Header: TLapeType_Method;
   Args: TResVar;
-  ArgPos: Integer;
+  ArgsOffset, ArgPos: Integer;
   ParamVars: TResVarArray;
   SelfCopy: TResVar;
   Temps: TResVarArray;
@@ -2414,11 +2414,7 @@ var
       AddArg(Result, Self._DocPos);
     end;
 
-    Assert(ArgPos = Header.ParamSize);
-    if (Header.ParamSize = 0) then
-      FCompiler.Emitter._CallScript(IdentVar, 0, 0, Offset, @Self._DocPos)
-    else
-      FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
+    FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, ArgsOffset, Offset, @Self._DocPos);
   end;
 
   // An imported method gets the block as its PParamArray, and a function's Result apart: where the call's value goes
@@ -2432,7 +2428,7 @@ var
     if (Header.Res = nil) then
     begin
       Dest := NullResVar;
-      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
+      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, ArgsOffset, Offset, @Self._DocPos);
       Exit;
     end;
 
@@ -2455,21 +2451,33 @@ var
       end;
     end;
 
-    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, Args.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
+    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, ArgsOffset, Offset, @Self._DocPos);
   end;
 
   function DoMethod(var Vars: TResVarArray; IsScriptMethod: Boolean): TResVar;
   var
-    i: Integer;
+    i, Size: Integer;
   begin
     Assert(Length(Vars) = Header.Params.Count);
 
-    if IsScriptMethod and (Header.ParamSize = 0) then
-      Args := NullResVar
-    else if IsScriptMethod then
-      Args := FCompiler.getValueArgsVar(Header.ParamSize)
+    if IsScriptMethod then
+      Size := Header.ParamSize
     else
-      Args := FCompiler.getArgsVar(Header.Params.Count + 1);
+    begin
+      // A pointer to each param, and to Self. An imported function's Result is passed apart.
+      Size := Header.Params.Count * SizeOf(Pointer);
+      if (Header is TLapeType_MethodOfObject) then
+        Size := Size + SizeOf(Pointer);
+    end;
+
+    // A call without arguments has no block
+    Args := NullResVar;
+    ArgsOffset := 0;
+    if (Size > 0) then
+    begin
+      Args := FCompiler.getArgsBlock(Size);
+      ArgsOffset := Args.VarPos.LocalVar.Offset;
+    end;
     ArgPos := 0;
 
     if (Header is TLapeType_MethodOfObject) then
@@ -2480,6 +2488,7 @@ var
       Result := CallScriptMethod()
     else
       Result := CallImportedMethod();
+    Assert(ArgPos = Size);
 
     for i := 0 to High(Temps) do
       if Temps[i].VarType.NeedFinalization then
