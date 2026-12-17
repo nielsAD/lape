@@ -313,9 +313,6 @@ begin
     Exit;
  AssertFFILoaded();
 
-  if (fsiNative in Initialize) or (fsiLapify in Initialize) or (fsiExternal in Initialize) then
-    Compiler.Options := Compiler.Options + [lcoInitExternalResult];
-
   if (fsiNative in Initialize) or (fsiNatify in Initialize) or (fsiLapify in Initialize) then
   begin
     s := '';

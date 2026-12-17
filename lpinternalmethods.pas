@@ -391,12 +391,7 @@ begin
   if (Branch = nil) then
     LapeException(lpeCannotFallthrough, DocPos);
 
-  FCompiler.Emitter.FullEmit := False;
-  try
-    Branch.addFallThroughStatement(FCompiler.Emitter._JmpSafeR(0, Offset, @_DocPos), @_DocPos);
-  finally
-    FCompiler.Emitter.FullEmit := True;
-  end;
+  Branch.addFallThroughStatement(FCompiler.Emitter._JmpSafeR(0, Offset, @_DocPos), @_DocPos);
 end;
 
 function TLapeTree_InternalMethod_IndexOf.resType: TLapeType;

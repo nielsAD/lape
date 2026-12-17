@@ -21,8 +21,7 @@ type
   TLapeCodeEmitterBase = class(TLapeBaseClass)
   protected
   type
-    // A code position stored outside the code (a method's start), moved by adjustCodePointers when code before it is
-    // deleted. Name is the method's name, for stack traces.
+    // A code position stored outside the code (a method's start), and the method's name, for stack traces.
     TCodePointer = record
       Ptr: PCodePos;
       Name: lpString;
@@ -67,17 +66,11 @@ type
     procedure setCodeDocPos(CodeOffset: Integer; Pos: PDocPos);
     function GetCodePointerName(CodePos: TCodePos): lpString;
   public
-    FullEmit: Boolean;
-
     constructor Create; override;
     destructor Destroy; override;
     procedure Reset; virtual;
 
     function addCodePointer(p: PCodePos; Name: lpString = ''): Integer; virtual;
-    procedure adjustCodePointers(Pos, Offset: Integer); virtual;
-
-    procedure Delete(StartOffset, Len: Integer); overload; virtual;
-    procedure Delete(StartOffset, Len: Integer; var Offset: Integer); overload; virtual;
 
     procedure EnsureCodeGrowth(Len: Integer); virtual;
     function getCodeOffset(Offset: Integer): Integer; virtual;
@@ -353,7 +346,6 @@ constructor TLapeCodeEmitterBase.Create;
 begin
   inherited;
 
-  FullEmit := True;
   Reset();
 end;
 
@@ -386,45 +378,6 @@ begin
   FCodePointers[FCodePointerCount].Name := Name;
   Result := FCodePointerCount;
   Inc(FCodePointerCount);
-end;
-
-procedure TLapeCodeEmitterBase.adjustCodePointers(Pos, Offset: Integer);
-var
-  i: Integer;
-begin
-  for i := 0 to FCodePointerCount - 1 do
-    if (Integer(FCodePointers[i].Ptr^) > Pos) then
-      Inc(FCodePointers[i].Ptr^, Offset);
-end;
-
-procedure TLapeCodeEmitterBase.Delete(StartOffset, Len: Integer);
-var
-  i, Kept: Integer;
-begin
-  if (Len <= 0) or (StartOffset < 0) or (StartOffset + Len > FCodeCur) then
-    Exit;
-  for i := StartOffset + Len to FCodeCur - 1 do
-    FCode[i - Len] := FCode[i];
-
-  Dec(FCodeCur, Len);
-  adjustCodePointers(StartOffset, -Len);
-
-  findCodeDocPos(StartOffset, Kept);
-  for i := Kept to FCodeDocPosCount - 1 do
-    if (FCodeDocPos[i].CodeOffset >= StartOffset + Len) then
-    begin
-      FCodeDocPos[Kept].CodeOffset := FCodeDocPos[i].CodeOffset - Len;
-      FCodeDocPos[Kept].DocPos := FCodeDocPos[i].DocPos;
-      Inc(Kept);
-    end;
-  FCodeDocPosCount := Kept;
-end;
-
-procedure TLapeCodeEmitterBase.Delete(StartOffset, Len: Integer; var Offset: Integer);
-begin
-  Delete(StartOffset, Len);
-  if (Offset > StartOffset) then
-    Dec(Offset, Len);
 end;
 
 procedure TLapeCodeEmitterBase.EnsureCodeGrowth(Len: Integer);

@@ -2439,15 +2439,12 @@ var
         FDest := VarResVar;
       FCompiler.getDestVar(FDest, Result, op_Unknown);
 
-      if (lcoInitExternalResult in FCompilerOptions) then
-      begin
-        wasConstant := not Result.Writeable;
-        if wasConstant then
-          Result.Writeable := True;
-        FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
-        if wasConstant then
-          Result.Writeable := False;
-      end;
+      wasConstant := not Result.Writeable;
+      if wasConstant then
+        Result.Writeable := True;
+      FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+      if wasConstant then
+        Result.Writeable := False;
     end;
 
     FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, ArgsOffset, Offset, @Self._DocPos);
@@ -2509,9 +2506,7 @@ var
       Free();
     end;
 
-    FCompiler.Emitter.FullEmit := False;
     IfJump := FCompiler.Emitter._JmpRIfNot(0, IsScriptMethod, Offset, @_DocPos);
-    FCompiler.Emitter.FullEmit := True;
 
     ScriptParamVars := Copy(ParamVars);
     ScriptResult := DoMethod(ScriptParamVars, True);
@@ -2540,7 +2535,7 @@ begin
   CheckHints(IdentVar.VarType, @IdentExpr._DocPos);
   Header := TLapeType_Method(IdentVar.VarType);
 
-  if (lcoInitExternalResult in FCompilerOptions) then
+  if (Header.BaseType <> ltScriptMethod) then
     Dest := NullResVar;
 
   // A nested method's implicit params (its outer method's variables) come first, and the call never gives them
@@ -3912,9 +3907,7 @@ begin
   if (not ConditionVar.HasType) then
     LapeException(lpeInvalidCondition, [FCondition, Self]);
 
-  FCompiler.Emitter.FullEmit := False;
   if_o := FCompiler.Emitter._JmpRIfNot(0, ConditionVar, Offset, @_DocPos);
-  FCompiler.Emitter.FullEmit := True;
 
   if (FBody <> nil) or (FElse = nil) then
   begin
@@ -4076,23 +4069,17 @@ begin
       LapeException(lpeInvalidEvaluation, DocPos);
 
     CompareVars[i] := CompareVar;
-    FCompiler.Emitter.FullEmit := False;
-
     if (i = High(Values)) then
       JumpOffsets[i] := FCompiler.Emitter._JmpRIfNot(0, CompareVar, Offset, @_DocPos) // IF NOT: Jump past statement
     else
       JumpOffsets[i] := FCompiler.Emitter._JmpRIf(0, CompareVar, Offset, @_DocPos);   // IF: Jump to statement
-
-    FCompiler.Emitter.FullEmit := True;
   end;
 
   FBodyOffset := Offset;
   if (FStatement <> nil) then
     Result := FStatement.Compile(Offset);
 
-  FCompiler.Emitter.FullEmit := False;
   FCaseEndJump := FCompiler.Emitter._JmpR(0, Offset, @_DocPos); // Jump to case statement end. Set after branches are compiled.
-  FCompiler.Emitter.FullEmit := True;
 
   for i := 0 to High(JumpOffsets) do
     if (i = High(JumpOffsets)) then
@@ -4686,9 +4673,7 @@ begin
   Result := NullResVar;
   Assert((FExcept <> nil) or (FFinally <> nil));
 
-  FCompiler.Emitter.FullEmit := False;
   o_try := FCompiler.Emitter._EnterTry(0, 0, 0, Offset, @_DocPos);
-  FCompiler.Emitter.FullEmit := True;
 
   if (FBody <> nil) then
     FBody.CompileToTempVar(Offset, Result);

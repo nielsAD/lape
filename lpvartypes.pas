@@ -34,7 +34,6 @@ type
     lcoArrayHelpers,                   //
     lcoInheritableRecords,             //
     lcoRelativeFileNames,              //
-    lcoInitExternalResult,             // Ensure empty result for external calls (useful for ffi)
     lcoMethodDeclarationParentheses    // {$METHODDECLARATIONPARENTHESES}  Require method declarations to have () if no parameters.
   );
   ECompilerOptionsSet = set of ECompilerOption;
@@ -364,7 +363,6 @@ type
     function getSize: SizeInt; override;
     function getAsString: lpString; override;
     function getParamSize: SizeInt; virtual;
-    function getParamInitialization: Boolean; virtual;
   public
     FreeParams: Boolean;
     ImplicitParams: Integer;
@@ -393,7 +391,6 @@ type
 
     property Params: TLapeParameterList read FParams;
     property ParamSize: SizeInt read getParamSize;
-    property ParamInitialization: Boolean read getParamInitialization;
   end;
 
   TLapeType_MethodOfObject = class(TLapeType_Method)
@@ -503,10 +500,8 @@ type
 
     function getVar(Index: Integer): TLapeLocalVar; virtual;
     function getVarCount: Integer; virtual;
-    function getTotalSize: SizeInt; virtual;
     function getTotalParamSize: SizeInt; virtual;
     function getTotalNoParamSize: SizeInt; virtual;
-    function getFinalization: Boolean; virtual;
   public
     Parent: TLapeDeclarationList;
     Owner: TLapeStackInfo;
@@ -539,10 +534,8 @@ type
     property WithStack: TLapeWithDeclarationList read FWithStack;
     property Vars[Index: Integer]: TLapeLocalVar read getVar; default;
     property VarCount: Integer read getVarCount;
-    property TotalSize: SizeInt read getTotalSize;
     property TotalParamSize: SizeInt read getTotalParamSize;
     property TotalNoParamSize: SizeInt read getTotalNoParamSize;
-    property NeedFinalization: Boolean read getFinalization;
   end;
 
   TLapeTypeScope = class(TLapeStackInfo)
@@ -2487,16 +2480,6 @@ begin
     Result := Result + SizeOf(Pointer);
 end;
 
-function TLapeType_Method.getParamInitialization: Boolean;
-var
-  i: Integer;
-begin
-  Result := False;
-  for i := 0 to FParams.Count - 1 do
-    if (not (FParams[i].ParType in Lape_RefParams)) and (FParams[i].VarType <> nil) and FParams[i].VarType.NeedInitialization then
-      Exit(True);
-end;
-
 constructor TLapeType_Method.Create(ACompiler: TLapeCompilerBase; AParams: TLapeParameterList; ARes: TLapeType = nil; AName: lpString = ''; ADocPos: PDocPos = nil);
 begin
   inherited Create(ltPointer, ACompiler, AName, ADocPos);
@@ -3352,15 +3335,6 @@ begin
   Result := FLocalVars.Count;
 end;
 
-function TLapeStackInfo.getTotalSize: SizeInt;
-var
-  i: Integer;
-begin
-  Result := 0;
-  for i := 0 to FLocalVars.Count - 1 do
-    Result := Result + FLocalVars[i].Size;
-end;
-
 function TLapeStackInfo.getTotalParamSize: SizeInt;
 var
   i: Integer;
@@ -3379,16 +3353,6 @@ begin
   for i := 0 to FLocalVars.Count - 1 do
     if (not (FLocalVars[i] is TLapeParameterVar)) then
       Result := Result + FLocalVars[i].Size;
-end;
-
-function TLapeStackInfo.getFinalization: Boolean;
-var
-  i: Integer;
-begin
-  for i := 0 to FLocalVars.Count - 1 do
-    if FLocalVars[i].NeedFinalization then
-      Exit(True);
-  Result := False;
 end;
 
 constructor TLapeStackInfo.Create(AOwner: TLapeStackInfo = nil);
@@ -4021,10 +3985,8 @@ begin
     // Both are patched with the size at the end (DecStackInfo).
     if (lsfEmit in Flags) then
     begin
-      Emitter.FullEmit := False;
       Emitter._Frame(0, Offset, Pos);
       AStackInfo.CodePos := Emitter._EnterTry(0, 0, 0, Offset, Pos);
-      Emitter.FullEmit := True;
     end;
   end;
 
