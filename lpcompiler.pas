@@ -2795,7 +2795,7 @@ begin
 
   if (FuncHeader is TLapeType_MethodOfType) then
   begin
-    SetStackOwner(TLapeDeclStack.Create(TLapeType_MethodOfType(FuncHeader).ObjectType));
+    SetStackOwner(TLapeTypeScope.Create(TLapeType_MethodOfType(FuncHeader).ObjectType));
     ResetStack := True;
   end
   else
@@ -5361,7 +5361,7 @@ begin
 
   Result := Decl;
   if (AStackInfo = nil) or (AStackInfo.Owner = nil) then
-    FGlobalDeclarations.addDeclaration(Decl)
+    FGlobalDeclarations.Add(Decl)
   else
     AStackInfo.addDeclaration(addManagedDecl(Decl));
 end;
@@ -5401,7 +5401,7 @@ begin
     if FGlobalDeclarations.Get(AVar.Name, Decl, bTrue) then
       LapeExceptionFmt(lpeDuplicateDeclaration, [AVar.Name]);
     AVar.isConstant := False;
-    FGlobalDeclarations.addDeclaration(AVar);
+    FGlobalDeclarations.Add(AVar);
   end;
   Result := AVar;
 end;
@@ -5511,7 +5511,7 @@ begin
       Typ.Name := AName;
     if FGlobalDeclarations.Get(Typ.Name, Decl, bTrue) then
       LapeExceptionFmt(lpeDuplicateDeclaration, [Typ.Name]);
-    FGlobalDeclarations.addDeclaration(Typ);
+    FGlobalDeclarations.Add(Typ);
   end;
   Result := Typ;
 end;

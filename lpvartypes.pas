@@ -486,10 +486,17 @@ type
     property WithDeclRec: TLapeWithDeclRec read FWithDeclRec;
   end;
 
-  TLapeStackInfo = class(TLapeDeclarationList)
+  // The declarations of one scope, in the order they were added. A scope does not own them.
+  // Parent is searched after the scope.
+  TLapeStackInfo = class(TLapeBaseClass)
   protected
+    FDecls: TLapeDeclArray;
+    FDeclCount: Integer;
     FLocalVars: TLapeLocalVarList;
     FWithStack: TLapeWithDeclarationList;
+
+    function Find(const Name: lpString): TLapeDeclaration;
+    function IndexOf(Decl: TLapeDeclaration): Integer;
 
     function getVar(Index: Integer): TLapeLocalVar; virtual;
     function getVarCount: Integer; virtual;
@@ -499,24 +506,24 @@ type
     function getInitialization: Boolean; virtual;
     function getFinalization: Boolean; virtual;
   public
+    Parent: TLapeDeclarationList;
     Owner: TLapeStackInfo;
-    FreeVars: Boolean;
     CodePos: Integer;
 
     ForceInitialization: Boolean;
 
     FuncName: String;
 
-    constructor Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil; ManageVars: Boolean = True); reintroduce; virtual;
+    constructor Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil); reintroduce; virtual;
     destructor Destroy; override;
-    procedure Clear; override;
 
     function getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration; virtual;
     function hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
     function hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
 
     function getTempVar(VarType: TLapeType): TLapeTempVar; virtual;
-    procedure addDeclaration(Decl: TLapeDeclaration); override;
+    procedure addDeclaration(Decl: TLapeDeclaration); virtual;
+    procedure Delete(Decl: TLapeDeclaration; DoFree: Boolean = False); virtual;
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; overload; virtual;
     function addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
     function addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
@@ -539,16 +546,15 @@ type
     property NeedFinalization: Boolean read getFinalization;
   end;
 
-  TLapeDeclStack = class(TLapeStackInfo)
+  TLapeTypeScope = class(TLapeStackInfo)
   protected
-    FManagingList: TLapeManagingDeclaration;
+    FType: TLapeManagingDeclaration;
   public
-    //constructor Create(AList: TLapeDeclarationList; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
     constructor Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
 
     procedure addDeclaration(Decl: TLapeDeclaration); override;
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; override;
-    property ManagingList: TLapeManagingDeclaration read FManagingList;
+    property ObjectType: TLapeManagingDeclaration read FType;
   end;
 
   TLapeEmptyStack = class(TLapeStackInfo)
@@ -577,18 +583,6 @@ type
 
   TLapeHint = procedure(Sender: TLapeCompilerBase; Msg: lpString) of object;
   TLapeCachedTypeVars = {$IFDEF FPC}specialize{$ENDIF}TLapeKeyValueList<Pointer, TLapeGlobalVar>;
-
-  // no duplicate checking
-  TLapeCompilerManagedDeclList = class(TLapeDeclarationList)
-  public
-    constructor Create; reintroduce;
-    function HasSubDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean; override;
-  end;
-
-  TLapeCompilerGlobalDeclList = class(TLapeDeclarationList)
-  public
-    constructor Create; reintroduce;
-  end;
 
   TLapeCompilerBase = class(TLapeBaseDeclClass)
   protected
@@ -1534,8 +1528,16 @@ begin
 end;
 
 function TLapeType.CanHaveChild: Boolean;
+var
+  Decls: TLapeDeclarationList;
 begin
-  Result := (FBaseType in LapeStructTypes) or (FManagedDecls.ItemCount > 0);
+  Result := (FBaseType in LapeStructTypes);
+  Decls := FManagedDecls;
+  while (not Result) and (Decls <> nil) do
+  begin
+    Result := (Decls.Count > 0);
+    Decls := Decls.Parent;
+  end;
 end;
 
 function TLapeType.IsOrdinal(OrPointer: Boolean = False): Boolean;
@@ -1560,7 +1562,7 @@ function TLapeType.HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Bool
 var
   Decl: TLapeDeclaration;
 begin
-  if FManagedDecls.Get(AName, TLapeGlobalVar, Decl, bTrue) then
+  if FManagedDecls.Get(AName, Decl, bTrue, TLapeGlobalVar) then
     Result := TLapeGlobalVar(Decl).Readable and (TLapeGlobalVar(Decl).BaseType = ltImportedMethod)
   else
     Result := HasChild(AName);
@@ -2969,9 +2971,6 @@ constructor TLapeType_OverloadedMethod.Create(ACompiler: TLapeCompilerBase; ANam
 begin
   inherited Create(ltUnknown, ACompiler, AName, ADocPos);
 
-  // Use unsorted list for indexing
-  //setManagedDecls(TLapeDeclarationList.Create(TLapeDeclCollection_List.Create()), True);
-
   FOfObject := bUnknown;
   FHiddenSelf := bUnknown;
   OnFunctionNotFound := nil;
@@ -3032,7 +3031,7 @@ begin
   else if DoOverride then
   begin
     AMethod := overrideMethod(AMethod);
-    if FList.FreeDecls and (AMethod <> nil) then
+    if (AMethod <> nil) then
       AMethod.Free();
   end
   else
@@ -3042,7 +3041,7 @@ begin
         LapeExceptionFmt(lpeDuplicateDeclaration, [AMethod.VarType.AsString]);
 
     AMethod.Name := Name;
-    FManagedDecls.addDeclaration(AMethod);
+    FManagedDecls.Add(AMethod);
   end;
 end;
 
@@ -3065,12 +3064,12 @@ begin
     if TLapeType_Method(OldMethod.VarType).EqualParams(AMethod.VarType as TLapeType_Method) then
     begin
       Result := OldMethod;
-      FManagedDecls.Delete(FManagedDecls[i]);
+      FManagedDecls.Extract(FManagedDecls[i]);
       Break;
     end;
   end;
 
-  FManagedDecls.addDeclaration(AMethod);
+  FManagedDecls.Add(AMethod);
 end;
 
 function TLapeType_OverloadedMethod.getMethodIndex(AType: TLapeType_Method; Pos: PDocPos): Integer;
@@ -3317,6 +3316,30 @@ begin
   FWithDeclRec := AWithDeclRec;
 end;
 
+function TLapeStackInfo.Find(const Name: lpString): TLapeDeclaration;
+var
+  Hash: UInt32;
+  i: Integer;
+begin
+  if (Name <> '') then
+  begin
+    Hash := LapeHashAlpha(Name);
+    for i := 0 to FDeclCount - 1 do
+      if (FDecls[i].NameHash = Hash) and LapeSameString(FDecls[i].Name, Name) then
+        Exit(FDecls[i]);
+  end;
+
+  Result := nil;
+end;
+
+function TLapeStackInfo.IndexOf(Decl: TLapeDeclaration): Integer;
+begin
+  if (FDeclCount > 0) then
+    Result := _IndexPointer(FDecls[0], FDeclCount, Decl)
+  else
+    Result := -1;
+end;
+
 function TLapeStackInfo.getVar(Index: Integer): TLapeLocalVar;
 begin
   Result := FLocalVars[Index];
@@ -3379,14 +3402,13 @@ begin
   Result := False;
 end;
 
-constructor TLapeStackInfo.Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil; ManageVars: Boolean = True);
+constructor TLapeStackInfo.Create(AlwaysInitialize: Boolean = True; AOwner: TLapeStackInfo = nil);
 begin
-  inherited Create(nil, False);
+  inherited Create();
 
   Owner := AOwner;
   FLocalVars := TLapeLocalVarList.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
-  FreeVars := ManageVars;
   CodePos := -1;
 
   ForceInitialization := AlwaysInitialize;
@@ -3397,20 +3419,10 @@ var
   i: Integer;
 begin
   for i := FLocalVars.Count - 1 downto 0 do
-    if FreeVars then
-      FLocalVars[i].Free()
-    else
-      FLocalVars[i].Stack := nil;
+    FLocalVars[i].Free();
   FLocalVars.Free();
   FWithStack.Free();
 
-  inherited;
-end;
-
-procedure TLapeStackInfo.Clear;
-begin
-  if FreeDecls then
-    Delete(TLapeVar, True);
   inherited;
 end;
 
@@ -3423,20 +3435,30 @@ begin
       if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Name) then
         Exit(TLapeWithDeclaration.Create(FWithStack[i]));
 
-  if not Get(Name, Result, CheckParent) then
-    Result := nil;
+  Result := Find(Name);
+  if (Result = nil) and (Parent <> nil) then
+    if (CheckParent = bUnknown) then
+      Parent.Get(Name, Result, bFalse)
+    else if (CheckParent = bTrue) then
+      Parent.Get(Name, Result, bTrue);
 end;
 
 function TLapeStackInfo.hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
 var
   i: Integer;
+  Decl: TLapeDeclaration;
 begin
   if CheckWith then
     for i := FWithStack.Count - 1 downto 0 do
       if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Name) then
         Exit(True);
 
-  Result := HasSubDeclaration(Name, CheckParent);
+  Result := (Find(Name) <> nil);
+  if (not Result) and (Parent <> nil) then
+    if (CheckParent = bUnknown) then
+      Result := Parent.Get(Name, Decl, bFalse)
+    else if (CheckParent = bTrue) then
+      Result := Parent.Get(Name, Decl, bTrue);
 end;
 
 function TLapeStackInfo.hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
@@ -3448,7 +3470,12 @@ begin
       if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Decl) then
         Exit(True);
 
-  Result := HasSubDeclaration(Decl, CheckParent);
+  Result := (IndexOf(Decl) > -1);
+  if (not Result) and (Parent <> nil) then
+    if (CheckParent = bUnknown) then
+      Result := Parent.Contains(Decl, bFalse)
+    else if (CheckParent = bTrue) then
+      Result := Parent.Contains(Decl, bTrue);
 end;
 
 // A new temporary of VarType. Temporaries are never reused: each lives until its frame ends, so nothing needs to say
@@ -3464,11 +3491,30 @@ procedure TLapeStackInfo.addDeclaration(Decl: TLapeDeclaration);
 begin
   if (Decl <> nil) then
   begin
-    if FList.Exists(Decl) or ((Decl.Name <> '') and hasDeclaration(Decl.Name, bTrue, True)) or (Pos(LapeLowerCase('|'+Decl.Name+'|'), LapeReservedLocals) > 0) then
+    if (IndexOf(Decl) > -1) or ((Decl.Name <> '') and hasDeclaration(Decl.Name, bTrue, True)) or (Pos(LapeLowerCase('|'+Decl.Name+'|'), LapeReservedLocals) > 0) then
       LapeExceptionFmt(lpeDuplicateDeclaration, [Decl.Name]);
 
-    FList.Add(Decl);
+    if (FDeclCount = Length(FDecls)) then
+      SetLength(FDecls, 4 + (Length(FDecls) * 2));
+    FDecls[FDeclCount] := Decl;
+    Inc(FDeclCount);
   end;
+end;
+
+procedure TLapeStackInfo.Delete(Decl: TLapeDeclaration; DoFree: Boolean);
+var
+  i: Integer;
+begin
+  i := IndexOf(Decl);
+  if (i < 0) then
+    Exit;
+
+  if (i < FDeclCount - 1) then
+    Move(FDecls[i + 1], FDecls[i], (FDeclCount - (i + 1)) * SizeOf(TLapeDeclaration));
+  Dec(FDeclCount);
+
+  if DoFree then
+    Decl.Free();
 end;
 
 function TLapeStackInfo.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
@@ -3539,21 +3585,21 @@ begin
     FWithStack.Delete(i);
 end;
 
-constructor TLapeDeclStack.Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
+constructor TLapeTypeScope.Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
 begin
   Assert(AList <> nil);
-  inherited Create(False, AOwner, False);
+  inherited Create(False, AOwner);
 
   Parent := AList.ManagedDeclarations;
-  FManagingList := AList;
+  FType := AList;
 end;
 
-procedure TLapeDeclStack.addDeclaration(Decl: TLapeDeclaration);
+procedure TLapeTypeScope.addDeclaration(Decl: TLapeDeclaration);
 begin
-  FManagingList.addSubDeclaration(Decl);
+  FType.addSubDeclaration(Decl);
 end;
 
-function TLapeDeclStack.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
+function TLapeTypeScope.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
   Result := nil;
   LapeException(lpeImpossible);
@@ -3812,21 +3858,6 @@ begin
   Result := _Eval(AProc, Dest, Left, Right, Offset, Pos);
 end;
 
-constructor TLapeCompilerManagedDeclList.Create;
-begin
-  inherited Create();
-end;
-
-function TLapeCompilerManagedDeclList.HasSubDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool): Boolean;
-begin
-  Result := (Decl.DeclarationList = Self);
-end;
-
-constructor TLapeCompilerGlobalDeclList.Create;
-begin
-  inherited Create(TLapeDeclCollectionDict.Create());
-end;
-
 procedure TLapeCompilerBase.setEmitter(AEmitter: TLapeCodeEmitter);
 begin
   if FreeEmitter and (FEmitter <> nil) then
@@ -3877,8 +3908,8 @@ begin
     AEmitter := TLapeCodeEmitter.Create();
   FEmitter := AEmitter;
 
-  FGlobalDeclarations := TLapeCompilerGlobalDeclList.Create();
-  FManagedDeclarations := TLapeCompilerManagedDeclList.Create();
+  FGlobalDeclarations := TLapeDeclarationList.Create();
+  FManagedDeclarations := TLapeDeclarationList.Create();
   FCachedTypeVars := TLapeCachedTypeVars.Create(nil, nil, dupAccept);
   for BaseType in LapeBaseTypes do
     FCachedDeclarations[BaseType] := TLapeVarMap.Create(nil, dupIgnore, True, '', True);
@@ -3914,10 +3945,10 @@ begin
       FBaseTypes[BaseType].DeclarationList := nil;
     end;
 
-  FGlobalDeclarations.Delete(TLapeVar, True);
-  FGlobalDeclarations.Delete(TLapeType_OverloadedMethod, True);
-  FManagedDeclarations.Delete(TLapeVar, True);
-  FManagedDeclarations.Delete(TLapeType_OverloadedMethod, True);
+  FGlobalDeclarations.ClearByClass(TLapeVar);
+  FGlobalDeclarations.ClearByClass(TLapeType_OverloadedMethod);
+  FManagedDeclarations.ClearByClass(TLapeVar);
+  FManagedDeclarations.ClearByClass(TLapeType_OverloadedMethod);
   FGlobalDeclarations.Clear();
   FManagedDeclarations.Clear();
   for BaseType in LapeBaseTypes do
@@ -3936,7 +3967,7 @@ procedure TLapeCompilerBase.LoadBaseTypes;
   procedure Add(Typ: TLapeType);
   begin
     FBaseTypes[Typ.BaseType] := Typ;
-    FGlobalDeclarations.addDeclaration(Typ);
+    FGlobalDeclarations.Add(Typ);
   end;
 
 begin
@@ -4111,7 +4142,7 @@ begin
   Result := ADecl;
   if (ADecl <> nil) then
     if (AStackInfo = nil) then
-      FGlobalDeclarations.addDeclaration(ADecl)
+      FGlobalDeclarations.Add(ADecl)
     else
       AStackInfo.addDeclaration(ADecl);
 end;
@@ -4125,14 +4156,14 @@ function TLapeCompilerBase.addGlobalDecl(ADecl: TLapeDeclaration): TLapeDeclarat
 begin
   Result := ADecl;
   if (ADecl <> nil) then
-    FGlobalDeclarations.addDeclaration(ADecl);
+    FGlobalDeclarations.Add(ADecl);
 end;
 
 function TLapeCompilerBase.addManagedDecl(ADecl: TLapeDeclaration): TLapeDeclaration;
 begin
   Result := ADecl;
   if (ADecl <> nil) and (ADecl.DeclarationList = nil) then
-    FManagedDeclarations.addDeclaration(ADecl);
+    FManagedDeclarations.Add(ADecl);
 end;
 
 function TLapeCompilerBase.addManagedType(AType: TLapeType): TLapeType;
@@ -4377,7 +4408,7 @@ begin
       Exit;
   end;
 
-  Result := GlobalDeclarations.HasSubDeclaration(ADecl, bFalse);
+  Result := GlobalDeclarations.Contains(ADecl, bFalse);
 end;
 
 function TLapeCompilerBase.hasDeclaration(ADecl: TLapeDeclaration; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
