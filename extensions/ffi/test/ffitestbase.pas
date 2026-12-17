@@ -15,12 +15,12 @@ type
   TStrArr = array of lpString;
   TIntArr = array of Int16;
   TStatPackArr = array[0..2] of Int8;
-  TStatStrArr  = array[1..5] of lpString;
-  TStatIntArr  = array[1..2] of Int16;
 
   TShortRec   =        record a: Int8; end;
   TPackRec    = packed record b: Int16; x: Int8; end;
   TStrRec     =        record c: lpString; end;
+  TStrRec2    =        record a, b: lpString; end;
+  TStrRec3    =        record a: lpString; b: Int64; c: lpString; end;
   TLargeRec   =        record a: UInt8; b,c: UInt64; d: UInt8; end;
   TRecTest2   =        record a: Int16; end;
   TRecTest4   =        record a: Int32; end;
@@ -35,6 +35,7 @@ type
   TRecBD      =        record a: Int8; b: Double; end;
   TRecID      =        record a: Int64; b: Double; end;
   TRecDDD     =        record a, b, c: Double; end;
+  TNestRec    =        record a: TStrRec; b: Int32; c: TStrRec2; end;
 
   // Same layout as TTestObject in ffitests.inc.
   TTestData = record
@@ -99,17 +100,15 @@ begin
       addGlobalType('(ESmallFirst = ' + IntToStr(Ord(Low(ELapeSmallEnum))) + ', ESmallLast = ' + IntToStr(Ord(High(ELapeSmallEnum))) + ')', 'TSmallEnum');
       addGlobalType('(ELargeFirst = ' + IntToStr(Ord(Low(ELapeSmallEnum))) + ', ELargeLast = ' + IntToStr(Ord(High(ELapeLargeEnum))) + ')', 'TLargeEnum');
       addGlobalType('set of TSmallEnum', 'TSmallSet');
-      addGlobalType('set of TLargeEnum', 'TLargeSet');
 
       addGlobalType('array of Int16',  'TIntArr');
       addGlobalType('array of string', 'TStrArr');
-      addGlobalType('array[0..2] of Int8',   'TStatPackArr');
-      addGlobalType('array[1..2] of Int16',  'TStatIntArr');
-      addGlobalType('array[1..5] of string', 'TStatStrArr');
 
       addGlobalType('       record a: Int8;           end', 'TShortRec');
       addGlobalType('packed record b: Int16; x: Int8; end', 'TPackRec');
       addGlobalType('       record c: string;         end', 'TStrRec');
+      addGlobalType('       record a, b: string;      end', 'TStrRec2');
+      addGlobalType('       record a: string; b: Int64; c: string; end', 'TStrRec3');
       addGlobalType('       record a: UInt8; b,c: UInt64; d: UInt8; end', 'TLargeRec');
       addGlobalType('       record a: Int16; end;', 'TRecTest2');
       addGlobalType('       record a: Int32; end;', 'TRecTest4');
@@ -124,6 +123,7 @@ begin
       addGlobalType('       record a: Int8; b: Double; end;', 'TRecBD');
       addGlobalType('       record a: Int64; b: Double; end;', 'TRecID');
       addGlobalType('       record a, b, c: Double; end;', 'TRecDDD');
+      addGlobalType('       record a: TStrRec; b: Int32; c: TStrRec2; end;', 'TNestRec');
 
       i := LapeImportWrapper(ImportFun, TLapeCompiler(GetSelf()), Header, ImportABI);
       v := addGlobalFunc(Header, i.Func);

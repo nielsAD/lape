@@ -83,7 +83,7 @@ begin
   Result := Success;
 end;
 
-procedure Proc4(a: Single; b: UInt8; c: Double; d: UInt16; e: Currency; f: UInt32; g: lpFloat; h: UInt64); {$I cconv.inc}
+procedure Proc4(a: Single; b: UInt8; c: Double; d: UInt16; e: Double; f: UInt32; g: Single; h: UInt64); {$I cconv.inc}
 begin
   Success := (a = 1.5) and (b = 2) and (c = 3.5) and (d = 4)
          and (e = 5.5) and (f = 6) and (g = 7.5) and (h = 8);
@@ -92,14 +92,14 @@ end;
 
 function RunProc4(p: Pointer): Boolean;
 type
-  TP = procedure(a: Single; b: UInt8; c: Double; d: UInt16; e: Currency; f: UInt32; g: lpFloat; h: UInt64); {$I cconv.inc}
+  TP = procedure(a: Single; b: UInt8; c: Double; d: UInt16; e: Double; f: UInt32; g: Single; h: UInt64); {$I cconv.inc}
 begin
   Success := False;
   TP(p)(1.5, 2, 3.5, 4, 5.5, 6, 7.5, 8);
   Result := Success;
 end;
 
-procedure Proc5(a: ShortString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64); {$I cconv.inc}
+procedure Proc5(a: AnsiString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64); {$I cconv.inc}
 begin
   Success := (a = '01') and (b = -2) and (c = '03') and (d = -4)
          and (e = '05') and (f = -6) and (g = '07') and (h = -8);
@@ -108,15 +108,15 @@ end;
 
 function RunProc5(p: Pointer): Boolean;
 type
-  TP = procedure(a: ShortString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64); {$I cconv.inc}
+  TP = procedure(a: AnsiString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64); {$I cconv.inc}
 var
-  Str1: shortstring   = '0';
+  Str1: AnsiString    = '0';
   Str3: AnsiString    = '0';
   Str5: WideString    = '0';
   Str7: UnicodeString = '0';
 begin
   Success := False;
-  Str1 := Str1 + shortstring(IntToStr(1));
+  Str1 := Str1 + AnsiString(IntToStr(1));
   Str3 := Str3 + AnsiString(IntToStr(3));
   Str5 := Str5 + WideString(IntToStr(5));
   Str7 := Str7 + UnicodeString(IntToStr(7));
@@ -141,24 +141,24 @@ begin
   Result := Success;
 end;
 
-procedure Proc7(a: ELapeSmallEnum; b: TLapeSmallSet; c: ELapeLargeEnum; d: TLapeLargeSet); {$I cconv.inc}
+procedure Proc7(a: ELapeSmallEnum; b: TLapeSmallSet; c: ELapeLargeEnum); {$I cconv.inc}
 begin
   Success := (a = __LapeSmallEnum3) and (b = [__LapeSmallEnum1, __LapeSmallEnum32])
-         and (c = __LapeLargeEnum5) and (d = [__LapeLargeEnum1, __LapeLargeEnum256]);
+         and (c = __LapeLargeEnum5);
   Assert(Success);
 end;
 
 function RunProc7(p: Pointer): Boolean;
 type
-  TP = procedure(a: ELapeSmallEnum; b: TLapeSmallSet; c: ELapeLargeEnum; d: TLapeLargeSet); {$I cconv.inc}
+  TP = procedure(a: ELapeSmallEnum; b: TLapeSmallSet; c: ELapeLargeEnum); {$I cconv.inc}
 begin
   Success := False;
   TP(p)(__LapeSmallEnum3, [__LapeSmallEnum1, __LapeSmallEnum32],
-        __LapeLargeEnum5, [__LapeLargeEnum1, __LapeLargeEnum256]);
+        __LapeLargeEnum5);
   Result := Success;
 end;
 
-procedure Proc8(a: Pointer; b: AnsiChar; c: Variant; d: WideChar); {$I cconv.inc}
+procedure Proc8(a: Pointer; b: AnsiChar; c: lpString; d: WideChar); {$I cconv.inc}
 begin
   Success := (a = nil) and (b = '1') and (c = '234') and (d = '5');
   Assert(Success);
@@ -166,50 +166,43 @@ end;
 
 function RunProc8(p: Pointer): Boolean;
 type
-  TP = procedure(a: Pointer; b: AnsiChar; c: Variant; d: WideChar); {$I cconv.inc}
+  TP = procedure(a: Pointer; b: AnsiChar; c: lpString; d: WideChar); {$I cconv.inc}
 var
-  c: Variant;
+  c: lpString;
 begin
   Success := False;
-  c := IntToSTr(234);
+  c := IntToStr(234);
   TP(p)(nil, '1', c, '5');
   Proc8(nil, '1', c, '5');
   Result := Success;
 end;
 
-procedure Proc9(a: TStatPackArr; b: TStrArr; constref c: TStatStrArr; d: TIntArr; e: TStatIntArr); {$I cconv.inc}
+procedure Proc9(a: TStrArr; b: TIntArr); {$I cconv.inc}
 begin
-  Success := (Length(b) = 2) and (Length(d) = 2)
-         and (a[0] = 1) and (a[2] = 3)
-         and (b[0] = 'string0') and (b[1] = 'string1')
-         and (c[1] = 'string2') and (c[5] = 'string3')
-         and (d[0] = 0) and (d[1] = 1)
-         and (e[1] = 2) and (e[2] = 3);
+  Success := (Length(a) = 2) and (Length(b) = 2)
+         and (a[0] = 'string0') and (a[1] = 'string1')
+         and (b[0] = 0) and (b[1] = 1);
   Assert(Success);
 end;
 
 function RunProc9(p: Pointer): Boolean;
 type
-  TP = procedure(a: TStatPackArr; b: TStrArr; constref c: TStatStrArr; d: TIntArr; e: TStatIntArr); {$I cconv.inc}
+  TP = procedure(a: TStrArr; b: TIntArr); {$I cconv.inc}
 var
-  a: TStatPackArr = (1, 2, 3);
-  b: TStrArr;
-  c: TStatStrArr = ('string', '', '', '', 'string');
-  d: TIntArr;
-  e: TStatIntArr = (2, 3);
+  a: TStrArr;
+  b: TIntArr;
 begin
   Success := False;
+  SetLength(a, 2);
   SetLength(b, 2);
-  SetLength(d, 2);
-  b[0] := c[1] + IntToStr(0); b[1] := c[5] + IntToStr(1);
-  c[1] := c[1] + IntToStr(2); c[5] := c[5] + IntToStr(3);
-  d[0] := 0; d[1] := 1;
-  TP(p)(a, b, c, d, e);
-  Proc9(a, b, c, d, e);
+  a[0] := 'string' + IntToStr(0); a[1] := 'string' + IntToStr(1);
+  b[0] := 0; b[1] := 1;
+  TP(p)(a, b);
+  Proc9(a, b);
   Result := Success;
 end;
 
-procedure Proc10(a: TShortRec; b: TPackRec; constref c: TStrRec; d: TLargeRec); {$I cconv.inc}
+procedure Proc10(a: TShortRec; b: TPackRec; constref c: TStrRec; const d: TLargeRec); {$I cconv.inc}
 begin
   Success := (a.a = 1) and (b.b = 2) and (c.c = '03')
          and (d.a = 4) and (d.b = 5) and (d.c = 6) and (d.d = 7);
@@ -218,7 +211,7 @@ end;
 
 function RunProc10(p: Pointer): Boolean;
 type
-  TP = procedure(a: TShortRec; b: TPackRec; constref c: TStrRec; d: TLargeRec); {$I cconv.inc}
+  TP = procedure(a: TShortRec; b: TPackRec; constref c: TStrRec; const d: TLargeRec); {$I cconv.inc}
 var
   a: TShortRec  = (a: 1);
   b: TPackRec   = (b: 2; x: 22);
@@ -280,30 +273,6 @@ begin
   Result := TF(f)(5) = 15.0;
 end;
 
-function Func5(const a: lpFloat): lpFloat; {$I cconv.inc}
-begin
-  Result := a * 10.0;
-end;
-
-function RunFunc5(f: Pointer): Boolean;
-type
-  TF = function(const a: lpFloat): lpFloat; {$I cconv.inc}
-begin
-  Result := TF(f)(10) = 100.0;
-end;
-
-function Func6(const a: Currency): Currency; {$I cconv.inc}
-begin
-  Result := a / 2.0;
-end;
-
-function RunFunc6(f: Pointer): Boolean;
-type
-  TF = function(const a: Currency): Currency; {$I cconv.inc}
-begin
-  Result := TF(f)(8.4) = 4.2;
-end;
-
 function Func7(const a: Boolean): Boolean; {$I cconv.inc}
 begin
   Result := not a;
@@ -314,18 +283,6 @@ type
   TF = function(const a: Boolean): Boolean; {$I cconv.inc}
 begin
   Result := not TF(f)(True);
-end;
-
-function Func8(const a: shortstring): shortstring; {$I cconv.inc}
-begin
-  Result := a + a;
-end;
-
-function RunFunc8(f: Pointer): Boolean;
-type
-  TF = function(const a: shortstring): shortstring; {$I cconv.inc}
-begin
-  Result := TF(f)('11') = '1111';
 end;
 
 function Func9(const a: lpString): lpString; {$I cconv.inc}
@@ -340,18 +297,6 @@ begin
   Result := TF(f)('22') = '2222';
 end;
 
-function Func10(const a: Variant): Variant; {$I cconv.inc}
-begin
-  Result := StrToInt(a) + 1;
-end;
-
-function RunFunc10(f: Pointer): Boolean;
-type
-  TF = function(const a: Variant): Variant; {$I cconv.inc}
-begin
-  Result := TF(f)('42') = 43;
-end;
-
 function Func11(const a: TLapeSmallSet): TLapeSmallSet; {$I cconv.inc}
 begin
   Assert(a = [Low(ELapeSmallEnum)]);
@@ -363,19 +308,6 @@ type
   TF = function(const a: TLapeSmallSet): TLapeSmallSet; {$I cconv.inc}
 begin
   Result := TF(f)([Low(ELapeSmallEnum)]) = [High(ELapeSmallEnum)];
-end;
-
-function Func12(const a: TLapeLargeSet): TLapeLargeSet; {$I cconv.inc}
-begin
-  Assert(a = [High(ELapeLargeEnum)]);
-  Result := [Low(ELapeLargeEnum)];
-end;
-
-function RunFunc12(f: Pointer): Boolean;
-type
-  TF = function(const a: TLapeLargeSet): TLapeLargeSet; {$I cconv.inc}
-begin
-  Result := TF(f)([High(ELapeLargeEnum)]) = [Low(ELapeLargeEnum)];
 end;
 
 function Func13(const a: TIntArr): TIntArr; {$I cconv.inc}
@@ -415,68 +347,6 @@ begin
   SetLength(a, 2); a[0] := 'hll'; a[1] := 'wrld';
   a := TF(f)(a);
   Result := (a[0] = 'hello') and (a[1] = 'world');
-end;
-
-function Func15(const a: TStatPackArr): TStatPackArr; {$I cconv.inc}
-var
-  i: Integer;
-begin
-  Result[0] := a[0];
-  for i := Low(Result)+1 to High(Result) do
-    Result[i] := Result[i-1] + a[i];
-end;
-
-function RunFunc15(f: Pointer): Boolean;
-type
-  TF = function(const a: TStatPackArr): TStatPackArr; {$I cconv.inc}
-const
-  a: TStatPackArr = (1, 2, 3);
-var
-  b: TStatPackArr;
-begin
-  b := TF(f)(a);
-  Result := (b[2] = 6);
-end;
-
-function Func16(const a: TStatIntArr): TStatIntArr; {$I cconv.inc}
-var
-  i: Integer;
-begin
-  for i := Low(Result) to High(Result) do
-    Result[i] := a[i] + 2;
-end;
-
-function RunFunc16(f: Pointer): Boolean;
-type
-  TF = function(const a: TStatIntArr): TStatIntArr; {$I cconv.inc}
-const
-  a: TStatIntArr = (1, 2);
-var
-  b: TStatIntArr;
-begin
-  b := TF(f)(a);
-  Result := (b[1] = 3) and (b[2] = 4);
-end;
-
-function Func17(const a: TStatStrArr): TStatStrArr; {$I cconv.inc}
-var
-  i: Integer;
-begin
-  for i := Low(Result) to High(Result) do
-    if (a[i] <> '') then
-      Result[i] := a[i] + '!';
-end;
-
-function RunFunc17(f: Pointer): Boolean;
-type
-  TF = function(const a: TStatStrArr): TStatStrArr; {$I cconv.inc}
-const
-  a: TStatStrArr = ('1', '', '', '', '2');
-var
-  b: TStatStrArr;
-begin
-  b := TF(f)(a);
-  Result := (b[1] = '1!') and (b[5] = '2!');
 end;
 
 function Func18(const a: TShortRec): TShortRec; {$I cconv.inc}
@@ -846,18 +716,6 @@ begin
   Result := TF(f)(1.5) = -1.5;
 end;
 
-function Func39(const a, b: Currency): Currency; {$I cconv.inc}
-begin
-  Result := a - b;
-end;
-
-function RunFunc39(f: Pointer): Boolean;
-type
-  TF = function(const a, b: Currency): Currency; {$I cconv.inc}
-begin
-  Result := TF(f)(1.25, 3.5) = -2.25;
-end;
-
 procedure Proc11(a: TRecDD; b: TRecSS; c: TRecIS; d: Double; e: TRecBD; f: Single; g: TRecID); {$I cconv.inc}
 begin
   Success := (a.a = 1.5) and (a.b = 2.5) and (b.a = 3.5) and (b.b = 4.5) and (c.a = -5) and (c.b = 6.5)
@@ -899,7 +757,6 @@ type
     procedure Meth2(a, b, c, d, e, f, g, h, i, j: NativeInt); {$I cconv.inc}
     function Meth3(const a: NativeInt): NativeInt; {$I cconv.inc}
     function Meth4(const a, b, c: Int8): UInt8; {$I cconv.inc}
-    function Meth5(const a: TStatPackArr): TStatPackArr; {$I cconv.inc}
     function Meth6(constref a: TStrRec): TStrRec; {$I cconv.inc}
     function Meth7(const a: TLargeRec): TLargeRec; {$I cconv.inc}
     function Meth8(const Func: TTestCallback): Int32; {$I cconv.inc}
@@ -1003,32 +860,6 @@ begin
   TMethod(m).Code := f;
   TMethod(m).Data := @o;
   Result := TM(m)(15, 14, 13) = 42;
-end;
-
-function TTestObject.Meth5(const a: TStatPackArr): TStatPackArr; {$I cconv.inc}
-var
-  i: Integer;
-begin
-  Result[0] := a[0];
-  for i := Low(Result)+1 to High(Result) do
-    Result[i] := Result[i-1] + a[i];
-end;
-
-function RunMeth5(f: Pointer): Boolean;
-type
-  TM = function(const a: TStatPackArr): TStatPackArr of object; {$I cconv.inc}
-const
-  a: TStatPackArr = (1, 2, 3);
-var
-  m: TM;
-  o: TTestObject;
-  b: TStatPackArr;
-begin
-  o := NullTestObject;
-  TMethod(m).Code := f;
-  TMethod(m).Data := @o;
-  b := TM(m)(a);
-  Result := (b[2] = 6);
 end;
 
 function TTestObject.Meth6(constref a: TStrRec): TStrRec; {$I cconv.inc}
@@ -1362,36 +1193,93 @@ begin
   Result := TF(f)(@Callback) = 1989;
 end;
 
+procedure Proc14(a: TStrRec2; b: TStrRec3; c: TStrRec); {$I cconv.inc}
+begin
+  Success := (a.a = 'a1') and (a.b = 'a2') and (b.a = 'b1') and (b.b = 2) and (b.c = 'b3') and (c.c = 'c1');
+  Assert(Success);
+  a.a := 'x';
+  b.a := 'x';
+  c.c := 'x';
+end;
+
+function RunProc14(p: Pointer): Boolean;
+type
+  TP = procedure(a: TStrRec2; b: TStrRec3; c: TStrRec); {$I cconv.inc}
+var
+  a: TStrRec2;
+  b: TStrRec3;
+  c: TStrRec;
+begin
+  Success := False;
+  a.a := 'a' + IntToStr(1); a.b := 'a' + IntToStr(2);
+  b.a := 'b' + IntToStr(1); b.b := 2; b.c := 'b' + IntToStr(3);
+  c.c := 'c' + IntToStr(1);
+  TP(p)(a, b, c);
+  Result := Success and (a.a = 'a1') and (b.a = 'b1') and (c.c = 'c1');
+end;
+
+procedure Proc15(a: TLargeRec; b: TRecDDD; c: TNestRec); {$I cconv.inc}
+begin
+  Success := (a.a = 1) and (a.b = 2) and (a.c = 3) and (a.d = 4) and (b.a = 1.5) and (b.b = 2.5) and (b.c = 3.5)
+         and (c.a.c = 'c1') and (c.b = 5) and (c.c.a = 'c2') and (c.c.b = 'c3');
+  Assert(Success);
+  a.b := 0;
+  b.b := 0;
+  c.a.c := 'x';
+  c.c.b := 'x';
+end;
+
+function RunProc15(p: Pointer): Boolean;
+type
+  TP = procedure(a: TLargeRec; b: TRecDDD; c: TNestRec); {$I cconv.inc}
+var
+  a: TLargeRec;
+  b: TRecDDD;
+  c: TNestRec;
+begin
+  Success := False;
+  a.a := 1;   a.b := 2;   a.c := 3;   a.d := 4;
+  b.a := 1.5; b.b := 2.5; b.c := 3.5;
+  c.a.c := 'c' + IntToStr(1); c.b := 5; c.c.a := 'c' + IntToStr(2); c.c.b := 'c' + IntToStr(3);
+  TP(p)(a, b, c);
+  Result := Success and (a.b = 2) and (b.b = 2.5) and (c.a.c = 'c1') and (c.c.b = 'c3');
+end;
+
+function Func48(const a: ELapeLargeEnum; const b: WideChar): ELapeLargeEnum; {$I cconv.inc}
+begin
+  Assert((a = __LapeLargeEnum5) and (b = 'x'));
+  Result := High(ELapeLargeEnum);
+end;
+
+function RunFunc48(f: Pointer): Boolean;
+type
+  TF = function(const a: ELapeLargeEnum; const b: WideChar): ELapeLargeEnum; {$I cconv.inc}
+begin
+  Result := TF(f)(__LapeLargeEnum5, 'x') = High(ELapeLargeEnum);
+end;
+
 const
-  BiDiTests: array[1..74] of TRunProc = (
-    (Fun: @Proc1;  Run: @RunProc1;  Str: 'procedure Proc1';                                                                                                        Arg: 'TestMe();'),
-    (Fun: @Proc2;  Run: @RunProc2;  Str: 'procedure Proc2(a, b, c, d, e, f, g, h, i, j: NativeInt)';                                                               Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8, 9, -10);'),
-    (Fun: @Proc3;  Run: @RunProc3;  Str: 'procedure Proc3(a: UInt8; b: Int64; c: UInt32; d: Int16; e: UInt16; f: Int32; g: UInt64; h: Int8)';                      Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8);'),
-    (Fun: @Proc4;  Run: @RunProc4;  Str: 'procedure Proc4(a: Single; b: UInt8; c: Double; d: UInt16; e: Currency; f: UInt32; g: lpFloat; h: UInt64)';             Arg: 'TestMe(1.5, 2, 3.5, 4, 5.5, 6, 7.5, 8);'),
-    (Fun: @Proc5;  Run: @RunProc5;  Str: 'procedure Proc5(a: ShortString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64)'; Arg: 'TestMe("01", -2, "03", -4, "05", -6, "07", -8);'),
-    (Fun: @Proc6;  Run: @RunProc6;  Str: 'procedure Proc6(a: LongBool; b: UInt8; c: WordBool; d: UInt16; e: ByteBool; f: UInt32; g: Boolean; h: UInt64)';          Arg: 'TestMe(True, 2, False, 4, True, 6, False, 8);'),
-    (Fun: @Proc7;  Run: @RunProc7;  Str: 'procedure Proc7(a: TSmallEnum; b: TSmallSet; c: TLargeEnum; d: TLargeSet)';                                              Arg: 'TestMe(TSmallEnum(2), [ESmallFirst, ESmallLast], TLargeEnum(4), [ELargeFirst, ELargeLast]);'),
-    (Fun: @Proc8;  Run: @RunProc8;  Str: 'procedure Proc8(a: Pointer; b: AnsiChar; c: Variant; d: WideChar)';                                                      Arg: 'TestMe(nil, "1", "234", "5");'),
-    (Fun: @Proc9;  Run: @RunProc9;  Str: 'procedure Proc9(a: TStatPackArr; b: TStrArr; constref c: TStatStrArr; d: TIntArr; e: TStatIntArr)';                      Arg: 'TestMe([1..3], ["string0", "string1"], ["string2", "","","", "string3"], [0, 1], [2, 3]);'),
-    (Fun: @Proc10; Run: @RunProc10; Str: 'procedure Proc10(a: TShortRec; b: TPackRec; constref c: TStrRec; d: TLargeRec)';                                         Arg: 'TestMe([1], [2, 22], ["03"], [4, 5, 6, 7]);'),
+  BiDiTests: array[1..67] of TRunProc = (
+    (Fun: @Proc1;  Run: @RunProc1;  Str: 'procedure Proc1';                                                                                                       Arg: 'TestMe();'),
+    (Fun: @Proc2;  Run: @RunProc2;  Str: 'procedure Proc2(a, b, c, d, e, f, g, h, i, j: NativeInt)';                                                              Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8, 9, -10);'),
+    (Fun: @Proc3;  Run: @RunProc3;  Str: 'procedure Proc3(a: UInt8; b: Int64; c: UInt32; d: Int16; e: UInt16; f: Int32; g: UInt64; h: Int8)';                     Arg: 'TestMe(1, -2, 3, -4, 5, -6, 7, -8);'),
+    (Fun: @Proc4;  Run: @RunProc4;  Str: 'procedure Proc4(a: Single; b: UInt8; c: Double; d: UInt16; e: Double; f: UInt32; g: Single; h: UInt64)';                Arg: 'TestMe(1.5, 2, 3.5, 4, 5.5, 6, 7.5, 8);'),
+    (Fun: @Proc5;  Run: @RunProc5;  Str: 'procedure Proc5(a: AnsiString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64)'; Arg: 'TestMe("01", -2, "03", -4, "05", -6, "07", -8);'),
+    (Fun: @Proc6;  Run: @RunProc6;  Str: 'procedure Proc6(a: LongBool; b: UInt8; c: WordBool; d: UInt16; e: ByteBool; f: UInt32; g: Boolean; h: UInt64)';         Arg: 'TestMe(True, 2, False, 4, True, 6, False, 8);'),
+    (Fun: @Proc7;  Run: @RunProc7;  Str: 'procedure Proc7(a: TSmallEnum; b: TSmallSet; c: TLargeEnum)';                                                           Arg: 'TestMe(TSmallEnum(2), [ESmallFirst, ESmallLast], TLargeEnum(4));'),
+    (Fun: @Proc8;  Run: @RunProc8;  Str: 'procedure Proc8(a: Pointer; b: AnsiChar; c: string; d: WideChar)';                                                      Arg: 'TestMe(nil, "1", "234", "5");'),
+    (Fun: @Proc9;  Run: @RunProc9;  Str: 'procedure Proc9(a: TStrArr; b: TIntArr)';                                                                               Arg: 'TestMe(["string0", "string1"], [0, 1]);'),
+    (Fun: @Proc10; Run: @RunProc10; Str: 'procedure Proc10(a: TShortRec; b: TPackRec; constref c: TStrRec; const d: TLargeRec)';                                  Arg: 'TestMe([1], [2, 22], ["03"], [4, 5, 6, 7]);'),
 
     (Fun: @Func1;  Run: @RunFunc1;  Str: 'function Func1(const a: NativeInt): NativeInt';         Arg: 'Assert(TestMe(10) = 11);'),
     (Fun: @Func2;  Run: @RunFunc2;  Str: 'function Func2(const a, b, c: Int8): UInt8';            Arg: 'Assert(TestMe(15, 14, 13) = 42);'),
     (Fun: @Func3;  Run: @RunFunc3;  Str: 'function Func3(const a: Single): Single';               Arg: 'Assert(TestMe(2.5) = 5);'),
     (Fun: @Func4;  Run: @RunFunc4;  Str: 'function Func4(const a: Double): Double';               Arg: 'Assert(TestMe(5)   = 15);'),
-    (Fun: @Func5;  Run: @RunFunc5;  Str: 'function Func5(const a: lpFloat): lpFloat';             Arg: 'Assert(TestMe(10)  = 100);'),
-    (Fun: @Func6;  Run: @RunFunc6;  Str: 'function Func6(const a: Currency): Currency';           Arg: 'Assert(TestMe(8.4) = 4.2);'),
     (Fun: @Func7;  Run: @RunFunc7;  Str: 'function Func7(const a: Boolean): Boolean';             Arg: 'Assert(not TestMe(True));'),
-    (Fun: @Func8;  Run: @RunFunc8;  Str: 'function Func8(const a: shortstring): shortstring';     Arg: 'Assert(TestMe("11") = "1111");'),
     (Fun: @Func9;  Run: @RunFunc9;  Str: 'function Func9(const a: string): string';               Arg: 'Assert(TestMe("22") = "2222");'),
-    (Fun: @Func10; Run: @RunFunc10; Str: 'function Func10(const a: Variant): Variant';            Arg: 'Assert(TestMe("42") = 43);'),
     (Fun: @Func11; Run: @RunFunc11; Str: 'function Func11(const a: TSmallSet): TSmallSet';        Arg: 'Assert(TestMe([ESmallFirst]) = [ESmallLast]);'),
-    (Fun: @Func12; Run: @RunFunc12; Str: 'function Func12(const a: TLargeSet): TLargeSet';        Arg: 'Assert(TestMe([ELargeLast]) = [ELargeFirst]);'),
     (Fun: @Func13; Run: @RunFunc13; Str: 'function Func13(const a: TIntArr): TIntArr';            Arg: 'Assert(TestMe([10, 20, 30])[2] = 300);'),
     (Fun: @Func14; Run: @RunFunc14; Str: 'function Func14(const a: TStrArr): TStrArr';            Arg: 'Assert(TestMe(["hll", "wrld"])[1] = "world");'),
-    (Fun: @Func15; Run: @RunFunc15; Str: 'function Func15(const a: TStatPackArr): TStatPackArr';  Arg: 'Assert(TestMe([1..3])[2] = 6);'),
-    (Fun: @Func16; Run: @RunFunc16; Str: 'function Func16(const a: TStatIntArr): TStatIntArr';    Arg: 'Assert(TestMe([1..2])[2] = 4);'),
-    (Fun: @Func17; Run: @RunFunc17; Str: 'function Func17(constref a: TStatStrArr): TStatStrArr'; Arg: 'Assert(TestMe(["1", "","","", "2"])[5] = "2!");'),
     (Fun: @Func18; Run: @RunFunc18; Str: 'function Func18(const a: TShortRec): TShortRec';        Arg: 'Assert(TestMe([100]) = [50]);'),
     (Fun: @Func19; Run: @RunFunc19; Str: 'function Func19(const a: TPackRec): TPackRec';          Arg: 'Assert(TestMe([1, 10]) = [11, 10]);'),
     (Fun: @Func20; Run: @RunFunc20; Str: 'function Func20(constref a: TStrRec): TStrRec';         Arg: 'Assert(TestMe(["123"]) = ["0123"]);'),
@@ -1414,13 +1302,11 @@ const
     (Fun: @Func36; Run: @RunFunc36; Str: 'function Func36(const a: Int16): Int16';               Arg: 'Assert(TestMe(1000) = -1000);'),
     (Fun: @Func37; Run: @RunFunc37; Str: 'function Func37(const a: Int32): Int32';               Arg: 'Assert(TestMe(100000) = -100000);'),
     (Fun: @Func38; Run: @RunFunc38; Str: 'function Func38(const a: Single): Single';             Arg: 'Assert(TestMe(1.5) = -1.5);'),
-    (Fun: @Func39; Run: @RunFunc39; Str: 'function Func39(const a, b: Currency): Currency';      Arg: 'Assert(TestMe(1.25, 3.5) = -2.25);'),
     (Fun: @Proc11; Run: @RunProc11; Str: 'procedure Proc11(a: TRecDD; b: TRecSS; c: TRecIS; d: Double; e: TRecBD; f: Single; g: TRecID)'; Arg: 'TestMe([1.5, 2.5], [3.5, 4.5], [-5, 6.5], 7.5, [-8, 9.5], 10.5, [-11, 12.5]);'),
     (Fun: @TTestObject.Meth1; Run: @RunMeth1; Str: 'procedure TTest.Meth1';                                          Arg: 'Test.TestMe();'),
     (Fun: @TTestObject.Meth2; Run: @RunMeth2; Str: 'procedure TTest.Meth2(a, b, c, d, e, f, g, h, i, j: NativeInt)'; Arg: 'Test.TestMe(1, -2, 3, -4, 5, -6, 7, -8, 9, -10);'),
     (Fun: @TTestObject.Meth3; Run: @RunMeth3; Str: 'function TTest.Meth3(const a: NativeInt): NativeInt';            Arg: 'Assert(Test.TestMe(10) = 11);'),
     (Fun: @TTestObject.Meth4; Run: @RunMeth4; Str: 'function TTest.Meth4(const a, b, c: Int8): UInt8';               Arg: 'Assert(Test.TestMe(15, 14, 13) = 42);'),
-    (Fun: @TTestObject.Meth5; Run: @RunMeth5; Str: 'function TTest.Meth5(const a: TStatPackArr): TStatPackArr';      Arg: 'Assert(Test.TestMe([1..3])[2] = 6);'),
     (Fun: @TTestObject.Meth6; Run: @RunMeth6; Str: 'function TTest.Meth6(constref a: TStrRec): TStrRec';             Arg: 'Assert(Test.TestMe(["123"]) = ["0123"]);'),
     (Fun: @TTestObject.Meth7; Run: @RunMeth7; Str: 'function TTest.Meth7(const a: TLargeRec): TLargeRec';            Arg: 'Assert(Test.TestMe([1, 2, 3, 4]) = [4, 3, 2, 1]);'),
     (Fun: @TTestObject.Meth8; Run: @RunMeth8; Str: 'function TTest.Meth8(const Func: Pointer): Int32';               Arg: 'Assert(Test.TestMe(Pointer(Natify(@LapeCallback, TEST_ABI))) = 1989);'),
@@ -1440,7 +1326,10 @@ const
     (Fun: @Proc13; Run: @RunProc13; Str: 'procedure Proc13(a, b, c, d, e, f, g, h, i, j: Double; k: Single; l: Int32; m: Single)'; Arg: 'TestMe(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.5, -12, 13.5);'),
     (Fun: @Func45; Run: @RunFunc45; Str: 'function Func45(a, b, c, d, e, f, g, h, i: Double; j: Single): Double';                  Arg: 'Assert(TestMe(1, 2, 3, 4, 5, 6, 7, 8, 9, 10.5) = 55.5);'),
     (Fun: @Func46; Run: @RunFunc46; Str: 'function Func46(const a: NativeInt): Pointer';                                           Arg: 'var i: Int32; for i := 1 to 3 do Assert(Lapify(TNativeFunc1(TestMe(0)))(i) = i + 1);'),
-    (Fun: @Func47; Run: @RunFunc47; Str: 'function Func47(const Func: Pointer): Int32';                                            Arg: 'var i: Int32; for i := 1 to 3 do Assert(TestMe(Pointer(Natify(@LapeCallback, TEST_ABI))) = 1989); Assert(TestMe(Pointer(Natify(@LapeCallback2, TEST_ABI))) = 2024);')
+    (Fun: @Func47; Run: @RunFunc47; Str: 'function Func47(const Func: Pointer): Int32';                                            Arg: 'var i: Int32; for i := 1 to 3 do Assert(TestMe(Pointer(Natify(@LapeCallback, TEST_ABI))) = 1989); Assert(TestMe(Pointer(Natify(@LapeCallback2, TEST_ABI))) = 2024);'),
+    (Fun: @Proc14; Run: @RunProc14; Str: 'procedure Proc14(a: TStrRec2; b: TStrRec3; c: TStrRec)';                                 Arg: 'var a: TStrRec2 := ["a1", "a2"]; var b: TStrRec3 := ["b1", 2, "b3"]; var c: TStrRec := ["c1"]; TestMe(a, b, c); Assert((a.a = "a1") and (b.a = "b1") and (c.c = "c1"));'),
+    (Fun: @Proc15; Run: @RunProc15; Str: 'procedure Proc15(a: TLargeRec; b: TRecDDD; c: TNestRec)';                                Arg: 'var a: TLargeRec := [1, 2, 3, 4]; var b: TRecDDD := [1.5, 2.5, 3.5]; var c: TNestRec := [["c1"], 5, ["c2", "c3"]]; TestMe(a, b, c); Assert((a.b = 2) and (b.b = 2.5) and (c.a.c = "c1") and (c.c.b = "c3"));'),
+    (Fun: @Func48; Run: @RunFunc48; Str: 'function Func48(const a: TLargeEnum; const b: WideChar): TLargeEnum';                    Arg: 'Assert(TestMe(TLargeEnum(4), "x") = ELargeLast);')
   );
 
 function RunTests: Integer;
