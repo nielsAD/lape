@@ -2890,7 +2890,7 @@ begin
   if (resType() = nil) then
     LapeException(lpeExpectedPointerType, DocPos);
 
-  Result := FCompiler.getTypeVar(resType());
+  Result := resType().AsValue;
 end;
 
 function TLapeTree_InternalMethod_ArrayEquals.resType: TLapeType;

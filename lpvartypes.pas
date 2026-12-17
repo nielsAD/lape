@@ -226,6 +226,7 @@ type
     FLo: TLapeGlobalVar;
     FHi: TLapeGlobalVar;
     FAsString: lpString;
+    FAsValue: TLapeGlobalVar;
 
     function getEvalRes(Op: EOperator; Left, Right: ELapeBaseType): ELapeBaseType; virtual;
     function getEvalProc(Op: EOperator; Left, Right: ELapeBaseType): TLapeEvalProc; virtual;
@@ -237,6 +238,7 @@ type
     function getInitialization: Boolean; virtual;
     function getFinalization: Boolean; virtual;
     function getAsString: lpString; virtual;
+    function getAsValue: TLapeGlobalVar; virtual;
   public
     TypeID: Integer;
 
@@ -285,6 +287,8 @@ type
     property NeedInitialization: Boolean read getInitialization;
     property NeedFinalization: Boolean read getFinalization;
     property AsString: lpString read getAsString;
+    // The type as a constant, for where a type is used in an expression.
+    property AsValue: TLapeGlobalVar read getAsValue;
   end;
 
   TLapeTTypeClass = class of TLapeType_Type;
@@ -325,7 +329,7 @@ type
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
     function VarToString(AVar: Pointer): lpString; override;
 
-    function NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''; ADocPos: PDocPos = nil; AsValue: Boolean = True): TLapeGlobalVar; virtual;
+    function NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''; ADocPos: PDocPos = nil; PtrAsValue: Boolean = True): TLapeGlobalVar; virtual;
     function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
 
     function HasType: Boolean;
@@ -582,7 +586,6 @@ type
   end;
 
   TLapeHint = procedure(Sender: TLapeCompilerBase; Msg: lpString) of object;
-  TLapeCachedTypeVars = {$IFDEF FPC}specialize{$ENDIF}TLapeKeyValueList<Pointer, TLapeGlobalVar>;
 
   TLapeCompilerBase = class(TLapeBaseDeclClass)
   protected
@@ -593,7 +596,6 @@ type
     FGlobalDeclarations: TLapeDeclarationList;
     FManagedDeclarations: TLapeDeclarationList;
     FCachedDeclarations: array[ELapeBaseType] of TLapeVarMap;
-    FCachedTypeVars: TLapeCachedTypeVars;
 
     FBaseOptions: ECompilerOptionsSet;
     FBaseOptions_PackRecords: UInt8;
@@ -647,8 +649,6 @@ type
 
     function getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
     function getPointerType(PType: TLapeType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
-    function getTypeVar(AType: ELapeBaseType): TLapeGlobalVar; overload; virtual;
-    function getTypeVar(AType: TLapeType): TLapeGlobalVar; overload; virtual;
     function getGlobalVar(AName: lpString): TLapeGlobalVar; virtual;
     function getGlobalType(AName: lpString): TLapeType; virtual;
 
@@ -1407,6 +1407,13 @@ begin
   Result := FAsString;
 end;
 
+function TLapeType.getAsValue: TLapeGlobalVar;
+begin
+  if (FAsValue = nil) then
+    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_Type.Create(Self, FCompiler)).NewGlobalVarP()));
+  Result := FAsValue;
+end;
+
 constructor TLapeType.Create(ABaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
 begin
   inherited Create(AName, ADocPos);
@@ -1692,7 +1699,7 @@ function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: 
     if FManagedDecls.Get(Field, Decl, bTrue) then
     begin
       if (Decl is TLapeType) then
-        Decl := FCompiler.getTypeVar(TLapeType(Decl));
+        Decl := TLapeType(Decl).AsValue;
       Result := Decl as TLapeGlobalVar;
 
       if MethodOfObject(Result.VarType) and (not Result.Readable) and (not Result.Writeable) then
@@ -1878,7 +1885,7 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
     if FManagedDecls.Get(Field, Decl, bTrue) then
     begin
       if (Decl is TLapeType) then
-        Decl := FCompiler.getTypeVar(TLapeType(Decl));
+        Decl := TLapeType(Decl).AsValue;
 
       Result := _ResVar.New(Decl as TLapeGlobalVar);
 
@@ -2200,9 +2207,9 @@ begin
   Result.CopyHints(Self);
 end;
 
-function TLapeType_Pointer.NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''; ADocPos: PDocPos = nil; AsValue: Boolean = True): TLapeGlobalVar;
+function TLapeType_Pointer.NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''; ADocPos: PDocPos = nil; PtrAsValue: Boolean = True): TLapeGlobalVar;
 begin
-  if AsValue then
+  if PtrAsValue then
   begin
     Result := NewGlobalVarP(nil, AName, ADocPos);
     PPointer(Result.FPtr)^ := Ptr;
@@ -3910,7 +3917,6 @@ begin
 
   FGlobalDeclarations := TLapeDeclarationList.Create();
   FManagedDeclarations := TLapeDeclarationList.Create();
-  FCachedTypeVars := TLapeCachedTypeVars.Create(nil, nil, dupAccept);
   for BaseType in LapeBaseTypes do
     FCachedDeclarations[BaseType] := TLapeVarMap.Create(nil, dupIgnore, True, '', True);
 
@@ -3926,7 +3932,6 @@ begin
 
   FreeAndNil(FGlobalDeclarations);
   FreeAndNil(FManagedDeclarations);
-  FreeAndNil(FCachedTypeVars);
   for BaseType in LapeBaseTypes do
     FreeAndNil(FCachedDeclarations[BaseType]);
 
@@ -3956,7 +3961,6 @@ begin
     FCachedDeclarations[BaseType].Clear();
     FreeAndNil(FBaseTypes[BaseType]);
   end;
-  FCachedTypeVars.Clear();
 
   LoadBaseTypes();
   Reset();
@@ -4297,29 +4301,6 @@ end;
 function TLapeCompilerBase.getPointerType(PType: TLapeType; PConst: Boolean): TLapeType_Pointer;
 begin
   Result := TLapeType_Pointer(addManagedType(TLapeType_Pointer.Create(Self, PType, PConst)));
-end;
-
-function TLapeCompilerBase.getTypeVar(AType: ELapeBaseType): TLapeGlobalVar;
-begin
-  Result := getTypeVar(FBaseTypes[AType]);
-end;
-
-function TLapeCompilerBase.getTypeVar(AType: TLapeType): TLapeGlobalVar;
-begin
-  Result := FCachedTypeVars[AType];
-
-  if (Result = nil) then
-  begin
-    if (AType is TLapeType_Set) then
-      AType := TLapeType_Set(AType).Range;
-
-    if (AType is TLapeType_Enum) then
-      Result := addManagedDecl(addManagedType(TLapeType_TypeEnum.Create(AType, Self)).NewGlobalVarP()) as TLapeGlobalVar
-    else
-      Result := addManagedDecl(addManagedType(TLapeType_Type.Create(AType, Self)).NewGlobalVarP()) as TLapeGlobalVar;
-
-    FCachedTypeVars[AType] := Result;
-  end;
 end;
 
 function TLapeCompilerBase.getGlobalVar(AName: lpString): TLapeGlobalVar;

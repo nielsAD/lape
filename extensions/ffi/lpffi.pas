@@ -729,7 +729,7 @@ begin
           LapeExceptionFmt(lpeExpected, [FABIType.AsString], [FParams[1], Self]);
 
       if (Method <> nil) then
-        FRes := FCompiler.getTypeVar(Method);
+        FRes := Method.AsValue;
     end
     else
       LapeException(lpeInvalidCast, [FParams[0], Self]);

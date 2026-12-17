@@ -709,7 +709,7 @@ begin
           TLapeType_StaticArray(ARight.VarType).Range.Lo + 1)               +
         ');'                                                                +
         'PType(@Left[0])^ := Right;',
-        ['PType', 'Left', 'Right'], [FCompiler.getTypeVar(FCompiler.getPointerType(ARight.VarType))],
+        ['PType', 'Left', 'Right'], [FCompiler.getPointerType(ARight.VarType).AsValue],
         [ALeft, ARight], Offset, Pos)}
 
       with TLapeType_StaticArray(ARight.VarType).Range do

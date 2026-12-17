@@ -307,25 +307,6 @@ type
     property Sorted: Boolean read getSorted write setSorted;
   end;
 
-  {$IFDEF FPC}generic{$ENDIF} TLapeKeyValueList<_K, _V> = class(TLapeBaseClass)
-  public type
-    TTKeyList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<_K>;
-    TTValueList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<_V>;
-  protected
-    FKeyList: TTKeyList;
-    FValueList: TTValueList;
-
-    procedure setValue(Key: _K; Value: _V); virtual;
-    function getValue(Key: _K): _V; virtual;
-  public
-    constructor Create(InvalidKey: _K; InvalidValue: _V; ADuplicates: TDuplicates); reintroduce; virtual;
-    destructor Destroy; override;
-
-    procedure Clear; virtual;
-
-    property Value[Key: _K]: _V read getValue write setValue; default;
-  end;
-
   TLapeList_String = {$IFDEF FPC}specialize{$ENDIF} TLapeList<lpString>;
   TLapeList_UInt32 = {$IFDEF FPC}specialize{$ENDIF} TLapeList<UInt32>;
 
@@ -1692,44 +1673,6 @@ begin
   SetLength(Result, FCount);
   for i := 0 to FCount - 1 do
     Result[i] := FItems[i];
-end;
-
-function TLapeKeyValueList{$IFNDEF FPC}<_K, _V>{$ENDIF}.getValue(Key: _K): _V;
-var
-  i: Integer;
-begin
-  i := FKeyList.IndexOf(Key);
-  if (i > -1) then
-    Result := FValueList[i]
-  else
-    Result := FValueList.InvalidVal;
-end;
-
-procedure TLapeKeyValueList{$IFNDEF FPC}<_K, _V>{$ENDIF}.setValue(Key: _K; Value: _V);
-begin
-  FValueList.Insert(Value, FKeyList.Add(Key));
-end;
-
-constructor TLapeKeyValueList{$IFNDEF FPC}<_K, _V>{$ENDIF}.Create(InvalidKey: _K; InvalidValue: _V; ADuplicates: TDuplicates);
-begin
-  inherited Create();
-
-  FKeyList := TTKeyList.Create(InvalidKey, ADuplicates, True);
-  FValueList := TTValueList.Create(InvalidValue, ADuplicates, False);
-end;
-
-destructor TLapeKeyValueList{$IFNDEF FPC}<_K, _V>{$ENDIF}.Destroy;
-begin
-  FKeyList.Free();
-  FValueList.Free();
-
-  inherited Destroy();
-end;
-
-procedure TLapeKeyValueList{$IFNDEF FPC}<_K, _V>{$ENDIF}.Clear;
-begin
-  FKeyList.Clear();
-  FValueList.Clear();
 end;
 
 function TLapeStringList.getSorted: Boolean;

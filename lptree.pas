@@ -3262,8 +3262,8 @@ end;
 
 constructor TLapeTree_VarType.Create(AVarType: TLapeType; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
 begin
-  Assert(ACompiler <> nil);
-  inherited Create(ACompiler.getTypeVar(AVarType), ACompiler, ADocPos);
+  Assert((ACompiler <> nil) and (AVarType <> nil));
+  inherited Create(AVarType.AsValue, ACompiler, ADocPos);
   FVarType := AVarType;
 end;
 

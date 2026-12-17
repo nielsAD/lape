@@ -117,6 +117,7 @@ type
     FGapCount: Int32;
 
     function getAsString: lpString; override;
+    function getAsValue: TLapeGlobalVar; override;
     function getAsArray: TLapeGlobalVar; override;
   public
     FreeMemberMap: Boolean;
@@ -181,6 +182,7 @@ type
     FRange: TLapeType_SubRange;
     FSmall: Boolean;
     function getAsString: lpString; override;
+    function getAsValue: TLapeGlobalVar; override;
     procedure setName(const AName: lpString); override;
   public
     constructor Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
@@ -539,6 +541,14 @@ begin
     FAsString := FAsString + ')';
   end;
   Result := inherited;
+end;
+
+// Also has the members, for TEnum.Member.
+function TLapeType_Enum.getAsValue: TLapeGlobalVar;
+begin
+  if (FAsValue = nil) then
+    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_TypeEnum.Create(Self, FCompiler)).NewGlobalVarP()));
+  Result := FAsValue;
 end;
 
 function TLapeType_Enum.getAsArray: TLapeGlobalVar;
@@ -1026,6 +1036,12 @@ begin
   if (FAsString = '') then
     FAsString := 'set of ' + FRange.AsString;
   Result := inherited;
+end;
+
+// As its range, so TSet.Member works.
+function TLapeType_Set.getAsValue: TLapeGlobalVar;
+begin
+  Result := FRange.AsValue;
 end;
 
 procedure TLapeType_Set.setName(const AName: lpString);
