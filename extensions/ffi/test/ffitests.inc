@@ -110,16 +110,15 @@ function RunProc5(p: Pointer): Boolean;
 type
   TP = procedure(a: AnsiString; b: Int8; c: AnsiString; d: Int16; e: WideString; f: Int32; g: UnicodeString; h: Int64); {$I cconv.inc}
 var
-  Str1: AnsiString    = '0';
-  Str3: AnsiString    = '0';
-  Str5: WideString    = '0';
-  Str7: UnicodeString = '0';
+  Str1, Str3: AnsiString;
+  Str5: WideString;
+  Str7: UnicodeString;
 begin
   Success := False;
-  Str1 := Str1 + AnsiString(IntToStr(1));
-  Str3 := Str3 + AnsiString(IntToStr(3));
-  Str5 := Str5 + WideString(IntToStr(5));
-  Str7 := Str7 + UnicodeString(IntToStr(7));
+  Str1 := '0' + AnsiString(IntToStr(1));
+  Str3 := '0' + AnsiString(IntToStr(3));
+  Str5 := '0' + WideString(IntToStr(5));
+  Str7 := '0' + UnicodeString(IntToStr(7));
   TP(p)(Str1, -2, Str3, -4, Str5, -6, Str7, -8);
   Proc5(Str1, -2, Str3, -4, Str5, -6, Str7, -8);
   Result := Success;
@@ -202,7 +201,7 @@ begin
   Result := Success;
 end;
 
-procedure Proc10(a: TShortRec; b: TPackRec; constref c: TStrRec; const d: TLargeRec); {$I cconv.inc}
+procedure Proc10(a: TShortRec; b: TPackRec; {$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} c: TStrRec; const d: TLargeRec); {$I cconv.inc}
 begin
   Success := (a.a = 1) and (b.b = 2) and (c.c = '03')
          and (d.a = 4) and (d.b = 5) and (d.c = 6) and (d.d = 7);
@@ -211,15 +210,18 @@ end;
 
 function RunProc10(p: Pointer): Boolean;
 type
-  TP = procedure(a: TShortRec; b: TPackRec; constref c: TStrRec; const d: TLargeRec); {$I cconv.inc}
+  TP = procedure(a: TShortRec; b: TPackRec; {$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} c: TStrRec; const d: TLargeRec); {$I cconv.inc}
 var
-  a: TShortRec  = (a: 1);
-  b: TPackRec   = (b: 2; x: 22);
-  c: TStrRec    = (c: '0');
-  d: TLargeRec  = (a: 4; b: 5; c: 6; d: 7);
+  a: TShortRec;
+  b: TPackRec;
+  c: TStrRec;
+  d: TLargeRec;
 begin
   Success := False;
-  c.c := c.c + IntToStr(3);
+  a.a := 1;
+  b.b := 2; b.x := 22;
+  c.c := '0' + IntToStr(3);
+  d.a := 4; d.b := 5; d.c := 6; d.d := 7;
   TP(p)(a, b, c, d);
   Proc10(a, b, c, d);
   Result := Success;
@@ -391,14 +393,14 @@ begin
   Result := (r.b = 11) and (r.x = 10);
 end;
 
-function Func20(constref a: TStrRec): TStrRec; {$I cconv.inc}
+function Func20({$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} a: TStrRec): TStrRec; {$I cconv.inc}
 begin
   Result.c := '0' + a.c;
 end;
 
 function RunFunc20(f: Pointer): Boolean;
 type
-  TF = function(constref a: TStrRec): TStrRec; {$I cconv.inc}
+  TF = function({$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} a: TStrRec): TStrRec; {$I cconv.inc}
 var
   r: TStrRec;
 begin
@@ -757,7 +759,7 @@ type
     procedure Meth2(a, b, c, d, e, f, g, h, i, j: NativeInt); {$I cconv.inc}
     function Meth3(const a: NativeInt): NativeInt; {$I cconv.inc}
     function Meth4(const a, b, c: Int8): UInt8; {$I cconv.inc}
-    function Meth6(constref a: TStrRec): TStrRec; {$I cconv.inc}
+    function Meth6({$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} a: TStrRec): TStrRec; {$I cconv.inc}
     function Meth7(const a: TLargeRec): TLargeRec; {$I cconv.inc}
     function Meth8(const Func: TTestCallback): Int32; {$I cconv.inc}
     function Meth9(const Func: TTestCallbackObject): Int32; {$I cconv.inc}
@@ -862,14 +864,14 @@ begin
   Result := TM(m)(15, 14, 13) = 42;
 end;
 
-function TTestObject.Meth6(constref a: TStrRec): TStrRec; {$I cconv.inc}
+function TTestObject.Meth6({$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} a: TStrRec): TStrRec; {$I cconv.inc}
 begin
   Result.c := '0' + a.c;
 end;
 
 function RunMeth6(f: Pointer): Boolean;
 type
-  TM = function(constref a: TStrRec): TStrRec of object; {$I cconv.inc}
+  TM = function({$IFDEF FPC}constref{$ELSE}const [ref]{$ENDIF} a: TStrRec): TStrRec of object; {$I cconv.inc}
 var
   m: TM;
   o: TTestObject;
@@ -941,7 +943,7 @@ begin
   o := NullTestObject;
   TMethod(m).Code := f;
   TMethod(m).Data := @o;
-  Result := TM(m)(@o.Callback) = 1989;
+  Result := TM(m)({$IFDEF FPC}@{$ENDIF}o.Callback) = 1989;
 end;
 
 function TTestObject.Meth10(const a: lpString): lpString; {$I cconv.inc}
@@ -989,7 +991,7 @@ end;
 function TTestObject.Meth12: TTestCallbackObject; {$I cconv.inc}
 begin
   Assert(MagicToken = NullTestObject.MagicToken);
-  Result := @Callback;
+  Result := {$IFDEF FPC}@{$ENDIF}Callback;
 end;
 
 function RunMeth12(f: Pointer): Boolean;
@@ -1023,7 +1025,7 @@ begin
   o := NullTestObject;
   TMethod(m).Code := f;
   TMethod(m).Data := @o;
-  Result := TM(m)(@o.Callback) = 1989;
+  Result := TM(m)({$IFDEF FPC}@{$ENDIF}o.Callback) = 1989;
 end;
 
 function TTestObject.Meth14(a: Double; b: Int32; c: Single; d: Double; e: Int64; f: Single): Double; {$I cconv.inc}
@@ -1346,24 +1348,24 @@ begin
   {$ENDIF}
 
   WriteLn('Running ', Length(BiDiTests), ' tests with ', ABIToStr(TEST_ABI), ' calling convention.');
-  WriteLn();
+  WriteLn;
 
   StartTime := {$IFDEF FPC}GetTickCount64(){$ELSE}GetTickCount(){$ENDIF};
 
   for t := Low(BiDiTests) to High(BiDiTests) do
-    if (not TestBiDiFFI(BiDiTests[t].Str, BiDiTests[t].Fun, BiDiTests[t].Run, BiDiTests[t].Arg, TEST_ABI, TEST_ABI)) then
+    if (not TestBiDiFFI(BiDiTests[t].Str, BiDiTests[t].Fun, TRunFun(BiDiTests[t].Run), BiDiTests[t].Arg, TEST_ABI, TEST_ABI)) then
     begin
       WriteLn('  Header : "', BiDiTests[t].Str, '"');
       WriteLn('    Call : "', BiDiTests[t].Arg, '"');
-      WriteLn();
+      WriteLn;
       Inc(Result);
     end;
 
-  WriteLn();
+  WriteLn;
   WriteLn(Format('Ran %d tests in %.2f seconds', [Length(BiDiTests), (({$IFDEF FPC}GetTickCount64(){$ELSE}GetTickCount(){$ENDIF} - StartTime) / 1000)]));
   WriteLn(Format('%3d / %d tests failed', [Result,                     Length(BiDiTests)]));
   WriteLn(Format('%3d / %d tests passed', [Length(BiDiTests) - Result, Length(BiDiTests)]));
-  WriteLn();
+  WriteLn;
 end;
 {$ELSE}
 begin

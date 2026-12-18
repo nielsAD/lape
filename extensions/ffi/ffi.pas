@@ -466,7 +466,8 @@ begin
     Pointer({$IFNDEF FPC}@{$ENDIF}ffi_closure_free)     := GetProcAddress(ffi_libhandle, 'ffi_closure_free');
     Pointer({$IFNDEF FPC}@{$ENDIF}ffi_prep_closure_loc) := GetProcAddress(ffi_libhandle, 'ffi_prep_closure_loc');
 
-    if (ffi_prep_cif = nil) or (ffi_call = nil) or (ffi_closure_alloc = nil) or (ffi_closure_free = nil) or (ffi_prep_closure_loc = nil) then
+    if ({$IFNDEF FPC}@{$ENDIF}ffi_prep_cif = nil) or ({$IFNDEF FPC}@{$ENDIF}ffi_call = nil) or ({$IFNDEF FPC}@{$ENDIF}ffi_closure_alloc = nil) or
+       ({$IFNDEF FPC}@{$ENDIF}ffi_closure_free = nil) or ({$IFNDEF FPC}@{$ENDIF}ffi_prep_closure_loc = nil) then
       UnloadFFI()
     else
       LoadFFITypes();

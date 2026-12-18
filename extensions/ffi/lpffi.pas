@@ -209,12 +209,12 @@ end;
 
 procedure _LapeLoadLibrary(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  TLibHandle(Result^) := LoadLibrary(PlpString(Params^[0])^);
+  TLibHandle(Result^) := LoadLibrary({$IFNDEF FPC}PChar{$ENDIF}(PlpString(Params^[0])^));
 end;
 
 procedure _LapeGetProcAddress(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PPointer(Result)^ := GetProcAddress(TLibHandle(Params^[0]^), PlpString(Params^[1])^);
+  PPointer(Result)^ := GetProcAddress(TLibHandle(Params^[0]^), {$IFNDEF FPC}PChar{$ENDIF}(PlpString(Params^[1])^));
 end;
 
 procedure _LapeFreeLibrary(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -280,9 +280,9 @@ begin
     FuncName := Header.Name;
   end;
 
-  Lib := LoadLibrary(LibName);
+  Lib := LoadLibrary({$IFNDEF FPC}PChar{$ENDIF}(LibName));
   if (Lib <> NilHandle) then
-    Func := GetProcAddress(Lib, FuncName)
+    Func := GetProcAddress(Lib, {$IFNDEF FPC}PChar{$ENDIF}(FuncName))
   else
     Func := nil;
 
@@ -395,7 +395,7 @@ begin
   end;
 
   if (fsiExternal in Initialize) then
-    Compiler.OnHandleExternal := @TExternalCompiler(Compiler).HandleExternal;
+    Compiler.OnHandleExternal := {$IFDEF FPC}@{$ENDIF}TExternalCompiler(Compiler).HandleExternal;
 end;
 
 function TLapeType_NativeMethod.getSize: SizeInt;

@@ -220,10 +220,15 @@ end;
 // How records are passed on each platform, like FPC does: whether a record parameter passed by value goes by reference,
 // and whether a record result that doesn't need finalization goes by a hidden pointer. Other types go as they are.
 {$IF DEFINED(CPUX86_64) AND DEFINED(MSWINDOWS)}
-  // Win64: only values of 1, 2, 4 or 8 bytes go by value.
+  // Win64: only values of 1, 2, 4 or 8 bytes go by value, and FPC passes const records by reference. Delphi passes
+  // records of 1, 2 or 4 bytes by value, const or not, and all others by reference.
   function ParamByRef(VarType: TLapeType; IsConst: Boolean; ABI: TFFIABI): Boolean;
   begin
+    {$IFDEF FPC}
     Result := IsConst or (not IsRegSize(VarType.Size));
+    {$ELSE}
+    Result := not (VarType.Size in [1, 2, 4]);
+    {$ENDIF}
   end;
 
   function ResultByRef(VarType: TLapeType; ABI: TFFIABI): Boolean;

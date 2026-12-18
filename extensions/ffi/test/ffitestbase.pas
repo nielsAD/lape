@@ -45,7 +45,7 @@ type
 
   TRunProc = record
     Fun: Pointer;
-    Run: TRunFun;
+    Run: Pointer; // A TRunFun
     Str: lpString;
     Arg: lpString;
   end;
