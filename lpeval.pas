@@ -222,7 +222,11 @@ var
     '      Exit;'                                                                        + LineEnding +
     '    p := AllocMem(NewSize);'                                                        + LineEnding +
     ''                                                                                   + LineEnding +
+    {$IFDEF FPC}
     '    PtrInt(p^) := 1;'                                                               + LineEnding +
+    {$ELSE}
+    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
+    {$ENDIF}
     '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
     '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
     '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
@@ -233,7 +237,11 @@ var
     '  OldLen := p^' {$IFDEF FPC}+'+1'{$ENDIF}+';'                                       + LineEnding +
     '  Dec(p, SizeOf(PtrInt));'                                                          + LineEnding +
     ''                                                                                   + LineEnding +
+    {$IFDEF FPC}
     '  if (PtrInt(p^) <= 1) then'                                                        + LineEnding +
+    {$ELSE}
+    '  if (Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) <= 1) then'                        + LineEnding +
+    {$ENDIF}
     '  begin'                                                                            + LineEnding +
     '    if (NewLen = OldLen) then'                                                      + LineEnding +
     '    begin'                                                                          + LineEnding +
@@ -256,7 +264,11 @@ var
     '      Exit;'                                                                        + LineEnding +
     '    end;'                                                                           + LineEnding +
     '    ReallocMem(p, NewSize);'                                                        + LineEnding +
+    {$IFDEF FPC}
     '    PtrInt(p^) := 1;'                                                               + LineEnding +
+    {$ELSE}
+    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
+    {$ENDIF}
     '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
     '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
     '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
@@ -266,7 +278,11 @@ var
     '  end'                                                                              + LineEnding +
     '  else'                                                                             + LineEnding +
     '  begin'                                                                            + LineEnding +
+    {$IFDEF FPC}
     '    Dec(PtrInt(p^));'                                                               + LineEnding +
+    {$ELSE}
+    '    Dec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^));'                               + LineEnding +
+    {$ENDIF}
     '    NewP := nil;'                                                                   + LineEnding +
     '    _ArraySetLength(NewP, NewLen, ElSize, Dispose, Copy);'                          + LineEnding +
     ''                                                                                   + LineEnding +
@@ -306,7 +322,11 @@ var
     '      Exit;'                                                                        + LineEnding +
     '    p := AllocMem(NewSize);'                                                        + LineEnding +
     ''                                                                                   + LineEnding +
+    {$IFDEF FPC}
     '    PtrInt(p^) := 1;'                                                               + LineEnding +
+    {$ELSE}
+    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
+    {$ENDIF}
     '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
     '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
     '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
@@ -317,7 +337,11 @@ var
     '  OldLen := p^' {$IFDEF FPC}+'+1'{$ENDIF}+';'                                       + LineEnding +
     '  Dec(p, SizeOf(PtrInt));'                                                          + LineEnding +
     ''                                                                                   + LineEnding +
+    {$IFDEF FPC}
     '  if (PtrInt(p^) <= 1) then'                                                        + LineEnding +
+    {$ELSE}
+    '  if (Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) <= 1) then'                        + LineEnding +
+    {$ENDIF}
     '  begin'                                                                            + LineEnding +
     '    if DoFree then'                                                                 + LineEnding +
     '    begin'                                                                          + LineEnding +
@@ -332,7 +356,11 @@ var
     '      Exit;'                                                                        + LineEnding +
     '    end;'                                                                           + LineEnding +
     '    ReallocMem(p, NewSize);'                                                        + LineEnding +
+    {$IFDEF FPC}
     '    PtrInt(p^) := 1;'                                                               + LineEnding +
+    {$ELSE}
+    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
+    {$ENDIF}
     '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
     '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
     '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
@@ -342,7 +370,11 @@ var
     '  end'                                                                              + LineEnding +
     '  else'                                                                             + LineEnding +
     '  begin'                                                                            + LineEnding +
+    {$IFDEF FPC}
     '    Dec(PtrInt(p^));'                                                               + LineEnding +
+    {$ELSE}
+    '    Dec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^));'                               + LineEnding +
+    {$ENDIF}
     '    p := nil;'                                                                      + LineEnding +
     '    _ObjectSetLength(p, NewLen, ObjectDispose);'                                    + LineEnding +
     '  end;'                                                                             + LineEnding +

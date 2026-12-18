@@ -35,7 +35,7 @@ begin
   if (PPointer(Left)^ = nil) then
     PSizeInt(Dest)^ := 0
   else
-    PSizeInt(Dest)^ := PSizeInt(PPointer(Left)^)[-1];
+    PSizeInt(Dest)^ := {$IFDEF FPC}PSizeInt{$ELSE}PInteger{$ENDIF}(PPointer(Left)^)[-1]; // Delphi's string length is an Integer
 end;
 
 procedure lpeDynArrayLength(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

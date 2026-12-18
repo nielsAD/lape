@@ -280,7 +280,11 @@ begin
       Exit;
     AVar := AllocMem(NewSize);
 
+    {$IFDEF FPC}
     PtrInt(AVar^) := 1;
+    {$ELSE}
+    PInt32(PtrUInt(AVar) + SizeOf(PtrInt) - SizeOf(Int32))^ := 1;
+    {$ENDIF}
     Inc(PtrUInt(AVar), SizeOf(PtrInt));
     SizeInt(AVar^) := ALen {$IFDEF FPC}-1{$ENDIF};
     Inc(PtrUInt(AVar), SizeOf(SizeInt));
@@ -291,7 +295,11 @@ begin
   OldLen := SizeInt(AVar^) {$IFDEF FPC}+1{$ENDIF};
   Dec(PtrUInt(AVar), SizeOf(PtrInt));
 
+  {$IFDEF FPC}
   if (PtrInt(AVar^) <= 1) then
+  {$ELSE}
+  if (PInt32(PtrUInt(AVar) + SizeOf(PtrInt) - SizeOf(Int32))^ <= 1) then
+  {$ENDIF}
   begin
     if (ALen = OldLen) then
     begin
@@ -323,7 +331,11 @@ begin
       Exit;
     end;
     ReallocMem(AVar, NewSize);
+    {$IFDEF FPC}
     PtrInt(AVar^) := 1;
+    {$ELSE}
+    PInt32(PtrUInt(AVar) + SizeOf(PtrInt) - SizeOf(Int32))^ := 1;
+    {$ENDIF}
     Inc(PtrUInt(AVar), SizeOf(PtrInt));
     SizeInt(AVar^) := ALen {$IFDEF FPC}-1{$ENDIF};
     Inc(PtrUInt(AVar), SizeOf(SizeInt));
@@ -333,7 +345,11 @@ begin
   end
   else
   begin
+    {$IFDEF FPC}
     Dec(PtrInt(AVar^));
+    {$ELSE}
+    Dec(PInt32(PtrUInt(AVar) + SizeOf(PtrInt) - SizeOf(Int32))^);
+    {$ENDIF}
     NewP := nil;
     VarSetLength(NewP, ALen);
 

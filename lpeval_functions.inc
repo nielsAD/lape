@@ -3398,7 +3398,11 @@ begin
     Assert(PPointer(Dest)^ = nil);
     PPointer(Dest)^ := PPointer(Left)^;
     if (PPointer(Dest)^ <> nil) then
+      {$IFDEF FPC}
       Inc(PtrInt(Pointer(PtrInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(PtrInt))^));
+      {$ELSE}
+      Inc(PInt32(PtrUInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(Int32))^);
+      {$ENDIF}
   end;
 end;
 
