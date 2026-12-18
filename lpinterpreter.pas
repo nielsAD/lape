@@ -18,6 +18,10 @@ uses
 const
   EndCode: opCode = ocNone; // Halt
 
+  Lape_FrameStackSizeDef = 4*1024*1024;
+  Lape_TryStackSizeDef = 128;
+  Lape_CallStackSizeDef = 128;
+
 type
   TCallStack = array of record
     Address: TCodePos;
@@ -63,9 +67,9 @@ type
     FCallStack: TCallStack;
     FCallStackPos: UInt32;
 
-    FDefFrameStackSize: SizeUInt;
-    FDefTryStackSize: SizeUInt;
-    FDefCallStackSize: SizeUInt;
+    // Size of the initial frame written for the next Run.
+    FInitialFrameSize: SizeUInt;
+
 
     // RunLoop saves its position here as each instruction starts, so an exception can be handled from it.
     FCode: PByte;
@@ -103,13 +107,17 @@ type
     function getPaused: Boolean;
     function getStopped: Boolean;
   public
-    constructor Create(Emitter: TLapeCodeEmitter); reintroduce;
+    constructor Create(
+      Emitter: TLapeCodeEmitter;
+      FrameStackSize: SizeUInt = Lape_FrameStackSizeDef;
+      TryStackSize: SizeUInt = Lape_TryStackSizeDef;
+      CallStackSize: SizeUInt = Lape_CallStackSizeDef
+    ); reintroduce;
 
-    procedure Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
-
-    // To write the initial frame in place: FrameStart gives where it goes, RunFrame runs with it.
-    function FrameStart(const FrameSize: SizeUInt): PByte;
-    procedure RunFrame(const InitialJump: TCodePos; const FrameSize: SizeUInt);
+    // Appends to the parameters of the next Run. Returns where they were written.
+    function Write(const Buffer; const Size: SizeUInt): PByte;
+    // Runs with the parameters written since the last Run.
+    procedure Run(const CodePos: TCodePos = 0);
 
     procedure Resume;
     procedure Pause;
@@ -119,9 +127,6 @@ type
     property isStopped: Boolean read getStopped;
     property isPaused: Boolean read getPaused;
 
-    property DefFrameStackSize: SizeUInt read FDefFrameStackSize write FDefFrameStackSize;
-    property DefTryStackSize: SizeUInt read FDefTryStackSize write FDefTryStackSize;
-    property DefCallStackSize: SizeUInt read FDefCallStackSize write FDefCallStackSize;
   end;
 
 procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialFrame: TByteArray = nil; const InitialJump: TCodePos = 0);
@@ -210,15 +215,19 @@ begin
   Result := FState = rsStopped;
 end;
 
-constructor TLapeCodeRunner.Create(Emitter: TLapeCodeEmitter);
+constructor TLapeCodeRunner.Create(Emitter: TLapeCodeEmitter; FrameStackSize: SizeUInt; TryStackSize: SizeUInt; CallStackSize: SizeUInt);
 begin
   inherited Create();
 
   FEmitter := Emitter;
 
-  FDefFrameStackSize := 4*1024*1024;
-  FDefTryStackSize := 128;
-  FDefCallStackSize := 128;
+  // Doubled when they need to grow.
+  Assert(TryStackSize > 0);
+  Assert(CallStackSize > 0);
+
+  SetLength(FFrameStack, FrameStackSize);
+  SetLength(FTryStack, TryStackSize);
+  SetLength(FCallStack, CallStackSize);
 end;
 
 function TLapeCodeRunner.ReserveStack(const Size: SizeUInt): PByte;
@@ -424,7 +433,7 @@ end;
 function TLapeCodeRunner.DoEnterTry(const Code: PByte): PByte;
 begin
   if (FTryStackPos >= UInt32(Length(FTryStack))) then
-    SetLength(FTryStack, FTryStackPos + FDefTryStackSize);
+    SetLength(FTryStack, Length(FTryStack) * 2);
 
   with POC_EnterTry(Code)^, FTryStack[FTryStackPos] do
   begin
@@ -466,7 +475,7 @@ var
   Target: PByte;
 begin
   if (FCallStackPos >= UInt32(Length(FCallStack))) then
-    SetLength(FCallStack, FCallStackPos + FDefCallStackSize);
+    SetLength(FCallStack, Length(FCallStack) * 2);
 
   if (Jmp = 0) then
     LapeException(lpeInvalidJump);
@@ -619,46 +628,33 @@ begin
   FCode := Code;
 end;
 
-procedure TLapeCodeRunner.Run(const InitialJump: TCodePos = 0; const InitialFrame: TByteArray = nil);
-var
-  p: PByte;
+function TLapeCodeRunner.Write(const Buffer; const Size: SizeUInt): PByte;
 begin
-  p := FrameStart(Length(InitialFrame));
-  if (Length(InitialFrame) > 0) then
-    Move(InitialFrame[0], p^, Length(InitialFrame));
-
-  RunFrame(InitialJump, Length(InitialFrame));
-end;
-
-function TLapeCodeRunner.FrameStart(const FrameSize: SizeUInt): PByte;
-begin
-  if (SizeUInt(Length(FFrameStack)) <> FDefFrameStackSize) then
-    SetLength(FFrameStack, FDefFrameStackSize);
-  if (SizeUInt(Length(FTryStack)) < FDefTryStackSize) then
-    SetLength(FTryStack, FDefTryStackSize);
-  if (SizeUInt(Length(FCallStack)) < FDefCallStackSize) then
-    SetLength(FCallStack, FDefCallStackSize);
-
-  if (FrameSize > SizeUInt(Length(FFrameStack))) then
+  if (Size > SizeUInt(Length(FFrameStack)) - FInitialFrameSize) then
+  begin
+    FInitialFrameSize := 0;
     LapeException(lpeOutOfStackRange);
-  Result := PByte(FFrameStack);
+  end;
+
+  Result := @FFrameStack[FInitialFrameSize];
+  Move(Buffer, Result^, Size);
+  Inc(FInitialFrameSize, Size);
 end;
 
-procedure TLapeCodeRunner.RunFrame(const InitialJump: TCodePos; const FrameSize: SizeUInt);
+procedure TLapeCodeRunner.Run(const CodePos: TCodePos = 0);
 var
   i: Integer;
   Error: lpException;
 begin
-  Assert(FrameSize <= SizeUInt(Length(FFrameStack)));
-
   FFrame := PByte(FFrameStack);
-  FFrameStackTop := FFrame + FrameSize;
+  FFrameStackTop := FFrame + FInitialFrameSize;
   FFrameStackEnd := FFrame + Length(FFrameStack);
+  FInitialFrameSize := 0;
 
   FState := rsRunning;
 
   FCodeBase := FEmitter.Code;
-  FCode := FCodeBase + InitialJump;
+  FCode := FCodeBase + CodePos;
 
   FTryStackPos := 0;
   FCallStackPos := 0;
@@ -713,7 +709,9 @@ procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialFrame: TByteArra
 begin
   with TLapeCodeRunner.Create(Emitter) do
   try
-    Run(InitialJump, InitialFrame);
+    if (Length(InitialFrame) > 0) then
+      Write(InitialFrame[0], Length(InitialFrame));
+    Run(InitialJump);
   finally
     Free();
   end;

@@ -80,7 +80,6 @@ type
       HiddenIndex: Integer; // Where libffi has the hidden result pointer, or -1.
       FromFFI, ToFFI: TLapeEvalProc;
     end;
-    FFrameSize: SizeInt;
 
     procedure AddParam(const Param: TLapeParameter);
     procedure SetResult(Res: TLapeType; ImplicitSelf: Boolean);
@@ -295,12 +294,11 @@ end;
   {$ERROR FFI parameter passing is unknown for this platform}
 {$IFEND}
 
-// Copies a parameter into Lape's frame, with Lape's own references to its managed values.
+// Dest already holds a plain copy of the parameter: this gives Lape its own references to its managed values.
 procedure CopyToLape(const Param: TLapeFFIParam; Dest, Src: PByte);
 var
   i: Integer;
 begin
-  Move(Src^, Dest^, Param.Size);
   for i := 0 to High(Param.Managed) do
     with Param.Managed[i] do
     begin
@@ -550,13 +548,11 @@ begin
   if IsRef then
   begin
     p.Lape := lmRef;
-    Inc(FFrameSize, SizeOf(Pointer));
   end
   else
   begin
     p.Lape := lmValue;
     p.Size := Param.VarType.Size;
-    Inc(FFrameSize, p.Size);
     AddManaged(Param.VarType, 0);
   end;
 
@@ -578,8 +574,6 @@ begin
 
   if HoldsType(Res, FFIUnsupportedTypes) then
     LapeExceptionFmt(lpeUnsupportedType, [Res.AsString]);
-
-  Inc(FFrameSize, SizeOf(Pointer));
 
   // Returned by a hidden pointer parameter: first, after Self, or last for Delphi's own conventions.
   if Res.NeedFinalization or ((PassType(Res) = ltRecord) and ResultByRef(Res, FABI)) then
@@ -720,11 +714,8 @@ procedure TLapeFFISignature.CallLape(Runner: TLapeCodeRunner; CodePos: TCodePos;
 var
   i: Integer;
   Value: Pointer;
-  p: PByte;
   Buffer: TFFIResBuffer;
 begin
-  p := Runner.FrameStart(FFrameSize);
-
   for i := 0 to High(FParams) do
     with FParams[i] do
     begin
@@ -733,26 +724,23 @@ begin
         Value := PPointer(Value)^;
 
       if (Lape = lmRef) then
-      begin
-        PPointer(p)^ := Value;
-        Inc(p, SizeOf(Pointer));
-      end
+        Runner.Write(Value, SizeOf(Pointer))
       else
-      begin
-        CopyToLape(FParams[i], p, Value);
-        Inc(p, Size);
-      end;
+        CopyToLape(FParams[i], Runner.Write(Value^, Size), Value);
     end;
 
   if FRes.Present then
+  begin
     if (FRes.HiddenIndex >= 0) then
-      PPointer(p)^ := PPointer(Args^[FRes.HiddenIndex])^
+      Value := PPointer(Args^[FRes.HiddenIndex])^
     else if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
-      PPointer(p)^ := @Buffer
+      Value := @Buffer
     else
-      PPointer(p)^ := Res;
+      Value := Res;
+    Runner.Write(Value, SizeOf(Pointer));
+  end;
 
-  Runner.RunFrame(CodePos, FFrameSize);
+  Runner.Run(CodePos);
 
   if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
     FRes.ToFFI(Res, @Buffer, nil);
@@ -845,10 +833,7 @@ begin
 
   FCodePos := ACodePos;
   FOwnsRunner := True;
-  FRunner := TLapeCodeRunner.Create(Emitter);
-  FRunner.DefFrameStackSize := 256 * 1024;
-  FRunner.DefTryStackSize := 8;
-  FRunner.DefCallStackSize := 8;
+  FRunner := TLapeCodeRunner.Create(Emitter, 256 * 1024, 8, 8);
 
   Prepare(FSignature.FCif);
 end;
