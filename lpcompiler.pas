@@ -171,8 +171,6 @@ type
 
     procedure ParseDeclHint(Decl: TLapeDeclaration; NextBefore: Boolean = False; NextAfter: Boolean = True); virtual;
 
-    procedure ParseExpressionEnd(Token: EParserToken; NextBefore: Boolean = False; NextAfter: Boolean = True); overload; virtual;
-    procedure ParseExpressionEnd(Tokens: EParserTokenSet = ParserToken_ExpressionEnd; NextBefore: Boolean = False; NextAfter: Boolean = True); overload; virtual;
     function ParseIdentifierList(FirstNext: Boolean = False): TStringArray; virtual;
 
     function ParseBlockList(StopAfterBeginEnd: Boolean = True): TLapeTree_StatementList; virtual;
@@ -2002,9 +2000,6 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizerBase; Directive, Ar
     if (Name = 'booleval') then
       Result := (lcoShortCircuit in FOptions)
     else
-    if (Name = 'loosesemicolon') then
-      Result := (lcoLooseSemicolon in FOptions)
-    else
     if (Name = 'extendedsyntax') then
       Result := (lcoLooseSyntax in FOptions)
     else
@@ -2214,9 +2209,6 @@ begin
     if (Directive = 'b') or (Directive = 'booleval') then
       setOption(lcoShortCircuit)
     else
-    if (Directive = 'l') or (Directive = 'loosesemicolon') then
-      setOption(lcoLooseSemicolon)
-    else
     if (Directive = 'x') or (Directive = 'extendedsyntax') then
       setOption(lcoLooseSyntax)
     else
@@ -2384,27 +2376,6 @@ begin
         if NextAfter then
           Next();
       end;
-  end;
-end;
-
-procedure TLapeCompiler.ParseExpressionEnd(Token: EParserToken; NextBefore: Boolean = False; NextAfter: Boolean = True);
-begin
-  if (not (lcoLooseSemicolon in FOptions)) then
-    Expect(Token, NextBefore, NextAfter)
-  else
-    ParseExpressionEnd([Token], NextBefore, NextAfter);
-end;
-
-procedure TLapeCompiler.ParseExpressionEnd(Tokens: EParserTokenSet = ParserToken_ExpressionEnd; NextBefore: Boolean = False; NextAfter: Boolean = True);
-begin
-  if (not (lcoLooseSemicolon in FOptions)) then
-    Expect(Tokens, NextBefore, NextAfter)
-  else
-  begin
-    if NextBefore then
-      isNext(Tokens);
-    if NextAfter and (Tokenizer.Tok in Tokens) then
-      Next();
   end;
 end;
 
@@ -2807,7 +2778,7 @@ begin
 
     if (Tokenizer.Tok = tk_kw_Static) then
     begin
-      ParseExpressionEnd(tk_sym_SemiColon, True, False);
+      Expect(tk_sym_SemiColon, True, False);
       if MethodOfObject(FuncHeader) then
       begin
         RemoveSelfVar();
@@ -2844,7 +2815,7 @@ begin
       if (Tokenizer.Tok = tk_kw_Overload) or ((FuncHeader.MethodDef in [mdOperator, mdProperty]) and (Tokenizer.Tok <> tk_kw_Override)) then
       begin
         if not(FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-          ParseExpressionEnd(tk_sym_SemiColon, True, False)
+          Expect(tk_sym_SemiColon, True, False)
         else if (Tokenizer.Tok = tk_kw_Overload) then
           LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Tokenizer.Tok)], DocPos);
 
@@ -2878,7 +2849,7 @@ begin
       end
       else if (Tokenizer.Tok = tk_kw_Override) then
       begin
-        ParseExpressionEnd(tk_sym_SemiColon, True, False);
+        Expect(tk_sym_SemiColon, True, False);
 
         if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
         begin
@@ -2976,7 +2947,7 @@ begin
           if (not FOnHandleExternal(Self, Result.Method)) then
             LapeException(lpeUnknownParent, Tokenizer.DocPos);
 
-          ParseExpressionEnd(tk_sym_SemiColon, False, True);
+          Expect(tk_sym_SemiColon, False, True);
 
           Result.FreeStackInfo := False;
           FreeAndNil(Result);
@@ -2985,7 +2956,7 @@ begin
 
       if (Tokenizer.Tok = tk_kw_Forward) then
       begin
-        ParseExpressionEnd(tk_sym_SemiColon, True, True);
+        Expect(tk_sym_SemiColon, True, True);
         if (FuncForwards = nil) then
           LapeException(lpeBlockExpected, Tokenizer.DocPos)
         else if FuncForwards.ExistsItem(Result.Method) then
@@ -3070,7 +3041,7 @@ begin
 
   try
     FuncHeader := ParseMethodHeader(FuncName, not isExternal);
-    ParseExpressionEnd(tk_sym_SemiColon, True, False);
+    Expect(tk_sym_SemiColon, True, False);
     Result := ParseMethod(FuncForwards, FuncHeader, FuncName, isExternal);
   finally
     DecStackInfo([lsfFunction], (Result = nil));
@@ -3511,7 +3482,7 @@ begin
       Typ.Name := Name;
       addLocalDecl(Typ);
 
-      ParseExpressionEnd(tk_sym_SemiColon, True, False);
+      Expect(tk_sym_SemiColon, True, False);
     until (Next() <> tk_Identifier);
 
     while (TypeForwards.Count > 0) do
@@ -3536,7 +3507,7 @@ var
   VarType: TLapeType;
 begin
   Identifiers := ParseIdentifierList(True);
-  ParseExpressionEnd(tk_sym_SemiColon, False, True);
+  Expect(tk_sym_SemiColon, False, True);
 
   VarType := getGlobalType('!label');
   for i := 0 to High(Identifiers) do
@@ -3580,7 +3551,7 @@ begin
         if isConst then
           Expect([tk_op_Assign, tk_sym_Equals], True, False)
         else
-          ParseExpressionEnd([tk_op_Assign, tk_sym_Equals] + ValidEnd, True, False);
+          Expect([tk_op_Assign, tk_sym_Equals] + ValidEnd, True, False);
       end;
 
       if (Tokenizer.Tok = tk_sym_Equals) then
@@ -4314,7 +4285,7 @@ begin
       tk_kw_While: Result := ParseWhile(ExprEnd);
       tk_kw_With: Result := ParseWith(ExprEnd);
       tk_kw_Try: Result := ParseTry(ExprEnd);
-      else ParseExpressionEnd(ExprEnd);
+      else Expect(ExprEnd, False, True);
     end
   else if (not (Tokenizer.Tok in ParserToken_BlockEnd)) then
   begin
@@ -4329,7 +4300,7 @@ begin
     {$ENDIF}
 
     try
-      ParseExpressionEnd(ExprEnd);
+      Expect(ExprEnd, False, True);
     except
       Result.Free();
       raise;
@@ -4340,10 +4311,8 @@ end;
 function TLapeCompiler.ParseStatementList: TLapeTree_StatementList;
 var
   Statement: TLapeTree_Base;
-  Recover: Integer;
 begin
   Result := TLapeTree_StatementList.Create(Self, getPDocPos());
-  Recover := 0;
 
   try
 
@@ -4355,20 +4324,8 @@ begin
         LapeException(lpeExpectedAssignOperator, DocPos);
 
       if (Statement <> nil) then
-      begin
         Result.addStatement(Statement);
-        Recover := 0;
-      end
-      else if (Statement = nil) and
-        (lcoLooseSemicolon in FOptions) and
-        (Tokenizer.LastTok = tk_sym_SemiColon) and
-        (not (Tokenizer.Tok in ParserToken_BlockEnd + [tk_NULL]))
-      then
-      begin
-        PtrUInt(Statement) := 1; //Ensure another iteration
-        Inc(Recover);
-      end;
-    until (Statement = nil) or (Recover > 10);
+    until (Statement = nil);
 
   except
     Result.Free();
@@ -4383,7 +4340,7 @@ begin
   try
 
     Expect(tk_kw_End, False, True);
-    ParseExpressionEnd(ExprEnd);
+    Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -4432,7 +4389,7 @@ begin
       Expect(tk_kw_End, False, True);
     end;
 
-    ParseExpressionEnd(ExprEnd);
+    Expect(ExprEnd, False, True);
   except
     if (Expr <> nil) then
       Expr.Free();
@@ -4574,7 +4531,7 @@ begin
     Result.Body := ParseStatementList();
     Expect(tk_kw_Until, False, False);
     Result.Condition := ParseExpression();
-    ParseExpressionEnd(ExprEnd);
+    Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -4599,7 +4556,7 @@ begin
       Result.FinallyBody := ParseStatementList();
 
     Expect(tk_kw_End, False, True);
-    ParseExpressionEnd(ExprEnd);
+    Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -5042,7 +4999,7 @@ begin
     if (Next() = tk_kw_Program) then
     begin
       Expect(tk_Identifier, True, True);
-      ParseExpressionEnd(tk_sym_SemiColon);
+      Expect(tk_sym_SemiColon, False, True);
       Result := ParseBlockList(False);
     end
     else

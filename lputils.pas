@@ -28,7 +28,7 @@ procedure TraverseGlobals(Compiler: TLapeCompilerBase; Callback: TTraverseCallba
 procedure ExposeGlobals(Compiler: TLapeCompiler; Methods: EExposeGlobalsMethods = [egmName, egmPtr, egmValue, egmInvoke]); overload;
 
 const
-  LapePascalScriptCompilerOptions = [lcoLooseSemicolon, lcoAutoInvoke];
+  LapePascalScriptCompilerOptions = [lcoAutoInvoke];
 
 implementation
 
