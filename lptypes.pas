@@ -26,12 +26,7 @@ type
 
   PByteBool = ^ByteBool;
 
-  {$IFDEF FPC}
-  NativeInt = PtrInt;
-  NativeUInt = PtrUInt;
-  PNativeInt = ^NativeInt;
-  PNativeUInt = ^NativeUInt;
-  {$ELSE}
+  {$IFNDEF FPC}
   PtrInt = NativeInt;
   PtrUInt = NativeUInt;
   PPtrInt = ^PtrInt;
@@ -41,22 +36,18 @@ type
   SizeUInt = {$IFDEF CPUX64}UInt64{$ELSE}UInt32{$ENDIF};
   PSizeInt = ^SizeInt;
   PSizeUInt = ^SizeUInt;
-
-  PLongBool = ^LongBool;
   {$ENDIF}
 
   {$IFDEF Lape_Unicode}
   lpString = UnicodeString;
   lpChar = WideChar;
-  lpCharInt = UInt16;
   {$ELSE}
   lpString = AnsiString;
   lpChar = AnsiChar;
-  lpCharInt = UInt8;
   {$ENDIF}
   PlpString = ^lpString;
-  PlpChar = ^lpChar;
-  PlpCharInt = ^lpCharInt;
+
+  PlpChar = {$IFDEF Lape_Unicode}PWideChar{$ELSE}PAnsiChar{$ENDIF};
 
   {$IFDEF Lape_NoExtended}
   lpFloat = Double;
@@ -210,7 +201,7 @@ type
   PLapeSmallSet = ^TLapeSmallSet;
   PLapeLargeSet = ^TLapeLargeSet;
 
-  {$IF DEFINED(FPC) AND (NOT DEFINED(MSWINDOWS)) AND (FPC_FULLVERSION >= 20501)}
+  {$IF DEFINED(FPC) AND (NOT DEFINED(MSWINDOWS))}
     {$DEFINE Interface_CDecl}
   {$IFEND}
 
@@ -220,7 +211,7 @@ type
     function _Release: Integer; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
   public
     constructor Create; virtual;
-    function QueryInterface({$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
+    function QueryInterface({$IFDEF FPC}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
     function GetSelf: TLapeBaseClass; inline;
   end;
 
@@ -557,11 +548,9 @@ const
   {$IFDEF Lape_Unicode}
   ltString = ltUnicodeString;
   ltChar = ltWideChar;
-  ltCharInt = ltUInt16;
   {$ELSE}
   ltString = ltAnsiString;
   ltChar = ltAnsiChar;
-  ltCharInt = ltUInt8;
   {$ENDIF}
 
   {$IF SizeOf(NativeInt) = SizeOf(Int64)}
@@ -573,7 +562,6 @@ const
   {$IFEND}
 
   ltSizeInt = ltNativeInt;
-  ltSizeUInt = ltNativeUInt;
 
 
   {$IFDEF Lape_NoExtended}
@@ -1313,7 +1301,7 @@ begin
   inherited;
 end;
 
-function TLapeBaseClass.QueryInterface({$IFDEF FPC_HAS_CONSTREF}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
+function TLapeBaseClass.QueryInterface({$IFDEF FPC}constref{$ELSE}const{$ENDIF} IID: TGUID; out Obj): HResult; {$IFDEF Interface_CDecl}cdecl{$ELSE}stdcall{$ENDIF};
 begin
   if getInterface(IID, Obj) then
     Result := 0

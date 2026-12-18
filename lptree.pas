@@ -3335,7 +3335,7 @@ end;
 
 constructor TLapeTree_Float.Create(AValue: lpFloat; ASource: TLapeTree_Base);
 begin
-  Create(lpString(FloatToStr(AValue)), ASource);
+  Create(lpString(FloatToStr(AValue, LapeFormatSettings)), ASource);
 end;
 
 constructor TLapeTree_String.Create(AValue: AnsiString; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);

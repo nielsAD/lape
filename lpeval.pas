@@ -567,7 +567,7 @@ uses
 {$OverflowChecks Off}
 
 type
-  PBoolean = ^Boolean; //Make sure it's not ^Byte
+  PReplaceFlags = ^TReplaceFlags; //Reads only its own size from the script set, which differs on Delphi and FPC
 
 procedure _LapeWrite(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
@@ -900,22 +900,22 @@ end;
 
 procedure _LapeToString_Single(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FloatToStr(PSingle(Params^[0])^));
+  PlpString(Result)^ := lpString(FloatToStr(PSingle(Params^[0])^, LapeFormatSettings));
 end;
 
 procedure _LapeToString_Double(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FloatToStr(PDouble(Params^[0])^));
+  PlpString(Result)^ := lpString(FloatToStr(PDouble(Params^[0])^, LapeFormatSettings));
 end;
 
 procedure _LapeToString_Currency(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FloatToStr(PCurrency(Params^[0])^));
+  PlpString(Result)^ := lpString(FloatToStr(PCurrency(Params^[0])^, LapeFormatSettings));
 end;
 
 procedure _LapeToString_Extended(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FloatToStr(PExtended(Params^[0])^));
+  PlpString(Result)^ := lpString(FloatToStr(PExtended(Params^[0])^, LapeFormatSettings));
 end;
 
 procedure _LapeToString_Boolean(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

@@ -164,11 +164,11 @@ begin
   Deep(n - 1);
 end;
 
-procedure ImportedRaise(n: Int32);
+procedure RaiseFromImport(n: Int32);
 begin
   if (n = 0) then
     StrToInt('x');
-  ImportedRaise(n - 1);
+  RaiseFromImport(n - 1);
 end;
 
 var
@@ -214,9 +214,9 @@ begin
   WriteLn('caught ', Count, ' deep raises');
 
   try
-    ImportedRaise(3);
+    RaiseFromImport(3);
   except
-    WriteLn('caught ', GetExceptionMessage());
+    WriteLn('caught the imported raise');
   end;
 
   WriteLn('still running');

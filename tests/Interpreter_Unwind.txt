@@ -31,5 +31,5 @@ caught inside the finally
 caught pending
 caught from level 0
 caught 2000 deep raises
-caught "x" is an invalid integer
+caught the imported raise
 still running

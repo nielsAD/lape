@@ -8,15 +8,15 @@
 unit lpinterpreter;
 
 {$I lape.inc}
-{$IFNDEF FPC}
-  {$UNDEF Lape_Inline}
-{$ENDIF}
 
 interface
 
 uses
   Classes, SysUtils,
   lptypes, lpvartypes, lpinterpreter_types, lpinterpreter_handlers;
+
+const
+  EndCode: opCode = ocNone; // Halt
 
 type
   TCallStack = array of record
@@ -130,13 +130,11 @@ uses
   lpmessages;
 
 {$OverflowChecks Off}
-{$CODEALIGN PROC=64, JUMP=32, LOOP=32}
+{$IFDEF FPC}
+  {$CODEALIGN PROC=64, JUMP=32, LOOP=32}
+{$ENDIF}
 
 {$i extensions/fastzero.inc}
-
-const
-  // Its ocNone leaves the loop. A jump here is Halt.
-  EndCode: opCode = ocNone;
 
 function GetStackTrace(Emitter: TLapeCodeEmitter; Calls: TCallStack; Pos: PDocPos): lpString;
 

@@ -28,6 +28,8 @@
   {$ENDIF}
 {$ENDIF}
 
+{$MINENUMSIZE 4}
+
 // https://bugs.freepascal.org/view.php?id=37305
 {$IF (DEFINED(FPC) and ((FPC_FULLVERSION=30200) or (FPC_FULLVERSION=30201)))}
   {$OPTIMIZATION NOLOOPUNROLL}

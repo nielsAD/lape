@@ -1246,7 +1246,7 @@ begin
   begin
     //Assure aligned memory
     FBasePtr := AllocMem(Size + 16);
-    FPtr := {$IFDEF FPC}Align(FBasePtr, 16){$ELSE}Pointer((PtrUInt(FBasePtr) + 15) and not 15){$ENDIF};
+    FPtr := Pointer((PtrUInt(FBasePtr) + 15) and not 15);
   end;
 end;
 

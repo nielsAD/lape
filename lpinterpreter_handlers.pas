@@ -8,18 +8,17 @@
 unit lpinterpreter_handlers;
 
 {$I lape.inc}
-{$IFNDEF FPC}
-  {$UNDEF Lape_Inline}
-{$ENDIF}
 
 interface
 
 uses
   lptypes, lpinterpreter_types;
 
+// invoke proc
 function DoCallImported_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+// invoke func
 function DoCallImported_Var_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_Var_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_Var_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -29,6 +28,7 @@ function DoCallImported_PVar_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_
 function DoCallImported_Ptr_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_Ptr_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoCallImported_Ptr_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+//jump relative
 function DoJmpR(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 //jump relative if
 function DoJmpRIf_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
@@ -38,6 +38,7 @@ function DoJmpRIf_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inl
 function DoJmpRIfNot_Var(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoJmpRIfNot_Ptr(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoJmpRIfNot_PVar(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
+// evalprocs
 function DoEval_PtrD_PtrL_PtrR(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoEval_PtrD_PtrL_VarR(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}
 function DoEval_PtrD_PtrL_PVarR(const Frame, Code: PByte): PByte; {$IFDEF Lape_Inline}inline;{$ENDIF}

@@ -15,8 +15,6 @@ uses
   Classes, SysUtils,
   lptypes;
 
-{$MINENUMSIZE 4} //Better alignment
-
 type
   opCodeP = ^opCode;
   opCode = (

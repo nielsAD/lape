@@ -244,13 +244,6 @@ begin
     Result := Format(lpString(lpeExceptionInFile), [Result, DocPos.FileName]);
 end;
 
-{$IF DEFINED(Delphi) AND (CompilerVersion <= 21.00)}
-function ReturnAddress: Pointer;
-asm
-  MOV  EAX, [EBP+4]
-end;
-{$IFEND}
-
 procedure _LapeException(Msg: lpString; DocPos: TDocPos; Hint: String = ''); inline;
 begin
   raise lpException.Create(Msg, DocPos, '', Hint) at {$IFDEF FPC}get_caller_addr(get_frame){$ELSE}ReturnAddress{$ENDIF};

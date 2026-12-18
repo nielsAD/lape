@@ -64,15 +64,7 @@ end;
 
 procedure _LapeGetTickCount(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  {$IF DECLARED(GetTickCount64)}
-  PUInt64(Result)^ := GetTickCount64();
-  {$ELSE}
-    {$IF DECLARED(GetTickCount)}
-    PUInt64(Result)^ := GetTickCount();
-    {$ELSE}
-    PUInt64(Result)^ := Trunc(Now() * 24 * 60 * 60 * 1000);
-    {$IFEND}
-  {$IFEND}
+  PUInt64(Result)^ := TThread.GetTickCount64();
 end;
 
 procedure _LapeSleep(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

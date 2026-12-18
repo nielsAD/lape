@@ -246,145 +246,78 @@ const
   ParserToken_FirstOperator = tk_cmp_Equal;
   ParserToken_LastOperator = tk_op_XOR;
   ParserToken_Operators = [ParserToken_FirstOperator..ParserToken_LastOperator];
-  ParserToken_Keywords = [tk_kw_Array..tk_kw_With];
+  ParserToken_Keywords = [tk_kw_At..tk_kw_With, tk_op_AND, tk_op_DIV, tk_op_IN, tk_op_IS, tk_op_MOD, tk_op_NOT, tk_op_OR, tk_op_SHL, tk_op_SHR, tk_op_XOR];
   ParserToken_Symbols = [tk_sym_BracketClose..tk_sym_SemiColon];
   ParserToken_Types = [tk_typ_Float..tk_typ_Char];
   ParserToken_Hints = [tk_kw_Deprecated, tk_kw_Experimental, tk_kw_UnImplemented];
 
-  // Keywords grouped by first letter, so a word is compared against only a few.
-  Lape_Keywords: array['A'..'Z'] of array of TLapeKeyword = (
-    // A
-    (
-      (Keyword: 'AND';           Token: tk_op_AND),
-      (Keyword: 'ARRAY';         Token: tk_kw_Array),
-      (Keyword: 'AT';            Token: tk_kw_At)
-    ),
-    // B
-    (
-      (Keyword: 'BEGIN';         Token: tk_kw_Begin)
-    ),
-    // C
-    (
-      (Keyword: 'CASE';          Token: tk_kw_Case),
-      (Keyword: 'CONST';         Token: tk_kw_Const),
-      (Keyword: 'CONSTREF';      Token: tk_kw_ConstRef)
-    ),
-    // D
-    (
-      (Keyword: 'DEPRECATED';    Token: tk_kw_Deprecated),
-      (Keyword: 'DIV';           Token: tk_op_DIV),
-      (Keyword: 'DO';            Token: tk_kw_Do),
-      (Keyword: 'DOWNTO';        Token: tk_kw_DownTo)
-    ),
-    // E
-    (
-      (Keyword: 'ELSE';          Token: tk_kw_Else),
-      (Keyword: 'END';           Token: tk_kw_End),
-      (Keyword: 'ENUM';          Token: tk_kw_Enum),
-      (Keyword: 'EXCEPT';        Token: tk_kw_Except),
-      (Keyword: 'EXPERIMENTAL';  Token: tk_kw_Experimental),
-      (Keyword: 'EXTERNAL';      Token: tk_kw_External)
-    ),
-    // F
-    (
-      (Keyword: 'FINALLY';       Token: tk_kw_Finally),
-      (Keyword: 'FOR';           Token: tk_kw_For),
-      (Keyword: 'FORWARD';       Token: tk_kw_Forward),
-      (Keyword: 'FUNCTION';      Token: tk_kw_Function)
-    ),
-    // G
-    (),
-    // H
-    (),
-    // I
-    (
-      (Keyword: 'IF';            Token: tk_kw_If),
-      (Keyword: 'IN';            Token: tk_op_IN),
-      (Keyword: 'IS';            Token: tk_op_IS)
-    ),
-    // J
-    (),
-    // K
-    (),
-    // L
-    (
-      {$IFDEF Lape_PascalLabels}
-      (Keyword: 'LABEL';         Token: tk_kw_Label)
-      {$ENDIF}
-    ),
-    // M
-    (
-      (Keyword: 'MOD';           Token: tk_op_MOD)
-    ),
-    // N
-    (
-      (Keyword: 'NOT';           Token: tk_op_NOT)
-    ),
-    // O
-    (
-      (Keyword: 'OBJECT';        Token: tk_kw_Object),
-      (Keyword: 'OF';            Token: tk_kw_Of),
-      (Keyword: 'OPERATOR';      Token: tk_kw_Operator),
-      (Keyword: 'OR';            Token: tk_op_OR),
-      (Keyword: 'OUT';           Token: tk_kw_Out),
-      (Keyword: 'OVERLOAD';      Token: tk_kw_Overload),
-      (Keyword: 'OVERRIDE';      Token: tk_kw_Override)
-    ),
-    // P
-    (
-      (Keyword: 'PACKED';        Token: tk_kw_Packed),
-      (Keyword: 'PRIVATE';       Token: tk_kw_Private),
-      (Keyword: 'PROCEDURE';     Token: tk_kw_Procedure),
-      (Keyword: 'PROGRAM';       Token: tk_kw_Program),
-      (Keyword: 'PROPERTY';      Token: tk_kw_Property)
-    ),
-    // Q
-    (),
-    // R
-    (
-      (Keyword: 'RECORD';        Token: tk_kw_Record),
-      (Keyword: 'REPEAT';        Token: tk_kw_Repeat)
-    ),
-    // S
-    (
-      (Keyword: 'SET';           Token: tk_kw_Set),
-      (Keyword: 'SHL';           Token: tk_op_SHL),
-      (Keyword: 'SHR';           Token: tk_op_SHR),
-      (Keyword: 'STATIC';        Token: tk_kw_Static),
-      (Keyword: 'STRICT';        Token: tk_kw_Strict)
-    ),
-    // T
-    (
-      (Keyword: 'THEN';          Token: tk_kw_Then),
-      (Keyword: 'TO';            Token: tk_kw_To),
-      (Keyword: 'TRY';           Token: tk_kw_Try),
-      (Keyword: 'TYPE';          Token: tk_kw_Type)
-    ),
-    // U
-    (
-      (Keyword: 'UNIMPLEMENTED'; Token: tk_kw_UnImplemented),
-      (Keyword: 'UNION';         Token: tk_kw_Union),
-      (Keyword: 'UNTIL';         Token: tk_kw_Until)
-    ),
-    // V
-    (
-      (Keyword: 'VAR';           Token: tk_kw_Var)
-    ),
-    // W
-    (
-      (Keyword: 'WHILE';         Token: tk_kw_While),
-      (Keyword: 'WITH';          Token: tk_kw_With)
-    ),
-    // X
-    (
-      (Keyword: 'XOR';           Token: tk_op_XOR)
-    ),
-    // Y
-    (),
-    // Z
-    ()
+  Lape_Keywords: array[0..{$IFDEF Lape_PascalLabels}56{$ELSE}55{$ENDIF}] of TLapeKeyword = (
+    (Keyword: 'AND'; Token: tk_op_AND),
+    (Keyword: 'ARRAY'; Token: tk_kw_Array),
+    (Keyword: 'AT'; Token: tk_kw_At),
+    (Keyword: 'BEGIN'; Token: tk_kw_Begin),
+    (Keyword: 'CASE'; Token: tk_kw_Case),
+    (Keyword: 'CONST'; Token: tk_kw_Const),
+    (Keyword: 'CONSTREF'; Token: tk_kw_ConstRef),
+    (Keyword: 'DEPRECATED'; Token: tk_kw_Deprecated),
+    (Keyword: 'DIV'; Token: tk_op_DIV),
+    (Keyword: 'DO'; Token: tk_kw_Do),
+    (Keyword: 'DOWNTO'; Token: tk_kw_DownTo),
+    (Keyword: 'ELSE'; Token: tk_kw_Else),
+    (Keyword: 'END'; Token: tk_kw_End),
+    (Keyword: 'ENUM'; Token: tk_kw_Enum),
+    (Keyword: 'EXCEPT'; Token: tk_kw_Except),
+    (Keyword: 'EXPERIMENTAL'; Token: tk_kw_Experimental),
+    (Keyword: 'EXTERNAL'; Token: tk_kw_External),
+    (Keyword: 'FINALLY'; Token: tk_kw_Finally),
+    (Keyword: 'FOR'; Token: tk_kw_For),
+    (Keyword: 'FORWARD'; Token: tk_kw_Forward),
+    (Keyword: 'FUNCTION'; Token: tk_kw_Function),
+    (Keyword: 'IF'; Token: tk_kw_If),
+    (Keyword: 'IN'; Token: tk_op_IN),
+    (Keyword: 'IS'; Token: tk_op_IS),
+    {$IFDEF Lape_PascalLabels}
+    (Keyword: 'LABEL'; Token: tk_kw_Label),
+    {$ENDIF}
+    (Keyword: 'MOD'; Token: tk_op_MOD),
+    (Keyword: 'NOT'; Token: tk_op_NOT),
+    (Keyword: 'OBJECT'; Token: tk_kw_Object),
+    (Keyword: 'OF'; Token: tk_kw_Of),
+    (Keyword: 'OPERATOR'; Token: tk_kw_Operator),
+    (Keyword: 'OR'; Token: tk_op_OR),
+    (Keyword: 'OUT'; Token: tk_kw_Out),
+    (Keyword: 'OVERLOAD'; Token: tk_kw_Overload),
+    (Keyword: 'OVERRIDE'; Token: tk_kw_Override),
+    (Keyword: 'PACKED'; Token: tk_kw_Packed),
+    (Keyword: 'PRIVATE'; Token: tk_kw_Private),
+    (Keyword: 'PROCEDURE'; Token: tk_kw_Procedure),
+    (Keyword: 'PROGRAM'; Token: tk_kw_Program),
+    (Keyword: 'PROPERTY'; Token: tk_kw_Property),
+    (Keyword: 'RECORD'; Token: tk_kw_Record),
+    (Keyword: 'REPEAT'; Token: tk_kw_Repeat),
+    (Keyword: 'SET'; Token: tk_kw_Set),
+    (Keyword: 'SHL'; Token: tk_op_SHL),
+    (Keyword: 'SHR'; Token: tk_op_SHR),
+    (Keyword: 'STATIC'; Token: tk_kw_Static),
+    (Keyword: 'STRICT'; Token: tk_kw_Strict),
+    (Keyword: 'THEN'; Token: tk_kw_Then),
+    (Keyword: 'TO'; Token: tk_kw_To),
+    (Keyword: 'TRY'; Token: tk_kw_Try),
+    (Keyword: 'TYPE'; Token: tk_kw_Type),
+    (Keyword: 'UNIMPLEMENTED'; Token: tk_kw_UnImplemented),
+    (Keyword: 'UNION'; Token: tk_kw_Union),
+    (Keyword: 'UNTIL'; Token: tk_kw_Until),
+    (Keyword: 'VAR'; Token: tk_kw_Var),
+    (Keyword: 'WHILE'; Token: tk_kw_While),
+    (Keyword: 'WITH'; Token: tk_kw_With),
+    (Keyword: 'XOR'; Token: tk_op_XOR)
   );
 
+var
+  // Lape_Keywords grouped by first letter, so a word is compared against only a few. Filled at initialization.
+  Lape_KeywordLookup: array['A'..'Z'] of array of TLapeKeyword;
+
+const
   OperatorAssociative: array[EOperator] of EOperatorAssociative = (
     assocNone,                          //op_Unkown
 
@@ -463,20 +396,12 @@ const
     3                                   //op_UnaryPlus
   );
 
-{$IF NOT DECLARED(FormatSettings)}
-  var FormatSettings: TFormatSettings
-    {$IF DECLARED(DefaultFormatSettings)}
-    absolute DefaultFormatSettings
-    {$ELSE}
-    {$DEFINE LoadDefaultFormatSettings}
-    {$IFEND};
-{$IFEND}
-
 function LapeTokenToString(Token: EParserToken): lpString;
 function ParserTokenToOperator(Token: EParserToken): EOperator;
 function FloatToStrDot(Value: Extended): string;
 function StrToFloatDot(const Str: string): Extended;
 function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
+
 // The smallest whole number type that Str, a number, fits in: signed when either would do, UInt64 when it's too big
 // for Int64.
 function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
@@ -484,6 +409,9 @@ function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
 function DetermineIntType(Value: Int64): ELapeBaseType; overload;
 // The whole number type of Size bytes.
 function DetermineIntType(Size: Integer; Signed: Boolean): ELapeBaseType; overload;
+
+var
+  LapeFormatSettings: TFormatSettings;
 
 implementation
 
@@ -494,9 +422,6 @@ uses
 {$IFDEF Delphi}
   {$WARN WIDECHAR_REDUCED OFF}
 {$ENDIF}
-
-var
-  LapeFormatSettings: TFormatSettings;
 
 function LapeTokenToString(Token: EParserToken): lpString;
 begin
@@ -603,8 +528,8 @@ var
     Len := (FPos - Start) + 1;
     Letter := AnsiChar(UpCase(FChars[Start]));
     if (Letter in ['A'..'Z']) then
-      for i := 0 to High(Lape_Keywords[Letter]) do
-        with Lape_Keywords[Letter][i] do
+      for i := 0 to High(Lape_KeywordLookup[Letter]) do
+        with Lape_KeywordLookup[Letter][i] do
           if (Length(Keyword) = Len) then
           begin
             j := 1;
@@ -1356,13 +1281,24 @@ begin
   Create(UnicodeString(AFileName),AEncoding);
 end;
 
-initialization
-  {$IFDEF LoadDefaultFormatSettings}
-  GetLocaleFormatSettings(0, FormatSettings);
-  {$ENDIF}
+procedure LapeBuildKeywordLookup;
+var
+  i: Integer;
+  Letter: AnsiChar;
+begin
+  for i := 0 to High(Lape_Keywords) do
+  begin
+    Letter := AnsiChar(Lape_Keywords[i].Keyword[1]);
+    SetLength(Lape_KeywordLookup[Letter], Length(Lape_KeywordLookup[Letter]) + 1);
+    Lape_KeywordLookup[Letter][High(Lape_KeywordLookup[Letter])] := Lape_Keywords[i];
+  end;
+end;
 
+initialization
   LapeFormatSettings := FormatSettings;
   LapeFormatSettings.DecimalSeparator := '.';
+
+  LapeBuildKeywordLookup();
 
 end.
 

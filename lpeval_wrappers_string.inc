@@ -127,7 +127,7 @@ var
   ConstArr: TVarRecList;
 begin
   ConstArr := VariantArrToConstArr(PVariantArray(Params^[1])^);
-  PWideString(Result)^ := WideFormat(PWideString(Params^[0])^, ConstArr.VarRecs);
+  PWideString(Result)^ := WideFormat(PWideString(Params^[0])^, ConstArr.VarRecs, LapeFormatSettings);
 end;
 
 procedure _LapeTrim(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -202,22 +202,22 @@ end;
 
 procedure _LapeStrToFloat(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpFloat(Result)^ := StrToFloat(string(PlpString(Params^[0])^));
+  PlpFloat(Result)^ := StrToFloat(string(PlpString(Params^[0])^), LapeFormatSettings);
 end;
 
 procedure _LapeStrToFloatDef(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpFloat(Result)^ := StrToFloatDef(string(PlpString(Params^[0])^), PlpFloat(Params^[1])^);
+  PlpFloat(Result)^ := StrToFloatDef(string(PlpString(Params^[0])^), PlpFloat(Params^[1])^, LapeFormatSettings);
 end;
 
 procedure _LapeStrToCurr(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PCurrency(Result)^ := StrToCurr(string(PlpString(Params^[0])^));
+  PCurrency(Result)^ := StrToCurr(string(PlpString(Params^[0])^), LapeFormatSettings);
 end;
 
 procedure _LapeStrToCurrDef(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PCurrency(Result)^ := StrToCurrDef(string(PlpString(Params^[0])^), PCurrency(Params^[1])^);
+  PCurrency(Result)^ := StrToCurrDef(string(PlpString(Params^[0])^), PCurrency(Params^[1])^, LapeFormatSettings);
 end;
 
 procedure _LapeStrToBool(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -243,17 +243,17 @@ var
   ConstArr: TVarRecList;
 begin
   ConstArr := VariantArrToConstArr(PVariantArray(Params^[1])^);
-  PlpString(Result)^ := Format(PlpString(Params^[0])^, ConstArr.VarRecs);
+  PlpString(Result)^ := Format(PlpString(Params^[0])^, ConstArr.VarRecs, LapeFormatSettings);
 end;
 
 procedure _LapeFormatFloat(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FormatFloat(string(PlpString(Params^[0])^), PlpFloat(Params^[1])^));
+  PlpString(Result)^ := lpString(FormatFloat(string(PlpString(Params^[0])^), PlpFloat(Params^[1])^, LapeFormatSettings));
 end;
 
 procedure _LapeFormatCurr(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := lpString(FormatCurr(string(PlpString(Params^[0])^), PCurrency(Params^[1])^));
+  PlpString(Result)^ := lpString(FormatCurr(string(PlpString(Params^[0])^), PCurrency(Params^[1])^, LapeFormatSettings));
 end;
 
 procedure _LapeLastDelimiter(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -263,17 +263,17 @@ end;
 
 procedure _LapeStringReplace(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PlpString(Result)^ := StringReplace(PlpString(Params^[0])^, PlpString(Params^[1])^, PlpString(Params^[2])^, TReplaceFlags(PLapeSmallEnum(Params^[3])^));
+  PlpString(Result)^ := StringReplace(PlpString(Params^[0])^, PlpString(Params^[1])^, PlpString(Params^[2])^, PReplaceFlags(Params^[3])^);
 end;
 
 procedure _LapeWideStringReplace(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PWideString(Result)^ := WideStringReplace(PWideString(Params^[0])^, PWideString(Params^[1])^, PWideString(Params^[2])^, TReplaceFlags(PLapeSmallEnum(Params^[3])^));
+  PWideString(Result)^ := WideStringReplace(PWideString(Params^[0])^, PWideString(Params^[1])^, PWideString(Params^[2])^, PReplaceFlags(Params^[3])^);
 end;
 
 procedure _LapeUnicodeStringReplace(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
-  PUnicodeString(Result)^ := {$IFDEF FPC}UnicodeStringReplace{$ELSE}StringReplace{$ENDIF}(PUnicodeString(Params^[0])^, PUnicodeString(Params^[1])^, PUnicodeString(Params^[2])^, TReplaceFlags(PLapeSmallEnum(Params^[3])^));
+  PUnicodeString(Result)^ := {$IFDEF FPC}UnicodeStringReplace{$ELSE}StringReplace{$ENDIF}(PUnicodeString(Params^[0])^, PUnicodeString(Params^[1])^, PUnicodeString(Params^[2])^, PReplaceFlags(Params^[3])^);
 end;
 
 procedure _LapeIsDelimiter(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
@@ -748,7 +748,7 @@ procedure _LapeString_IsFloat(const Params: PParamArray; const Result: Pointer);
 var
   _: Single;
 begin
-  PBoolean(Result)^ := TryStrToFloat(PlpString(Params^[0])^, _);
+  PBoolean(Result)^ := TryStrToFloat(PlpString(Params^[0])^, _, LapeFormatSettings);
 end;
 
 procedure _LapeString_IsInteger(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

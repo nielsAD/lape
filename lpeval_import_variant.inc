@@ -36,8 +36,8 @@ addGlobalVar(VarInt64, 'VarInt64').isConstant := True;
 addGlobalVar(VarStrArg, 'VarStrArg').isConstant := True;
 addGlobalVar(VarString, 'VarString').isConstant := True;
 addGlobalVar(VarAny, 'VarAny').isConstant := True;
-addGlobalVar({$IFDEF FPC}$102{$ELSE}VarUString{$ENDIF}, 'VarUString').isConstant := True;
-addGlobalVar({$IFDEF FPC}VarQWord{$ELSE}varUInt64{$ENDIF}, 'VarUInt64').isConstant := True;
+addGlobalVar(VarUString, 'VarUString').isConstant := True;
+addGlobalVar(VarUInt64, 'VarUInt64').isConstant := True;
 
 addGlobalVar(VarTypeMask, 'VarTypeMask').isConstant := True;
 addGlobalVar(VarArray, 'VarArray').isConstant := True;

@@ -243,7 +243,7 @@ var
     Inc(Code, SizeOf(TOC_Call_Ptr_Ptr));
   end;
 
-  procedure DoJmpR; {$IFDEF FPC}{$IFDEF Lape_Inline}inline;{$ENDIF}{$ENDIF}
+  procedure DoJmpR; {$IFDEF Lape_Inline}inline;{$ENDIF}
   begin
     _WriteLn('JumpToRelative $%x', [PtrInt(Code - CodeBase) + POC_JmpR(Code)^.Offset]);
     Inc(Code, SizeOf(TOC_JmpR));
