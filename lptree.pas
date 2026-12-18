@@ -337,6 +337,7 @@ type
   TLapeTree_Integer = class(TLapeTree_GlobalVar)
   public
     constructor Create(AStr: lpString; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); reintroduce; overload;
+    constructor Create(AValue: Int64; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); overload;
     constructor Create(AStr: lpString; ASource: TLapeTree_Base); overload;
     constructor Create(AValue: Int64; ASource: TLapeTree_Base); overload;
     constructor Create(AValue: UInt64; ASource: TLapeTree_Base); overload;
@@ -345,6 +346,7 @@ type
   TLapeTree_Float = class(TLapeTree_GlobalVar)
   public
     constructor Create(AStr: lpString; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); reintroduce; overload;
+    constructor Create(AValue: lpFloat; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); overload;
     constructor Create(AStr: lpString; ASource: TLapeTree_Base); overload;
     constructor Create(AValue: lpFloat; ASource: TLapeTree_Base); overload;
   end;
@@ -3285,6 +3287,12 @@ begin
   inherited Create(ACompiler.getConstant(AStr, ltNativeInt), ACompiler, ADocPos);
 end;
 
+constructor TLapeTree_Integer.Create(AValue: Int64; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+begin
+  Assert(ACompiler <> nil);
+  inherited Create(ACompiler.getConstant(AValue, BaseType), ACompiler, ADocPos);
+end;
+
 constructor TLapeTree_Integer.Create(AStr: lpString; ASource: TLapeTree_Base);
 begin
   Assert(ASource <> nil);
@@ -3306,6 +3314,16 @@ constructor TLapeTree_Float.Create(AStr: lpString; ACompiler: TLapeCompilerBase;
 begin
   Assert(ACompiler <> nil);
   inherited Create(ACompiler.getConstant(StringReplace(AStr, lpString('_'), lpString(''), [rfReplaceAll]), ltFloat), ACompiler, ADocPos);
+end;
+
+constructor TLapeTree_Float.Create(AValue: lpFloat; ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+var
+  Value: TLapeGlobalVar;
+begin
+  Assert(ACompiler <> nil);
+  Value := ACompiler.getBaseType(ltFloat).NewGlobalVarP();
+  PlpFloat(Value.Ptr)^ := AValue;
+  inherited Create(Value, ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_Float.Create(AStr: lpString; ASource: TLapeTree_Base);
@@ -3339,14 +3357,14 @@ constructor TLapeTree_Char.Create(AValue: WideChar; ACompiler: TLapeCompilerBase
 begin
   Assert(ACompiler <> nil);
   if (AValue > #255) then
-    inherited Create(lpString(AValue), ltWideChar, ACompiler, ADocPos)
+    inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltWideChar, ACompiler, ADocPos)
   else
-    inherited Create(lpString(AValue), ltChar, ACompiler, ADocPos);
+    inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltChar, ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_Char.Create(AValue: WideChar; ASource: TLapeTree_Base);
 begin
-  inherited Create(lpString(AValue), ltWideChar, ASource);
+  inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltWideChar, ASource);
 end;
 
 procedure TLapeTree_Range.setLo(Node: TLapeTree_ExprBase);

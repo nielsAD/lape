@@ -84,8 +84,10 @@ const
   lpeIncompatibleOperator = 'Operator "%s" is not supported for type';
   lpeIncompatibleOperator1 = 'Operator "%s" not compatible with "%s"';
   lpeIncompatibleOperator2 = 'Operator "%s" not compatible with types "%s" and "%s"';
+  lpeIntegerTooLarge = 'Integer "%s" does not fit in 64 bits';
   lpeInvalidAssignment = 'Invalid assignment';
   lpeInvalidCast = 'Invalid cast';
+  lpeInvalidCharacter = 'Character "%s" is more than a character can be';
   lpeInvalidCaseStatement = 'Invalid case statement';
   lpeInvalidCondition = 'Invalid condition';
   lpeInvalidConstSet = 'Invalid constant set';
@@ -97,6 +99,7 @@ const
   lpeInvalidEvaluation = 'Invalid evaluation';
   lpeInvalidForward = 'Forwarded declaration "%s" not resolved';
   lpeInvalidLabel = 'Invalid label';
+  lpeInvalidNumber = 'Invalid number "%s"';
   lpeInvalidIndex = 'Invalid index "%s"';
   lpeInvalidIterator = 'Variable cannot be used for iteration';
   lpeInvalidJump = 'Invalid jump';

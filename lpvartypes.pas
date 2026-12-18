@@ -4150,8 +4150,26 @@ begin
 end;
 
 function TLapeCompilerBase.getConstant(Value: Int64; BaseType: ELapeBaseType): TLapeGlobalVar;
+var
+  IntType: ELapeBaseType;
 begin
-  Result := getConstant(lpString(IntToStr(Value)), BaseType);
+  if (BaseType in LapeIntegerTypes + [ltUnknown] - [ltUInt64]) then
+  begin
+    IntType := DetermineIntType(Value);
+    if (BaseType = ltUnknown) or (LapeTypeSize[IntType] >= LapeTypeSize[BaseType]) then
+      BaseType := IntType;
+  end;
+  Assert(BaseType in LapeOrdinalTypes);
+
+  Result := addManagedDecl(FBaseTypes[BaseType].NewGlobalVarP()) as TLapeGlobalVar;
+  case Result.Size of
+    1: PUInt8(Result.Ptr)^ := UInt8(Value);
+    2: PUInt16(Result.Ptr)^ := UInt16(Value);
+    4: PUInt32(Result.Ptr)^ := UInt32(Value);
+    8: PUInt64(Result.Ptr)^ := UInt64(Value);
+    else
+      LapeException(lpeImpossible);
+  end;
 end;
 
 function TLapeCompilerBase.getLabel(CodePos: Integer): TLapeGlobalVar;

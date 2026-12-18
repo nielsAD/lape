@@ -174,10 +174,9 @@ type
 
     function setTok(ATok: EParserToken): EParserToken; virtual;
     function getTokString: lpString; virtual; abstract;
-    function getTokInt: Integer; virtual;
     function getTokUInt64: UInt64; virtual;
-    function getTokFloat: Extended; virtual;
-    function getTokChar: WideChar; virtual;
+    function getTokFloat: lpFloat; virtual;
+    function getTokChar: lpChar; virtual;
     function getTokLen: Integer; virtual;
     procedure setPos(APos: Integer); virtual;
     function getDocPos: TDocPos; override;
@@ -205,10 +204,9 @@ type
     property LastTok: EParserToken read FLastTok;
     property Tok: EParserToken read FTok;
     property TokString: lpString read getTokString;
-    property TokInteger: Integer read getTokInt;
     property TokUInt64: UInt64 read getTokUInt64;
-    property TokFloat: Extended read getTokFloat;
-    property TokChar: WideChar read getTokChar;
+    property TokFloat: lpFloat read getTokFloat;
+    property TokChar: lpChar read getTokChar;
     property TokStart: Integer read FTokStart;
     property TokLen: Integer read getTokLen;
     property Pos: Integer read FPos write setPos;
@@ -482,13 +480,15 @@ function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
 // The smallest whole number type that Str, a number, fits in: signed when either would do, UInt64 when it's too big
 // for Int64.
 function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
+// The smallest integer type that holds Value.
+function DetermineIntType(Value: Int64): ELapeBaseType; overload;
 // The whole number type of Size bytes.
 function DetermineIntType(Size: Integer; Signed: Boolean): ELapeBaseType; overload;
 
 implementation
 
 uses
-  typinfo,
+  typinfo, Math,
   lpmessages;
 
 {$IFDEF Delphi}
@@ -541,21 +541,26 @@ begin
   if (not TryStrToInt64(Str, i)) then
     Exit(ltUInt64);
 
-  if (i < 0) then
+  Result := DetermineIntType(i);
+end;
+
+function DetermineIntType(Value: Int64): ELapeBaseType;
+begin
+  if (Value < 0) then
   begin
-         if (i >= Low(Int8))  then Result := ltInt8
-    else if (i >= Low(Int16)) then Result := ltInt16
-    else if (i >= Low(Int32)) then Result := ltInt32
-    else                           Result := ltInt64;
+         if (Value >= Low(Int8))  then Result := ltInt8
+    else if (Value >= Low(Int16)) then Result := ltInt16
+    else if (Value >= Low(Int32)) then Result := ltInt32
+    else                               Result := ltInt64;
   end else
   begin
-         if (i <= High(Int8))   then Result := ltInt8
-    else if (i <= High(UInt8))  then Result := ltUInt8
-    else if (i <= High(Int16))  then Result := ltInt16
-    else if (i <= High(UInt16)) then Result := ltUInt16
-    else if (i <= High(Int32))  then Result := ltInt32
-    else if (i <= High(UInt32)) then Result := ltUInt32
-    else                             Result := ltInt64;
+         if (Value <= High(Int8))   then Result := ltInt8
+    else if (Value <= High(UInt8))  then Result := ltUInt8
+    else if (Value <= High(Int16))  then Result := ltInt16
+    else if (Value <= High(UInt16)) then Result := ltUInt16
+    else if (Value <= High(Int32))  then Result := ltInt32
+    else if (Value <= High(UInt32)) then Result := ltUInt32
+    else                                 Result := ltInt64;
   end;
 end;
 
@@ -966,55 +971,115 @@ begin
   Result := ATok;
 end;
 
-function TLapeTokenizerBase.getTokInt: Integer;
-begin
-  Result := Integer(getTokUInt64());
-end;
-
 function TLapeTokenizerBase.getTokUInt64: UInt64;
-
-  function Bin2Dec(s: lpString): UInt64; inline;
-  var
-    i: Integer;
-  begin
-    Result := 0;
-    if (Length(s) > 0) and (s[1] <> '%') then
-      s := '%' + s;
-    for i := 2 to Length(s) do
-      Result := (Result shl 1) + UInt64(Ord(s[i])) - UInt64(Ord('0'));
-  end;
-
 var
   Str: lpString;
+  p, Last: PlpChar;
+  Digit: UInt32;
+begin
+  Result := 0;
+  Str := getTokString();
+  if (Str = '') then
+    Exit;
+
+  p := PlpChar(Str);
+  Last := p + Length(Str) - 1;
+  if (FTok in [tk_typ_Integer_Hex, tk_typ_Integer_Bin]) then
+    Inc(p); // Skip $ or %
+
+  while (p <= Last) do
+  begin
+    if (p^ <> '_') then
+    begin
+      case FTok of
+        tk_typ_Integer_Hex:
+          begin
+            case p^ of
+              '0'..'9': Digit := Ord(p^) - Ord('0');
+              'A'..'F': Digit := Ord(p^) - Ord('A') + 10;
+              else      Digit := Ord(p^) - Ord('a') + 10;
+            end;
+            if (Result shr 60 <> 0) then
+              LapeExceptionFmt(lpeIntegerTooLarge, [Str], DocPos);
+            Result := (Result shl 4) or Digit;
+          end;
+        tk_typ_Integer_Bin:
+          begin
+            if (Result shr 63 <> 0) then
+              LapeExceptionFmt(lpeIntegerTooLarge, [Str], DocPos);
+            Result := (Result shl 1) or UInt64(Ord(p^) - Ord('0'));
+          end;
+        else
+          begin
+            Digit := Ord(p^) - Ord('0');
+            if (Result > (High(UInt64) - Digit) div 10) then
+              LapeExceptionFmt(lpeIntegerTooLarge, [Str], DocPos);
+            Result := Result * 10 + Digit;
+          end;
+      end;
+    end;
+    Inc(p);
+  end;
+end;
+
+function TLapeTokenizerBase.getTokFloat: lpFloat;
+var
+  Str: lpString;
+  Code: Integer;
+  Mask: TFPUExceptionMask;
 begin
   Str := getTokString();
   if (System.Pos('_', Str) > 0) then
     Str := StringReplace(string(Str), '_', '', [rfReplaceAll]);
 
-  if (not (FTok = tk_typ_Integer_Bin)) then
-    Result := StrToUInt64Def(string(Str), UInt64(-1))
-  else
-    Result := Bin2Dec(Str);
+  Mask := SetExceptionMask([exInvalidOp, exDenormalized, exZeroDivide, exOverflow, exUnderflow, exPrecision]);
+  try
+    Val(Str, Result, Code);
+  finally
+    ClearExceptions(False);
+    SetExceptionMask(Mask);
+  end;
+
+  if (Code <> 0) or IsInfinite(Result) or IsNan(Result) then
+    LapeExceptionFmt(lpeInvalidNumber, [getTokString()], DocPos);
 end;
 
-function TLapeTokenizerBase.getTokFloat: Extended;
+function TLapeTokenizerBase.getTokChar: lpChar;
 var
   Str: lpString;
+  p, Last: PlpChar;
+  Code, Digit: UInt32;
 begin
+  Code := 0;
   Str := getTokString();
-  if (System.Pos('_', Str) > 0) then
-    Result := StrToFloatDotDef(StringReplace(string(Str), '_', '', [rfReplaceAll]), -1)
-  else
-    Result := StrToFloatDotDef(Str, -1);
-end;
+  p := PlpChar(Str) + 1; // Skip the #.
+  Last := PlpChar(Str) + Length(Str) - 1;
 
-function TLapeTokenizerBase.getTokChar: WideChar;
-var
-  Str: lpString;
-begin
-  Str := getTokString();
-  Delete(Str, 1, 1);
-  Result := Chr(StrToIntDef(string(Str), 0));
+  if (p <= Last) and (p^ = '$') then
+  begin
+    Inc(p);
+    while (p <= Last) do
+    begin
+      case p^ of
+        '0'..'9': Digit := Ord(p^) - Ord('0');
+        'A'..'F': Digit := Ord(p^) - Ord('A') + 10;
+        else      Digit := Ord(p^) - Ord('a') + 10;
+      end;
+      Code := (Code shl 4) or Digit;
+      if (Code > Ord(High(lpChar))) then
+        LapeExceptionFmt(lpeInvalidCharacter, [Str], DocPos);
+      Inc(p);
+    end;
+  end else
+    while (p <= Last) do
+    begin
+      Code := Code * 10 + UInt32(Ord(p^) - Ord('0'));
+      if (Code > Ord(High(lpChar))) then
+        LapeExceptionFmt(lpeInvalidCharacter, [Str], DocPos);
+      Inc(p);
+    end;
+
+  Result := lpChar(Code);
 end;
 
 function TLapeTokenizerBase.getTokLen: Integer;

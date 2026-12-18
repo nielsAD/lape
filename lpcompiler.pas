@@ -3793,7 +3793,7 @@ var
     end;
 
     if (Length(Str) = 1) and (not ForceString) then
-      PushVarStack(TLapeTree_Char.Create(WideChar(Str[1]), Self, @DocPos))
+      PushVarStack(TLapeTree_Char.Create(WideChar(Ord(Str[1])), Self, @DocPos))
     else
       PushVarStack(TLapeTree_String.Create(Str, Self, @DocPos));
   end;
@@ -4071,7 +4071,7 @@ var
   end;
 
 var
-  Signed: Boolean;
+  IntValue: UInt64;
   Cast: TLapeTree_Cast;
   InExpr: Integer;
   Expr: TLapeTree_ExprBase;
@@ -4093,34 +4093,17 @@ begin
       DoNext := True;
 
       case Tokenizer.Tok of
-        tk_typ_Float, tk_typ_Integer, tk_typ_Integer_Hex, tk_typ_Integer_Bin:
+        // The tokenizer decodes and checks the number, raising an error if it's invalid
+        tk_typ_Float:
+          PushVarStack(TLapeTree_Float.Create(Tokenizer.TokFloat, Self, getPDocPos()));
+
+        tk_typ_Integer, tk_typ_Integer_Hex, tk_typ_Integer_Bin:
           begin
-            // FCachedDeclarations are used - Need to know if signed or not. Remove op_UnaryMinus node too.
-            Signed := (OpStack.Cur >= 0) and (OpStack.Top <> TLapeTree_Operator(ParenthesisOpen)) and (opStack.Top.OperatorType = op_UnaryMinus);
-
-            if Signed then
-            begin
-              case Tokenizer.Tok of
-                tk_typ_Integer:
-                  PushVarStack(TLapeTree_Integer.Create(lpString('-' + Tokenizer.TokString), Self, getPDocPos()));
-                tk_typ_Integer_Hex, tk_typ_Integer_Bin:
-                  PushVarStack(TLapeTree_Integer.Create(lpString('-' + UIntToStr(Tokenizer.TokUInt64)), Self, getPDocPos()));
-                tk_typ_Float:
-                  PushVarStack(TLapeTree_Float.Create(lpString('-' + Tokenizer.TokString), Self, getPDocPos()));
-              end;
-
-              OpStack.Pop.Free();
-            end else
-            begin
-              case Tokenizer.Tok of
-                tk_typ_Integer:
-                  PushVarStack(TLapeTree_Integer.Create(lpString(Tokenizer.TokString), Self, getPDocPos()));
-                tk_typ_Integer_Hex, tk_typ_Integer_Bin:
-                  PushVarStack(TLapeTree_Integer.Create(lpString(UIntToStr(Tokenizer.TokUInt64)), Self, getPDocPos()));
-                tk_typ_Float:
-                  PushVarStack(TLapeTree_Float.Create(lpString(Tokenizer.TokString), Self, getPDocPos()));
-              end;
-            end;
+            IntValue := Tokenizer.TokUInt64;
+            if (IntValue > UInt64(High(Int64))) then
+              PushVarStack(TLapeTree_Integer.Create(Int64(IntValue), ltUInt64, Self, getPDocPos()))
+            else
+              PushVarStack(TLapeTree_Integer.Create(Int64(IntValue), ltNativeInt, Self, getPDocPos()));
           end;
 
         tk_typ_String, tk_typ_HereString, tk_typ_Char:
