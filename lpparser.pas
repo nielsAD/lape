@@ -138,7 +138,6 @@ type
   TTokenizerState = record
     TokStart, Pos: Integer;
     LastTok, Tok: EParserToken;
-    InPeek: Boolean;
     DocPos: TDocPos;
   end;
 
@@ -161,7 +160,6 @@ type
     FPos: Integer;
     FDocPos: TDocPos;
     FLen: Integer;
-    FInPeek: Boolean;
     // The document's first char. Its FLen chars are followed by a #0
     FChars: PlpChar;
 
@@ -189,14 +187,10 @@ type
     function getState: Pointer; virtual;
     procedure setState(const State: Pointer; DoFreeState: Boolean = True); virtual;
     procedure freeState(const State: Pointer); virtual;
-    function tempRollBack: EParserToken; virtual;
 
     function Next: EParserToken; virtual;
     function NextNoWhiteSpace: EParserToken; virtual;
     function NextNoJunk: EParserToken; virtual;
-    function Peek: EParserToken; virtual;
-    function PeekNoWhiteSpace: EParserToken; virtual;
-    function PeekNoJunk: EParserToken; virtual;
     function Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
     function Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
 
@@ -211,7 +205,6 @@ type
     property TokLen: Integer read getTokLen;
     property Pos: Integer read FPos write setPos;
     property Len: Integer read FLen;
-    property InPeek: Boolean read FInPeek;
     property OnParseDirective: TLapeParseDirective read FOnParseDirective write FOnParseDirective;
     property OnHandleDirective: TLapeHandleDirective read FOnHandleDirective write FOnHandleDirective;
   end;
@@ -1064,7 +1057,6 @@ begin
   FTok := tk_NULL;
   FTokStart := 0;
   FPos := -1;
-  FInPeek := False;
   FDocPos := NullDocPos;
   if ClearDoc then
     FLen := 0;
@@ -1079,7 +1071,6 @@ begin
     Pos := FPos;
     LastTok := FLastTok;
     Tok := FTok;
-    InPeek := FInPeek;
     DocPos := FDocPos;
   end;
 end;
@@ -1092,7 +1083,6 @@ begin
     FPos := Pos;
     FLastTok := LastTok;
     FTok := Tok;
-    FInPeek := InPeek;
     FDocPos := DocPos;
   end;
   if DoFreeState then
@@ -1102,15 +1092,6 @@ end;
 procedure TLapeTokenizerBase.freeState(const State: Pointer);
 begin
   Dispose(PTokenizerState(State));
-end;
-
-function TLapeTokenizerBase.tempRollBack: EParserToken;
-begin
-  Result := FTok;
-  FTok := FLastTok;
-  FLastTok := tk_NULL;
-  FPos := FTokStart - 1;
-  FTokStart := FPos;
 end;
 
 function TLapeTokenizerBase.Next: EParserToken;
@@ -1148,45 +1129,6 @@ begin
     Result := Next();
   until (not (Result in TokJunk));
   FLastTok := PrevTok;
-end;
-
-function TLapeTokenizerBase.Peek: EParserToken;
-var
-  OldSate: Pointer;
-begin
-  OldSate := getState();
-  try
-    FInPeek := True;
-    Result := Next();
-  finally
-    setState(OldSate);
-  end;
-end;
-
-function TLapeTokenizerBase.PeekNoWhiteSpace: EParserToken;
-var
-  OldState: Pointer;
-begin
-  OldState := getState();
-  try
-    FInPeek := True;
-    Result := NextNoWhiteSpace();
-  finally
-    setState(OldState);
-  end;
-end;
-
-function TLapeTokenizerBase.PeekNoJunk: EParserToken;
-var
-  OldState: Pointer;
-begin
-  OldState := getState();
-  try
-    FInPeek := True;
-    Result := NextNoJunk();
-  finally
-    setState(OldState);
-  end;
 end;
 
 function TLapeTokenizerBase.Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
