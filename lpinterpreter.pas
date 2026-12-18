@@ -44,10 +44,12 @@ type
   end;
   TTryStack = array of TTryEntry;
 
+  ELapeRunnerState = (rsStopped, rsPaused, rsRunning);
+
   TLapeCodeRunner = class(TLapeBaseClass)
   protected
     FEmitter: TLapeCodeEmitter;
-    FRunning: TInitBool;
+    FState: ELapeRunnerState;
 
     // Frames never move: each is after its caller's in one block, made once.
     FFrameStack: TByteArray;
@@ -195,17 +197,17 @@ end;
 
 function TLapeCodeRunner.getRunning: Boolean;
 begin
-  Result := FRunning = bTrue;
+  Result := FState = rsRunning;
 end;
 
 function TLapeCodeRunner.getPaused: Boolean;
 begin
-  Result := FRunning = bUnknown;
+  Result := FState = rsPaused;
 end;
 
 function TLapeCodeRunner.getStopped: Boolean;
 begin
-  Result := FRunning = bFalse;
+  Result := FState = rsStopped;
 end;
 
 constructor TLapeCodeRunner.Create(Emitter: TLapeCodeEmitter);
@@ -534,8 +536,8 @@ procedure TLapeCodeRunner.RunLoop;
 var
   Code: PByte;
 begin
-  // FRunning is only checked here and after each jump or call.
-  if (FRunning <> bTrue) then
+  // FState is only checked here and after each jump or call.
+  if (FState <> rsRunning) then
     Exit;
 
   Code := FCode;
@@ -552,36 +554,36 @@ begin
       ocScriptMethodName: Code := DoScriptMethodName(Code);
       ocCallStack: Code := DoCallStack(Code);
       ocFrame: Code := DoFrame(Code);
-      ocJmpVar: begin Code := DoJmpVar(Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpVar: begin Code := DoJmpVar(Code); if (FState <> rsRunning) then Break; end;
       ocHalt: Code := DoHalt(Code);
-      ocJmpSafeR: begin Code := DoJmpSafeR(Code); if (FRunning <> bTrue) then Break; end;
+      ocJmpSafeR: begin Code := DoJmpSafeR(Code); if (FState <> rsRunning) then Break; end;
       ocEnterTry: Code := DoEnterTry(Code);
       ocEndExcept: Code := DoEndExcept(Code);
       ocEndTry: Code := DoEndTry(Code);
       ocReRaiseException: Code := DoReRaiseException(Code);
       ocReturn: Code := DoReturn(Code);
-      ocCallScript_Var: begin Code := DoCallScript_Var(Code); if (FRunning <> bTrue) then Break; end;
-      ocCallScript_PVar: begin Code := DoCallScript_PVar(Code); if (FRunning <> bTrue) then Break; end;
-      ocCallScript_Ptr: begin Code := DoCallScript_Ptr(Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Var: begin Code := DoCallImported_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_PVar: begin Code := DoCallImported_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Ptr: begin Code := DoCallImported_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Var_Var: begin Code := DoCallImported_Var_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Var_PVar: begin Code := DoCallImported_Var_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Var_Ptr: begin Code := DoCallImported_Var_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_PVar_Var: begin Code := DoCallImported_PVar_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_PVar_PVar: begin Code := DoCallImported_PVar_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_PVar_Ptr: begin Code := DoCallImported_PVar_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Ptr_Var: begin Code := DoCallImported_Ptr_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Ptr_PVar: begin Code := DoCallImported_Ptr_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocCallImported_Ptr_Ptr: begin Code := DoCallImported_Ptr_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpR: begin Code := DoJmpR(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIf_Var: begin Code := DoJmpRIf_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIf_Ptr: begin Code := DoJmpRIf_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIf_PVar: begin Code := DoJmpRIf_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIfNot_Var: begin Code := DoJmpRIfNot_Var(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIfNot_Ptr: begin Code := DoJmpRIfNot_Ptr(FFrame, Code); if (FRunning <> bTrue) then Break; end;
-      ocJmpRIfNot_PVar: begin Code := DoJmpRIfNot_PVar(FFrame, Code); if (FRunning <> bTrue) then Break; end;
+      ocCallScript_Var: begin Code := DoCallScript_Var(Code); if (FState <> rsRunning) then Break; end;
+      ocCallScript_PVar: begin Code := DoCallScript_PVar(Code); if (FState <> rsRunning) then Break; end;
+      ocCallScript_Ptr: begin Code := DoCallScript_Ptr(Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Var: begin Code := DoCallImported_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_PVar: begin Code := DoCallImported_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Ptr: begin Code := DoCallImported_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Var_Var: begin Code := DoCallImported_Var_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Var_PVar: begin Code := DoCallImported_Var_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Var_Ptr: begin Code := DoCallImported_Var_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_PVar_Var: begin Code := DoCallImported_PVar_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_PVar_PVar: begin Code := DoCallImported_PVar_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_PVar_Ptr: begin Code := DoCallImported_PVar_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Ptr_Var: begin Code := DoCallImported_Ptr_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Ptr_PVar: begin Code := DoCallImported_Ptr_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocCallImported_Ptr_Ptr: begin Code := DoCallImported_Ptr_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpR: begin Code := DoJmpR(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIf_Var: begin Code := DoJmpRIf_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIf_Ptr: begin Code := DoJmpRIf_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIf_PVar: begin Code := DoJmpRIf_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIfNot_Var: begin Code := DoJmpRIfNot_Var(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIfNot_Ptr: begin Code := DoJmpRIfNot_Ptr(FFrame, Code); if (FState <> rsRunning) then Break; end;
+      ocJmpRIfNot_PVar: begin Code := DoJmpRIfNot_PVar(FFrame, Code); if (FState <> rsRunning) then Break; end;
       ocEval_PtrD_PtrL_PtrR: Code := DoEval_PtrD_PtrL_PtrR(FFrame, Code);
       ocEval_PtrD_PtrL_VarR: Code := DoEval_PtrD_PtrL_VarR(FFrame, Code);
       ocEval_PtrD_PtrL_PVarR: Code := DoEval_PtrD_PtrL_PVarR(FFrame, Code);
@@ -653,7 +655,7 @@ begin
   FFrameStackTop := FFrame + FrameSize;
   FFrameStackEnd := FFrame + Length(FFrameStack);
 
-  FRunning := bTrue;
+  FState := rsRunning;
 
   FCodeBase := FEmitter.Code;
   FCode := FCodeBase + InitialJump;
@@ -670,16 +672,16 @@ begin
       FCode := Unwind(CaptureException(ExceptObject), nil, FCode);
     end;
 
-    if (FRunning = bUnknown) then
+    if (FState = rsPaused) then
       Sleep(1)
-    else if (FRunning = bFalse) then
+    else if (FState = rsStopped) then
     begin
-      FRunning := bTrue;
+      FState := rsRunning;
       FCode := Unwind(nil, @EndCode, FCode);
     end;
   until (opCodeP(FCode)^ = ocNone);
 
-  FRunning := bFalse;
+  FState := rsStopped;
 
   for i := 0 to Integer(FTryStackPos) - 1 do
     FreeAndNil(FTryStack[i].Raised);
@@ -694,17 +696,17 @@ end;
 
 procedure TLapeCodeRunner.Resume;
 begin
-  FRunning := bTrue;
+  FState := rsRunning;
 end;
 
 procedure TLapeCodeRunner.Pause;
 begin
-  FRunning := bUnknown;
+  FState := rsPaused;
 end;
 
 procedure TLapeCodeRunner.Stop;
 begin
-  FRunning := bFalse;
+  FState := rsStopped;
 end;
 
 procedure RunCode(const Emitter: TLapeCodeEmitter; const InitialFrame: TByteArray; const InitialJump: TCodePos);
