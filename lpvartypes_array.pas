@@ -638,12 +638,12 @@ begin
     FBaseType := ltPointer;
 
     try
-      if (ALeft.VarPos.MemPos <> mpLocalPointer) then
+      if (ALeft.VarPos.MemPos <> mpPVar) then
       begin
         Result := inherited Eval(Op, Dest, ALeft, ARight, Flags, Pos);
         if (Result.VarPos.MemPos = mpGlobal) then
           LapeException(lpeImpossible);
-        Result.VarPos.MemPos := mpLocalPointer;
+        Result.VarPos.MemPos := mpPVar;
         Result.VarType := FPType;
       end
       else
@@ -1111,12 +1111,12 @@ begin
     if wasConstant then
       Left.Writeable := True;
 
-    if (Left.VarPos.MemPos <> mpLocalPointer) or (Left.VarPos.Offset > 0) then
+    if (Left.VarPos.MemPos <> mpPVar) or (Left.VarPos.Offset > 0) then
       LeftVar := Eval(op_Addr, tmpVar, Left, NullResVar, [], Pos)
     else
     begin
       LeftVar := Left;
-      LeftVar.VarPos.MemPos := mpLocal;
+      LeftVar.VarPos.MemPos := mpVar;
       LeftVar.VarType := FCompiler.getPointerType(PType, PConst);
     end;
 
@@ -1393,7 +1393,7 @@ begin
   Result := inherited;
   if (op = op_Index) and HasType() then
   begin
-    if (Result.VarPos.MemPos <> mpLocalPointer) then
+    if (Result.VarPos.MemPos <> mpPVar) then
       LapeException(lpeImpossible);
     Result.DecOffset(FPType.Size);
   end;

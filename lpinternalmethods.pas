@@ -318,7 +318,7 @@ type
 
 function VarOffset(AVar: TResVar): TFrameOffset;
 begin
-  Assert(AVar.VarPos.MemPos = mpLocal);
+  Assert(AVar.VarPos.MemPos = mpVar);
   Result := AVar.VarPos.LocalVar.Offset + AVar.VarPos.Offset;
 end;
 

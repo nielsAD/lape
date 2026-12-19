@@ -123,7 +123,13 @@ type
   PPointerOffset = ^TPointerOffset;
   PParamSize = ^TParamSize;
 
-  EMemoryPos = (mpNone, mpGlobal, mpLocal, mpLocalPointer);
+  // Where a value lives, named like the instruction operands (Ptr, Var, PVar):
+  //   mpNone:   no location (NullResVar), e.g. no right operand
+  //   mpGlobal: a fixed address, GlobalVar.Ptr                                 (Ptr operand)
+  //   mpVar:    in the current frame, at Frame + LocalVar.Offset + Offset      (Var operand)
+  //   mpPVar:   behind a pointer held in the frame, at PPointer(Frame + LocalVar.Offset)^ + Offset
+  //             e.g. arr[i], p^, s[i] and var parameters                       (PVar operand)
+  EMemoryPos = (mpNone, mpGlobal, mpVar, mpPVar);
   TLapeEvalProc = procedure(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   TLapeImportedProc = procedure(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
   TLapeImportedFunc = procedure(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}

@@ -400,7 +400,7 @@ begin
       Result.VarType :=FieldType;
       case Left.VarPos.MemPos of
         mpGlobal: Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(Left.VarPos.GlobalVar.Ptr) + Offset))));
-        mpLocal, mpLocalPointer: Result.IncOffset(Offset);
+        mpVar, mpPVar: Result.IncOffset(Offset);
         else LapeException(lpeImpossible);
       end;
       Result.CopyFlags(Left);
@@ -527,7 +527,7 @@ begin
           FieldVar.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset))))
         else
           FieldVar.VarPos.GlobalVar := FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset));
-      mpLocal, mpLocalPointer: FieldVar.IncOffset(FFieldMap.ItemsI[i].Offset);
+      mpVar, mpPVar: FieldVar.IncOffset(FFieldMap.ItemsI[i].Offset);
       else LapeException(lpeImpossible);
     end;
 

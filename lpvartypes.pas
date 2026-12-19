@@ -65,7 +65,7 @@ type
   TVarPos = record
     Offset: Integer;
     case MemPos: EMemoryPos of
-      mpLocal, mpLocalPointer: (LocalVar: TLapeLocalVar);
+      mpVar, mpPVar: (LocalVar: TLapeLocalVar);
       mpGlobal: (GlobalVar: TLapeGlobalVar);
   end;
 
@@ -669,7 +669,7 @@ const
   TypeID_User = Ord(High(ELapeBaseType)) + 1;
 
   NullResVar:  TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpNone;  GlobalVar: nil));
-  VarResVar:   TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpLocal; LocalVar : nil));
+  VarResVar:   TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpVar; LocalVar : nil));
 
   NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil);
   NullWithDecl: TLapeWithDeclRec = (WithVar: nil; WithType: nil);
@@ -890,7 +890,7 @@ function TResVar.getReadable: Boolean;
 begin
   if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     Result := VarPos.GlobalVar.Readable
-  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+  else if (VarPos.MemPos in [mpVar, mpPVar]) and (VarPos.LocalVar <> nil) then
     Result := VarPos.LocalVar.Readable
   else
     Result := True;
@@ -899,7 +899,7 @@ end;
 function TResVar.getWriteable: Boolean;
 begin
   Result := ((VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) and VarPos.GlobalVar.Writeable) or
-    ((VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) and VarPos.LocalVar.Writeable);
+    ((VarPos.MemPos in [mpVar, mpPVar]) and (VarPos.LocalVar <> nil) and VarPos.LocalVar.Writeable);
 end;
 
 function TResVar.getConstant: Boolean;
@@ -916,9 +916,9 @@ begin
     if (AVar is TLapeLocalVar) then
     begin
       if (AVar is TLapeParameterVar) and (TLapeParameterVar(AVar).ParType in Lape_RefParams) then
-        Result.VarPos.MemPos := mpLocalPointer
+        Result.VarPos.MemPos := mpPVar
       else
-        Result.VarPos.MemPos := mpLocal;
+        Result.VarPos.MemPos := mpVar;
       Result.VarPos.LocalVar := AVar as TLapeLocalVar;
     end
     else if (AVar is TLapeGlobalVar) then
@@ -937,10 +937,10 @@ end;
 function TResVar.InScope(AStack: TLapeStackInfo; const Pos: TDocPos): TResVar;
 begin
   Result := Self;
-  if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (AStack <> nil) and (VarPos.LocalVar.Stack <> AStack.LocalVars) then
+  if (VarPos.MemPos in [mpVar, mpPVar]) and (AStack <> nil) and (VarPos.LocalVar.Stack <> AStack.LocalVars) then
   begin
     Result.VarPos.LocalVar := AStack.getInheritedVar(VarPos.LocalVar);
-    Result.VarPos.MemPos := mpLocalPointer;
+    Result.VarPos.MemPos := mpPVar;
     if (Result.VarPos.LocalVar = nil) then
       if (not Pos.isEmpty()) then
         LapeException(lpeParentOutOfScope, Pos)
@@ -951,7 +951,7 @@ end;
 
 procedure TResVar.IncOffset(Offset: Integer);
 begin
-  if (VarPos.MemPos = mpLocalPointer) or ((VarPos.MemPos = mpLocal) and (VarPos.LocalVar <> nil)) then
+  if (VarPos.MemPos = mpPVar) or ((VarPos.MemPos = mpVar) and (VarPos.LocalVar <> nil)) then
     Inc(VarPos.Offset, Offset)
   else if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     Inc(PtrInt(VarPos.GlobalVar.FPtr), Offset);
@@ -972,7 +972,7 @@ procedure TResVar.setReadable(AReadable: Boolean);
 begin
   if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     VarPos.GlobalVar.Readable := AReadable
-  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+  else if (VarPos.MemPos in [mpVar, mpPVar]) and (VarPos.LocalVar <> nil) then
     VarPos.LocalVar.Readable := AReadable;
 end;
 
@@ -980,7 +980,7 @@ procedure TResVar.setWriteable(AWriteable: Boolean);
 begin
   if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
     VarPos.GlobalVar.Writeable := AWriteable
-  else if (VarPos.MemPos in [mpLocal, mpLocalPointer]) and (VarPos.LocalVar <> nil) then
+  else if (VarPos.MemPos in [mpVar, mpPVar]) and (VarPos.LocalVar <> nil) then
     VarPos.LocalVar.Writeable := AWriteable;
 end;
 
@@ -1828,7 +1828,7 @@ function TLapeType.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; 
 
     tmpVar := NullResVar;
     CastVar := NullResVar;
-    CastVar.VarPos.MemPos := mpLocal;
+    CastVar.VarPos.MemPos := mpVar;
     if DoRight then
       CastVar.VarType := Left.VarType
     else
@@ -1910,7 +1910,7 @@ begin
   Result.VarType := EvalRes(Op, Right.VarType, Flags);
   if (op = op_Addr) and (not Left.Writeable) then
     if (lefConstAddress in Flags) and (
-       ((Left.VarPos.MemPos in [mpLocal, mpLocalPointer]) and (not (Left.VarPos.LocalVar is TLapeTempVar))) or
+       ((Left.VarPos.MemPos in [mpVar, mpPVar]) and (not (Left.VarPos.LocalVar is TLapeTempVar))) or
        ((Left.VarPos.MemPos = mpGlobal) and (Left.VarPos.GlobalVar.Name <> '')))
     then
       Result.VarType := FCompiler.getPointerType(Self, True)
@@ -1961,8 +1961,8 @@ begin
     else
       FCompiler.Emitter._Eval(EvalProc, Result, Left, Right, Pos);
 
-    if (op = op_Deref) and (Result.VarPos.MemPos = mpLocal) then
-      Result.VarPos.MemPos := mpLocalPointer;
+    if (op = op_Deref) and (Result.VarPos.MemPos = mpVar) then
+      Result.VarPos.MemPos := mpPVar;
   finally
     if Result.HasType() and (Result.VarType.ClassType = TLapeType) and (Result.VarType.BaseType = ltUnknown) then
       FreeAndNil(Result.VarType);
@@ -3536,8 +3536,8 @@ begin
   Assert(ACodePos.HasType());
 
   case ACodePos.VarPos.MemPos of
-    mpLocal: Result := _CallScript_Var(ACodePos.VarPos.LocalVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Pos);
-    mpLocalPointer: Result := _CallScript_PVar(ACodePos.VarPos.LocalVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Pos);
+    mpVar: Result := _CallScript_Var(ACodePos.VarPos.LocalVar.Offset + ACodePos.VarPos.Offset, AParamSize, AArgs, Pos);
+    mpPVar: Result := _CallScript_PVar(ACodePos.VarPos.LocalVar.Offset, ACodePos.VarPos.Offset, AParamSize, AArgs, Pos);
     mpGlobal: Result := _CallScript_Ptr(ACodePos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Pos);
     else
       LapeException(lpeInvalidEvaluation);
@@ -3550,8 +3550,8 @@ begin
   Assert(AMemPos.HasType());
 
   case AMemPos.VarPos.MemPos of
-    mpLocal: Result := _CallImported_Var(AMemPos.VarPos.LocalVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Pos);
-    mpLocalPointer: Result := _CallImported_PVar(AMemPos.VarPos.LocalVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Pos);
+    mpVar: Result := _CallImported_Var(AMemPos.VarPos.LocalVar.Offset + AMemPos.VarPos.Offset, AParamSize, AArgs, Pos);
+    mpPVar: Result := _CallImported_PVar(AMemPos.VarPos.LocalVar.Offset, AMemPos.VarPos.Offset, AParamSize, AArgs, Pos);
     mpGlobal: Result := _CallImported_Ptr(AMemPos.VarPos.GlobalVar.Ptr, AParamSize, AArgs, Pos);
     else
       LapeException(lpeInvalidEvaluation);
@@ -3572,15 +3572,15 @@ begin
 
   with AMemPos.VarPos do
     case AMemPos.VarPos.MemPos of
-      mpLocal: MVOffset := LocalVar.Offset + Offset;
-      mpLocalPointer: begin MVOffset := LocalVar.Offset; MPOffset := Offset; end;
+      mpVar: MVOffset := LocalVar.Offset + Offset;
+      mpPVar: begin MVOffset := LocalVar.Offset; MPOffset := Offset; end;
       mpGlobal: MPtr := GlobalVar.Ptr;
       else e := True;
     end;
   with AResPos.VarPos do
     case AResPos.VarPos.MemPos of
-      mpLocal: RVOffset := LocalVar.Offset + Offset;
-      mpLocalPointer: begin RVOffset := LocalVar.Offset; RPOffset := Offset; end;
+      mpVar: RVOffset := LocalVar.Offset + Offset;
+      mpPVar: begin RVOffset := LocalVar.Offset; RPOffset := Offset; end;
       mpGlobal: RPtr := GlobalVar.Ptr;
       else e := True;
     end;
@@ -3588,19 +3588,19 @@ begin
     LapeException(lpeInvalidEvaluation);
 
   case AMemPos.VarPos.MemPos of
-    mpLocal: case AResPos.VarPos.MemPos of
-      mpLocal: Result := _CallImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Pos);
-      mpLocalPointer: Result := _CallImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Pos);
+    mpVar: case AResPos.VarPos.MemPos of
+      mpVar: Result := _CallImported_Var_Var(MVOffset, RVOffset, AParamSize, AArgs, Pos);
+      mpPVar: Result := _CallImported_Var_PVar(MVOffset, RVOffset, RPOffset, AParamSize, AArgs, Pos);
       else Result := _CallImported_Var_Ptr(MVOffset, RPtr, AParamSize, AArgs, Pos);
     end;
-    mpLocalPointer: case AResPos.VarPos.MemPos of
-      mpLocal: Result := _CallImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Pos);
-      mpLocalPointer: Result := _CallImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Pos);
+    mpPVar: case AResPos.VarPos.MemPos of
+      mpVar: Result := _CallImported_PVar_Var(MVOffset, MPOffset, RVOffset, AParamSize, AArgs, Pos);
+      mpPVar: Result := _CallImported_PVar_PVar(MVOffset, MPOffset, RVOffset, RPOffset, AParamSize, AArgs, Pos);
       else Result := _CallImported_PVar_Ptr(MVOffset, MPOffset, RPtr, AParamSize, AArgs, Pos);
     end;
     else case AResPos.VarPos.MemPos of
-      mpLocal: Result := _CallImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Pos);
-      mpLocalPointer: Result := _CallImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Pos);
+      mpVar: Result := _CallImported_Ptr_Var(MPtr, RVOffset, AParamSize, AArgs, Pos);
+      mpPVar: Result := _CallImported_Ptr_PVar(MPtr, RVOffset, RPOffset, AParamSize, AArgs, Pos);
       else Result := _CallImported_Ptr_Ptr(MPtr, RPtr, AParamSize, AArgs, Pos);
     end;
   end;
@@ -3615,9 +3615,9 @@ begin
     LapeException(lpeInvalidEvaluation);
 
   case Cond.VarPos.MemPos of
-    mpLocal: Result := _JmpRIf_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Pos);
+    mpVar: Result := _JmpRIf_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Pos);
     mpGlobal: Result := _JmpRIf_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Pos);
-    mpLocalPointer: Result := _JmpRIf_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Pos);
+    mpPVar: Result := _JmpRIf_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
@@ -3632,9 +3632,9 @@ begin
     LapeException(lpeInvalidEvaluation);
 
   case Cond.VarPos.MemPos of
-    mpLocal: Result := _JmpRIfNot_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Pos);
+    mpVar: Result := _JmpRIfNot_Var(Jmp, Cond.VarPos.LocalVar.Offset + Cond.VarPos.Offset, Pos);
     mpGlobal: Result := _JmpRIfNot_Ptr(Jmp, Cond.VarPos.GlobalVar.Ptr, Pos);
-    mpLocalPointer: Result := _JmpRIfNot_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Pos);
+    mpPVar: Result := _JmpRIfNot_PVar(Jmp, Cond.VarPos.LocalVar.Offset, Cond.VarPos.Offset, Pos);
     else
       LapeException(lpeInvalidEvaluation);
   end;
@@ -3661,70 +3661,70 @@ begin
       mpGlobal: case r of
         mpNone: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, nil, Pos);
         mpGlobal: Result := _Eval_PtrD_PtrL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PtrD_PtrL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PtrD_PtrL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocal: case r of
+      mpVar: case r of
         mpNone: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_PtrD_VarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PtrD_VarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PtrD_VarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocalPointer: case r of
+      mpPVar: case r of
         mpNone: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_PtrD_PVarL_PtrR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PtrD_PVarL_VarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PtrD_PVarL_PVarR(AProc, Dest.VarPos.GlobalVar.Ptr, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
       else e := True;
     end;
-    mpLocal: case l of
+    mpVar: case l of
       mpGlobal: case r of
         mpNone: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Pos);
         mpGlobal: Result := _Eval_VarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_VarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_VarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_VarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_VarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocal: case r of
+      mpVar: case r of
         mpNone: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_VarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_VarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_VarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_VarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_VarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocalPointer: case r of
+      mpPVar: case r of
         mpNone: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_VarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_VarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_VarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_VarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_VarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset + Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
       else e := True;
     end;
-    mpLocalPointer: case l of
+    mpPVar: case l of
       mpGlobal: case r of
         mpNone: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, nil, Pos);
         mpGlobal: Result := _Eval_PVarD_PtrL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PVarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PVarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PVarD_PtrL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PVarD_PtrL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.GlobalVar.Ptr, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocal: case r of
+      mpVar: case r of
         mpNone: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_PVarD_VarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PVarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PVarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PVarD_VarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PVarD_VarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset + Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
-      mpLocalPointer: case r of
+      mpPVar: case r of
         mpNone: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, nil, Pos);
         mpGlobal: Result := _Eval_PVarD_PVarL_PtrR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.GlobalVar.Ptr, Pos);
-        mpLocal: Result := _Eval_PVarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
-        mpLocalPointer: Result := _Eval_PVarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
+        mpVar: Result := _Eval_PVarD_PVarL_VarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset + Right.VarPos.Offset, Pos);
+        mpPVar: Result := _Eval_PVarD_PVarL_PVarR(AProc, Dest.VarPos.LocalVar.Offset, Dest.VarPos.Offset, Left.VarPos.LocalVar.Offset, Left.VarPos.Offset, Right.VarPos.LocalVar.Offset, Right.VarPos.Offset, Pos);
         else e := True;
       end;
       else e := True;
@@ -4096,8 +4096,8 @@ begin
     else
       with Res, VarPos do
       begin
-        Assert(MemPos <> mpLocalPointer);
-        MemPos := mpLocal;
+        Assert(MemPos <> mpPVar);
+        MemPos := mpVar;
         if (op = op_Deref) then
           LocalVar := getTempVar(ltPointer)
         else

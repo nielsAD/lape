@@ -2249,7 +2249,7 @@ var
     NullVar := NullResVar;
     Temp := NullResVar;
     Temp.VarType := Param.VarType;
-    Temp.VarPos.MemPos := mpLocal;
+    Temp.VarPos.MemPos := mpVar;
     Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
