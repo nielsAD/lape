@@ -16,654 +16,523 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpcodeemitter;
+  lptypes, lpvartypes;
 
-type
-  TLapeDisassemblerPointerMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<string>;
-
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap; Emitter: TLapeCodeEmitterBase = nil); overload;
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeCompilerBase); overload;
-procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray; Emitter: TLapeCodeEmitterBase = nil); overload;
+// Compiler's code method by method: each method's name, then a line per instruction with its code offset, its name and
+// its operands, lined up past the method's longest name. A global shows as its name, a constant as its value, and an
+// eval as its operation (Int32 + Int32). The listing goes to Output, or to stdout when Output is nil.
+procedure DisassembleCode(Compiler: TLapeCompilerBase; Output: TStrings = nil);
 
 implementation
 
 uses
-  lpmessages, lpinterpreter_types, lpeval, lputils;
+  lpmessages, lpinterpreter_types, lpeval, lpeval_extra;
 
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeDisassemblerPointerMap; Emitter: TLapeCodeEmitterBase);
+type
+  TPointerName = record
+    Ptr: Pointer;
+    Name: string;
+  end;
+  TPointerNames = array of TPointerName;
+
 var
-  CodeBase: PByte;
-  p: TDocPos;
-  At: PDocPos;
+  // Each eval function's name. Made on the first DisassembleCode, as it doesn't change.
+  EvalNames: TPointerNames = nil;
+
+procedure AddName(var Names: TPointerNames; Ptr: Pointer; const Name: string);
+begin
+  SetLength(Names, Length(Names) + 1);
+  Names[High(Names)].Ptr := Ptr;
+  Names[High(Names)].Name := Name;
+end;
+
+// The first name given for Ptr.
+function FindName(const Names: TPointerNames; Ptr: Pointer; out Name: string): Boolean;
+var
+  i: Integer;
+begin
+  for i := 0 to High(Names) do
+    if (Names[i].Ptr = Ptr) then
+    begin
+      Name := Names[i].Name;
+      Exit(True);
+    end;
+  Result := False;
+end;
+
+procedure AddEvalNames;
+var
+  op: EOperator;
+  t1, t2: ELapeBaseType;
+  proc: TLapeEvalProc;
+  Size: Integer;
+
+  procedure AddProc(Proc: TLapeEvalProc; const Name: string);
+  begin
+    if ValidEvalFunction(Proc) then
+      AddName(EvalNames, Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Name);
+  end;
+
+begin
+  for op := Low(EOperator) to High(EOperator) do
+  begin
+    if (op_str[op] = '') then
+      Continue;
+
+    // The first name added wins. One function for any type (@, ^) is named by its operator alone, and one shared by
+    // pointer-sized types (Pointer, DynArray, ImportedMethod) after Pointer.
+    AddProc(getEvalProc(op, ltUnknown, ltUnknown), string(op_str[op]));
+    AddProc(getEvalProc(op, ltPointer, ltPointer), 'Pointer ' + string(op_str[op]) + ' Pointer');
+
+    for t1 := High(ELapeBaseType) downto Low(ELapeBaseType)  do
+      for t2 := High(ELapeBaseType) downto Low(ELapeBaseType) do
+      begin
+        proc := getEvalProc(op, t1, t2);
+        if (t1 = ltUnknown) then
+          AddProc(proc, string(op_str[op]))
+        else if (t2 = ltUnknown) and (op = op_Deref) then
+          AddProc(proc, string(LapeTypeToString(t1)) + '^')
+        else if (t2 = ltUnknown) and (op_str[op][1] in ['a'..'z']) then
+          AddProc(proc, string(op_str[op]) + ' ' + string(LapeTypeToString(t1)))
+        else if (t2 = ltUnknown) then
+          AddProc(proc, string(op_str[op]) + string(LapeTypeToString(t1)))
+        else
+          AddProc(proc, string(LapeTypeToString(t1)) + ' ' + string(op_str[op]) + ' ' + string(LapeTypeToString(t2)));
+      end;
+  end;
+
+  // The ones lpeval_extra gives, which getEvalProc doesn't
+  AddProc(getEvalProc_StringLength(), 'Length(String)');
+  AddProc(getEvalProc_DynArrayLength(), 'Length(DynArray)');
+  AddProc(getEvalProc_DynArrayHigh(), 'High(DynArray)');
+  for t1 := Low(LapeIntegerTypeRange) to High(LapeIntegerTypeRange) do
+  begin
+    AddProc(getEvalProc_DynArrayRangeCheck(t1), 'RangeCheck(DynArray, ' + string(LapeTypeToString(t1)) + ')');
+    for Size in LapePointerIndexEvalSizes do
+      AddProc(getEvalProc_PointerIndex(Size, t1), 'Pointer + ' + IntToStr(Size) + '*' + string(LapeTypeToString(t1)));
+  end;
+end;
+
+procedure DisassembleCode(Compiler: TLapeCompilerBase; Output: TStrings);
+var
+  // The compiler's globals: a named one by its name, a constant by its value.
+  Names: TPointerNames;
+  Code, CodeBase: PByte;
+  Name, Ops: string;
+  Size: Integer;
+  // The current method's lines, written out by FlushBlock with the operands lined up past its longest name.
+  BlockLoc, BlockName, BlockOps: array of string;
+  BlockCount: Integer;
+  Written: Boolean;
+
+  procedure Emit(const s: string);
+  begin
+    if (Output <> nil) then
+      Output.Add(s)
+    else
+      WriteLn(s);
+    Written := True;
+  end;
+
+  procedure FlushBlock;
+  var
+    i, Width: Integer;
+  begin
+    Width := 0;
+    for i := 0 to BlockCount - 1 do
+      if (Length(BlockName[i]) > Width) then
+        Width := Length(BlockName[i]);
+    for i := 0 to BlockCount - 1 do
+      Emit(TrimRight(Format('%6s  %s', [BlockLoc[i], BlockName[i] + StringOfChar(' ', Width - Length(BlockName[i]) + 5) + BlockOps[i]])));
+    BlockCount := 0;
+  end;
+
+  procedure AddLine(Pos: Integer);
+  begin
+    if (BlockCount = Length(BlockLoc)) then
+    begin
+      SetLength(BlockLoc, BlockCount * 2 + 16);
+      SetLength(BlockName, Length(BlockLoc));
+      SetLength(BlockOps, Length(BlockLoc));
+    end;
+    BlockLoc[BlockCount] := '$' + IntToHex(Pos, 4);
+    BlockName[BlockCount] := Name;
+    BlockOps[BlockCount] := Ops;
+    Inc(BlockCount);
+  end;
+
+  // A Frame instruction starts the main block or a method: the lines so far are written, then its name.
+  procedure StartBlock(Pos: Integer);
+  var
+    Header: string;
+  begin
+    FlushBlock();
+    Header := string(Compiler.Emitter.CodePointerName[Pos]);
+    if (Header = '') and (Pos = 0) then
+      Header := 'main block'
+    else if (Header = '') then
+      Header := 'block at $' + IntToHex(Pos, 4);
+    if Written then
+      Emit('');
+    Emit(Header);
+  end;
 
   function IntToStr(i: Int64): string; overload;
   begin
     Result := SysUtils.IntToStr(i);
   end;
 
-  function IntToStr(p: Pointer): string; overload;
-  var s: string;
+  // A global's name, or else its address. Empty for nil, so the operand is left out.
+  function PtrName(p: Pointer): string;
   begin
     if (p = nil) then
-      Result := 'nil'
-    else
-    begin
-      s := IntToHex(PtrUInt(p), 0);
-      if (PointerNames <> nil) and PointerNames.ExistsKey(lpString(s)) then
-        Result := PointerNames[lpString(s)]
-      else
-        Result := '$' + s;
-    end;
+      Exit('');
+    if (not FindName(Names, p, Result)) then
+      Result := '$' + IntToHex(PtrUInt(p), 0);
   end;
 
-  procedure _WriteLn(const s: string); overload;
+  function Frame(VOffset: TFrameOffset): string;
   begin
-    WriteLn('$', IntToHex(Code - CodeBase, 8), ' :: ', s);
+    Result := 'Frame[' + IntToStr(VOffset) + ']';
   end;
 
-  procedure _WriteLn(const s: string; const Args: array of const); overload;
+  // A value reached through the pointer in Frame[VOffset].
+  function PFrame(VOffset: TFrameOffset; POffset: TPointerOffset): string;
   begin
-    _WriteLn(Format(s, args));
+    Result := Frame(VOffset) + '^';
+    if (POffset <> 0) then
+      Result := Result + '+' + IntToStr(POffset);
   end;
 
-  procedure DoInterpreterCall(const Name: string);
+  // A jump's target, as an offset in the code.
+  function Target(Jmp: TCodeOffset): string;
   begin
+    Result := '$' + IntToHex(PtrInt(Code - CodeBase) + Jmp, 4);
+  end;
+
+  // Adds an operand, named by Prefix (dest=). An empty Value is left out.
+  procedure Add(const Prefix, Value: string);
+  begin
+    if (Value = '') then
+      Exit;
+    if (Ops <> '') then
+      Ops := Ops + ' ';
+    Ops := Ops + Prefix + Value;
+  end;
+
+  procedure DoInterpreterCall(const AName: string);
+  begin
+    Name := AName;
     with POC_InterpreterCall(Code)^ do
-      _WriteLn('%s Frame[%d] Frame[%d]', [Name, VOffsetD, VOffsetS]);
-    Inc(Code, SizeOf(TOC_InterpreterCall));
-  end;
-
-  procedure DoFrame; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('Frame %d', [POC_Frame(Code)^.Size]);
-    Inc(Code, SizeOf(TOC_Frame));
-  end;
-
-  procedure DoJmpVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_VarOperand(Code)^ do
-      _WriteLn('JmpVar Frame[%d]', [VOffset]);
-    Inc(Code, SizeOf(TOC_VarOperand));
-  end;
-
-  procedure DoHalt; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('Halt');
-    Inc(Code, SizeOf(TOC_None));
-  end;
-
-  procedure DoJmpSafeR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('JmpSafeR $%x', [PtrInt(Code - CodeBase) + POC_JmpR(Code)^.Offset]);
-    Inc(Code, SizeOf(TOC_JmpR));
-  end;
-
-  procedure DoEnterTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  var
-    s: string;
-  begin
-    with POC_EnterTry(Code)^ do
     begin
-      s := 'EnterTry';
-      if (JmpExcept <> 0) then
-        s := s + Format(' Except $%x', [PtrInt(Code - CodeBase) + JmpExcept]);
-      if (JmpFinally <> 0) then
-        s := s + Format(' Finally $%x', [PtrInt(Code - CodeBase) + JmpFinally]);
-      _WriteLn(s + Format(' End $%x', [PtrInt(Code - CodeBase) + JmpEnd]));
+      Add('dest=', Frame(VOffsetD));
+      Add('param=', Frame(VOffsetS));
     end;
-    Inc(Code, SizeOf(TOC_EnterTry));
+    Size := SizeOf(TOC_InterpreterCall);
   end;
 
-  procedure DoEndExcept; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoCall(const AName, Method, Result: string; ParamSize: TParamSize; AOffset: TFrameOffset; ASize: Integer);
   begin
-    _WriteLn('EndExcept');
-    Inc(Code, SizeOf(TOC_None));
+    Name := AName;
+    Add('method=', Method);
+    Add('result=', Result);
+    Add('paramsize=', IntToStr(ParamSize));
+    Add('args=', Frame(AOffset));
+    Size := ASize;
   end;
 
-  procedure DoEndTry; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure DoJmpIf(const AName, Cond: string; Jmp: TCodeOffset; ASize: Integer);
   begin
-    _WriteLn('EndTry');
-    Inc(Code, SizeOf(TOC_None));
+    Name := AName;
+    Add('cond=', Cond);
+    Add('', Target(Jmp));
+    Size := ASize;
   end;
 
-  procedure DoReRaiseException; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  // An Eval is named after its operation (Int32 + Int32).
+  procedure DoEval(Proc: Pointer; const Dest, Left, Right: string; ASize: Integer);
   begin
-    _WriteLn('ReRaiseException');
-    Inc(Code, SizeOf(TOC_None));
+    if (not FindName(EvalNames, Proc, Name)) then
+    begin
+      Add('proc=', PtrName(Proc));
+      Name := 'Eval';
+    end;
+    Add('dest=', Dest);
+    Add('left=', Left);
+    Add('right=', Right);
+    Size := ASize;
   end;
 
-  procedure DoReturn; {$IFDEF Lape_Inline}inline;{$ENDIF}
+  procedure AddNames(const Decls: TLapeDeclArray);
+  var
+    i: Integer;
   begin
-    _WriteLn('Return');
-    Inc(Code, SizeOf(TOC_None));
-  end;
-
-  procedure DoCallScript_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Var(Code)^ do
-      _WriteLn('CallScript '+'Frame['+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Var));
-  end;
-
-  procedure DoCallScript_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_PVar(Code)^ do
-      _WriteLn('CallScript '+'(Frame['+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_PVar));
-  end;
-
-  procedure DoCallScript_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Ptr(Code)^ do
-      _WriteLn('CallScript '+IntToStr(Ptr)+' ($' + IntToHex(PCodePos(Ptr)^, 0) + ')'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Ptr));
-  end;
-
-  procedure DoCallImported_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Var(Code)^ do
-      _WriteLn('CallImportedProc '+'Frame['+IntToStr(VOffset)+']'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Var));
-  end;
-
-  procedure DoCallImported_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_PVar(Code)^ do
-      _WriteLn('CallImportedProc '+'(Frame['+IntToStr(VOffset)+'] + '+IntToStr(POffset)+')^'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_PVar));
-  end;
-
-  procedure DoCallImported_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Ptr(Code)^ do
-      _WriteLn('CallImportedProc '+IntToStr(Ptr)+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Ptr));
-  end;
-
-  procedure DoCallImported_Var_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Var_Var(Code)^ do
-      _WriteLn('CallImportedFunc '+'Frame['+IntToStr(VOffsetS)+']'+' '+'Frame['+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Var_Var));
-  end;
-
-  procedure DoCallImported_Var_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Var_PVar(Code)^ do
-      _WriteLn('CallImportedFunc '+'Frame['+IntToStr(VOffsetS)+']'+' '+'(Frame['+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Var_PVar));
-  end;
-
-  procedure DoCallImported_Var_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Var_Ptr(Code)^ do
-      _WriteLn('CallImportedFunc '+'Frame['+IntToStr(VOffsetS)+']'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Var_Ptr));
-  end;
-
-  procedure DoCallImported_PVar_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_PVar_Var(Code)^ do
-      _WriteLn('CallImportedFunc '+'(Frame['+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'Frame['+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_PVar_Var));
-  end;
-
-  procedure DoCallImported_PVar_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_PVar_PVar(Code)^ do
-      _WriteLn('CallImportedFunc '+'(Frame['+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+'(Frame['+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_PVar_PVar));
-  end;
-
-  procedure DoCallImported_PVar_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_PVar_Ptr(Code)^ do
-      _WriteLn('CallImportedFunc '+'(Frame['+IntToStr(VOffsetS)+'] + '+IntToStr(POffsetS)+')^'+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_PVar_Ptr));
-  end;
-
-  procedure DoCallImported_Ptr_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Ptr_Var(Code)^ do
-      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+'Frame['+IntToStr(VOffsetD)+']'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Ptr_Var));
-  end;
-
-  procedure DoCallImported_Ptr_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Ptr_PVar(Code)^ do
-      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+'(Frame['+IntToStr(VOffsetD)+'] + '+IntToStr(POffsetD)+')^'+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Ptr_PVar));
-  end;
-
-  procedure DoCallImported_Ptr_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Call_Ptr_Ptr(Code)^ do
-      _WriteLn('CallImportedFunc '+IntToStr(PtrS)+' '+IntToStr(PtrD)+' '+IntToStr(ParamSize)+' Args Frame['+IntToStr(AOffset)+']');
-    Inc(Code, SizeOf(TOC_Call_Ptr_Ptr));
-  end;
-
-  procedure DoJmpR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    _WriteLn('JumpToRelative $%x', [PtrInt(Code - CodeBase) + POC_JmpR(Code)^.Offset]);
-    Inc(Code, SizeOf(TOC_JmpR));
-  end;
-
-  //jump relative if
-  procedure DoJmpRIf_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_Var(Code)^ do
-      _WriteLn('JumpToRelativeIf Frame[%d] $%x', [VOffset, PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_Var));
-  end;
-
-  procedure DoJmpRIf_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_Ptr(Code)^ do
-      _WriteLn('JumpToRelativeIf %s $%x', [IntToStr(Ptr), PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_Ptr));
-  end;
-
-  procedure DoJmpRIf_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_PVar(Code)^ do
-      _WriteLn('JumpToRelativeIf (Frame[%d])^+%d $%x', [VOffset, POffset, PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_PVar));
-  end;
-
-  //jump relative if not
-  procedure DoJmpRIfNot_Var; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_Var(Code)^ do
-      _WriteLn('JumpToRelativeIfNot Frame[%d] $%x', [VOffset, PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_Var));
-  end;
-
-  procedure DoJmpRIfNot_Ptr; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_Ptr(Code)^ do
-      _WriteLn('JumpToRelativeIfNot %s $%x', [IntToStr(Ptr), PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_Ptr));
-  end;
-
-  procedure DoJmpRIfNot_PVar; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_JmpR_PVar(Code)^ do
-      _WriteLn('JumpToRelativeIfNot (Frame[%d])^+%d $%x', [VOffset, POffset, PtrInt(Code - CodeBase) + Offset]);
-    Inc(Code, SizeOf(TOC_JmpR_PVar));
-  end;
-
-  procedure DoEval_PtrD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PtrL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_PtrR));
-  end;
-
-  procedure DoEval_PtrD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PtrL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_VarR));
-  end;
-
-  procedure DoEval_PtrD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), IntToStr(PtrL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PtrL_PVarR));
-  end;
-
-  procedure DoEval_PtrD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_VarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'Frame['+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_PtrR));
-  end;
-
-  procedure DoEval_PtrD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_VarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'Frame['+IntToStr(VOffsetL)+']', 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_VarR));
-  end;
-
-  procedure DoEval_PtrD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), 'Frame['+IntToStr(VOffsetL)+']', '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_VarL_PVarR));
-  end;
-
-  procedure DoEval_PtrD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_PtrR));
-  end;
-
-  procedure DoEval_PtrD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_VarR));
-  end;
-
-  procedure DoEval_PtrD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PtrD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), IntToStr(PtrD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PtrD_PVarL_PVarR));
-  end;
-
-  procedure DoEval_VarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PtrL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_PtrR));
-  end;
-
-  procedure DoEval_VarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PtrL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', IntToStr(PtrL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_VarR));
-  end;
-
-  procedure DoEval_VarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', IntToStr(PtrL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PtrL_PVarR));
-  end;
-
-  procedure DoEval_VarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_VarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', 'Frame['+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_PtrR));
-  end;
-
-  procedure DoEval_VarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_VarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', 'Frame['+IntToStr(VOffsetL)+']', 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_VarR));
-  end;
-
-  procedure DoEval_VarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', 'Frame['+IntToStr(VOffsetL)+']', '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_VarL_PVarR));
-  end;
-
-  procedure DoEval_VarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_PtrR));
-  end;
-
-  procedure DoEval_VarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_VarR));
-  end;
-
-  procedure DoEval_VarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_VarD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), 'Frame['+IntToStr(VOffsetD)+']', '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_VarD_PVarL_PVarR));
-  end;
-
-  procedure DoEval_PVarD_PtrL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PtrL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_PtrR));
-  end;
-
-  procedure DoEval_PVarD_PtrL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PtrL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_VarR));
-  end;
-
-  procedure DoEval_PVarD_PtrL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PtrL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), IntToStr(PtrL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PtrL_PVarR));
-  end;
-
-  procedure DoEval_PVarD_VarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_VarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'Frame['+IntToStr(VOffsetL)+']', IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_PtrR));
-  end;
-
-  procedure DoEval_PVarD_VarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_VarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'Frame['+IntToStr(VOffsetL)+']', 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_VarR));
-  end;
-
-  procedure DoEval_PVarD_VarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_VarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), 'Frame['+IntToStr(VOffsetL)+']', '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_VarL_PVarR));
-  end;
-
-  procedure DoEval_PVarD_PVarL_PtrR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PVarL_PtrR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), IntToStr(PtrR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_PtrR));
-  end;
-
-  procedure DoEval_PVarD_PVarL_VarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PVarL_VarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), 'Frame['+IntToStr(VOffsetR)+']']);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_VarR));
-  end;
-
-  procedure DoEval_PVarD_PVarL_PVarR; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    with POC_Eval_PVarD_PVarL_PVarR(Code)^ do
-      _WriteLn('Eval %s %s %s %s', [IntToStr(Pointer({$IFNDEF FPC}@{$ENDIF}Proc)), '(Frame['+IntToStr(VOffsetD)+'])^ + '+IntToStr(POffsetD), '(Frame['+IntToStr(VOffsetL)+'])^ + '+IntToStr(POffsetL), '(Frame['+IntToStr(VOffsetR)+'])^ + '+IntToStr(POffsetR)]);
-    Inc(Code, SizeOf(TOC_Eval_PVarD_PVarL_PVarR));
+    for i := 0 to High(Decls) do
+      if (Decls[i].Name = '') then
+        AddName(Names, TLapeGlobalVar(Decls[i]).Ptr, string(TLapeGlobalVar(Decls[i]).AsString))
+      else
+        AddName(Names, TLapeGlobalVar(Decls[i]).Ptr, string(Decls[i].Name));
   end;
 
 begin
-  CodeBase := Code;
+  if (EvalNames = nil) then
+    AddEvalNames();
 
-  p.Line := 0;
-  p.Col := 0;
+  Code := Compiler.Emitter.Code;
+  CodeBase := Code;
+  BlockCount := 0;
+  Written := False;
+
+  Names := nil;
+  AddNames(Compiler.ManagedDeclarations.GetByClass(TLapeGlobalVar, bTrue));
+  AddNames(Compiler.GlobalDeclarations.GetByClass(TLapeGlobalVar, bTrue));
 
   try
     while True do
     begin
-      At := nil;
-      if (Emitter <> nil) then
-        At := Emitter.DocPosAt(Code - CodeBase);
-      if (At <> nil) then
-      with At^ do
-        if (p.FileName <> FileName) or (p.Line <> Line) or (p.Col <> Col) then
-        begin
-          p.FileName := FileName;
-          p.Line := Line;
-          p.Col := Col;
-          _WriteLn('--> File "'+string(FileName)+'", Line '+IntToStr(Line)+', Col '+IntToStr(Col));
-        end;
+      if (opCodeP(Code)^ = ocFrame) then
+        StartBlock(Code - CodeBase);
+
+      Name := '';
+      Ops := '';
+      Size := SizeOf(TOC_None);
       case opCodeP(Code)^ of
-        ocNone: Break;
-        ocExceptionMessage: DoInterpreterCall('ExceptionMessage');
-        ocExceptionLocation: DoInterpreterCall('ExceptionLocation');
-        ocCallerAddress: DoInterpreterCall('CallerAddress');
-        ocIsScriptMethod: DoInterpreterCall('IsScriptMethod');
-        ocScriptMethodName: DoInterpreterCall('ScriptMethodName');
-        ocCallStack: DoInterpreterCall('CallStack');
-        ocFrame: DoFrame();
-        ocJmpVar: DoJmpVar();
-        ocHalt: DoHalt();
-        ocJmpSafeR: DoJmpSafeR();
+        ocNone:
+          begin
+            Name := 'End';
+            AddLine(Code - CodeBase);
+            Break;
+          end;
+        ocExceptionMessage:
+          DoInterpreterCall('ExceptionMessage');
+        ocExceptionLocation:
+          DoInterpreterCall('ExceptionLocation');
+        ocCallerAddress:
+          DoInterpreterCall('CallerAddress');
+        ocIsScriptMethod:
+          DoInterpreterCall('IsScriptMethod');
+        ocScriptMethodName:
+          DoInterpreterCall('ScriptMethodName');
+        ocCallStack:
+          DoInterpreterCall('CallStack');
+        ocFrame:
+          begin
+            Name := 'Frame';
+            Add('size=', IntToStr(POC_Frame(Code)^.Size));
+            Size := SizeOf(TOC_Frame);
+          end;
+        ocJmpVar:
+          begin
+            Name := 'JmpVar';
+            Add('target=', Frame(POC_VarOperand(Code)^.VOffset));
+            Size := SizeOf(TOC_VarOperand);
+          end;
+        ocHalt:
+          Name := 'Halt';
+        ocJmpSafeR:
+          begin
+            Name := 'JmpSafeR';
+            Add('', Target(POC_JmpR(Code)^.Offset));
+            Size := SizeOf(TOC_JmpR);
+          end;
 
-        ocEnterTry: DoEnterTry();
-        ocEndExcept: DoEndExcept();
-        ocEndTry: DoEndTry();
-        ocReRaiseException: DoReRaiseException();
+        ocEnterTry:
+          with POC_EnterTry(Code)^ do
+          begin
+            Name := 'EnterTry';
+            if (JmpExcept <> 0) then
+              Add('except=', Target(JmpExcept));
+            if (JmpFinally <> 0) then
+              Add('finally=', Target(JmpFinally));
+            Add('end=', Target(JmpEnd));
+            Size := SizeOf(TOC_EnterTry);
+          end;
+        ocEndExcept:
+          Name := 'EndExcept';
+        ocEndTry:
+          Name := 'EndTry';
+        ocReRaiseException:
+          Name := 'ReRaiseException';
+        ocReturn:
+          Name := 'Return';
 
-        ocReturn: DoReturn();
+        ocCallScript_Var:
+          with POC_Call_Var(Code)^ do
+            DoCall('CallScript', Frame(VOffset), '', ParamSize, AOffset, SizeOf(TOC_Call_Var));
+        ocCallScript_PVar:
+          with POC_Call_PVar(Code)^ do
+            DoCall('CallScript', PFrame(VOffset, POffset), '', ParamSize, AOffset, SizeOf(TOC_Call_PVar));
+        ocCallScript_Ptr:
+          with POC_Call_Ptr(Code)^ do
+            DoCall('CallScript', string(Compiler.Emitter.CodePointerName[PCodePos(Ptr)^]) + ' ($' + IntToHex(PCodePos(Ptr)^, 4) + ')', '', ParamSize,
+              AOffset, SizeOf(TOC_Call_Ptr));
 
-        ocCallScript_Var: DoCallScript_Var();
-        ocCallScript_PVar: DoCallScript_PVar();
-        ocCallScript_Ptr: DoCallScript_Ptr();
+        ocCallImported_Var:
+          with POC_Call_Var(Code)^ do
+            DoCall('CallImportedProc', Frame(VOffset), '', ParamSize, AOffset, SizeOf(TOC_Call_Var));
+        ocCallImported_PVar:
+          with POC_Call_PVar(Code)^ do
+            DoCall('CallImportedProc', PFrame(VOffset, POffset), '', ParamSize, AOffset, SizeOf(TOC_Call_PVar));
+        ocCallImported_Ptr:
+          with POC_Call_Ptr(Code)^ do
+            DoCall('CallImportedProc', PtrName(Ptr), '', ParamSize, AOffset, SizeOf(TOC_Call_Ptr));
 
-        ocCallImported_Var: DoCallImported_Var();
-        ocCallImported_PVar: DoCallImported_PVar();
-        ocCallImported_Ptr: DoCallImported_Ptr();
+        ocCallImported_Var_Var:
+          with POC_Call_Var_Var(Code)^ do
+            DoCall('CallImportedFunc', Frame(VOffsetS), Frame(VOffsetD), ParamSize, AOffset, SizeOf(TOC_Call_Var_Var));
+        ocCallImported_Var_PVar:
+          with POC_Call_Var_PVar(Code)^ do
+            DoCall('CallImportedFunc', Frame(VOffsetS), PFrame(VOffsetD, POffsetD), ParamSize, AOffset, SizeOf(TOC_Call_Var_PVar));
+        ocCallImported_Var_Ptr:
+          with POC_Call_Var_Ptr(Code)^ do
+            DoCall('CallImportedFunc', Frame(VOffsetS), PtrName(PtrD), ParamSize, AOffset, SizeOf(TOC_Call_Var_Ptr));
+        ocCallImported_PVar_Var:
+          with POC_Call_PVar_Var(Code)^ do
+            DoCall('CallImportedFunc', PFrame(VOffsetS, POffsetS), Frame(VOffsetD), ParamSize, AOffset, SizeOf(TOC_Call_PVar_Var));
+        ocCallImported_PVar_PVar:
+          with POC_Call_PVar_PVar(Code)^ do
+            DoCall('CallImportedFunc', PFrame(VOffsetS, POffsetS), PFrame(VOffsetD, POffsetD), ParamSize, AOffset, SizeOf(TOC_Call_PVar_PVar));
+        ocCallImported_PVar_Ptr:
+          with POC_Call_PVar_Ptr(Code)^ do
+            DoCall('CallImportedFunc', PFrame(VOffsetS, POffsetS), PtrName(PtrD), ParamSize, AOffset, SizeOf(TOC_Call_PVar_Ptr));
+        ocCallImported_Ptr_Var:
+          with POC_Call_Ptr_Var(Code)^ do
+            DoCall('CallImportedFunc', PtrName(PtrS), Frame(VOffsetD), ParamSize, AOffset, SizeOf(TOC_Call_Ptr_Var));
+        ocCallImported_Ptr_PVar:
+          with POC_Call_Ptr_PVar(Code)^ do
+            DoCall('CallImportedFunc', PtrName(PtrS), PFrame(VOffsetD, POffsetD), ParamSize, AOffset, SizeOf(TOC_Call_Ptr_PVar));
+        ocCallImported_Ptr_Ptr:
+          with POC_Call_Ptr_Ptr(Code)^ do
+            DoCall('CallImportedFunc', PtrName(PtrS), PtrName(PtrD), ParamSize, AOffset, SizeOf(TOC_Call_Ptr_Ptr));
 
-        ocCallImported_Var_Var: DoCallImported_Var_Var();
-        ocCallImported_Var_PVar: DoCallImported_Var_PVar();
-        ocCallImported_Var_Ptr: DoCallImported_Var_Ptr();
+        ocJmpR:
+          begin
+            Name := 'JumpToRelative';
+            Add('', Target(POC_JmpR(Code)^.Offset));
+            Size := SizeOf(TOC_JmpR);
+          end;
+        ocJmpRIf_Var:
+          with POC_JmpR_Var(Code)^ do
+            DoJmpIf('JumpToRelativeIf', Frame(VOffset), Offset, SizeOf(TOC_JmpR_Var));
+        ocJmpRIf_Ptr:
+          with POC_JmpR_Ptr(Code)^ do
+            DoJmpIf('JumpToRelativeIf', PtrName(Ptr), Offset, SizeOf(TOC_JmpR_Ptr));
+        ocJmpRIf_PVar:
+          with POC_JmpR_PVar(Code)^ do
+            DoJmpIf('JumpToRelativeIf', PFrame(VOffset, POffset), Offset, SizeOf(TOC_JmpR_PVar));
+        ocJmpRIfNot_Var:
+          with POC_JmpR_Var(Code)^ do
+            DoJmpIf('JumpToRelativeIfNot', Frame(VOffset), Offset, SizeOf(TOC_JmpR_Var));
+        ocJmpRIfNot_Ptr:
+          with POC_JmpR_Ptr(Code)^ do
+            DoJmpIf('JumpToRelativeIfNot', PtrName(Ptr), Offset, SizeOf(TOC_JmpR_Ptr));
+        ocJmpRIfNot_PVar:
+          with POC_JmpR_PVar(Code)^ do
+            DoJmpIf('JumpToRelativeIfNot', PFrame(VOffset, POffset), Offset, SizeOf(TOC_JmpR_PVar));
 
-        ocCallImported_PVar_Var: DoCallImported_PVar_Var();
-        ocCallImported_PVar_PVar: DoCallImported_PVar_PVar();
-        ocCallImported_PVar_Ptr: DoCallImported_PVar_Ptr();
-
-        ocCallImported_Ptr_Var: DoCallImported_Ptr_Var();
-        ocCallImported_Ptr_PVar: DoCallImported_Ptr_PVar();
-        ocCallImported_Ptr_Ptr: DoCallImported_Ptr_Ptr();
-        ocJmpR: DoJmpR();
-
-        //jump relative if
-        ocJmpRIf_Var: DoJmpRIf_Var();
-        ocJmpRIf_Ptr: DoJmpRIf_Ptr();
-        ocJmpRIf_PVar: DoJmpRIf_PVar();
-
-        //jump relative if not
-        ocJmpRIfNot_Var: DoJmpRIfNot_Var();
-        ocJmpRIfNot_Ptr: DoJmpRIfNot_Ptr();
-        ocJmpRIfNot_PVar: DoJmpRIfNot_PVar();
-        ocEval_PtrD_PtrL_PtrR: DoEval_PtrD_PtrL_PtrR();
-        ocEval_PtrD_PtrL_VarR: DoEval_PtrD_PtrL_VarR();
-        ocEval_PtrD_PtrL_PVarR: DoEval_PtrD_PtrL_PVarR();
-        ocEval_PtrD_VarL_PtrR: DoEval_PtrD_VarL_PtrR();
-        ocEval_PtrD_VarL_VarR: DoEval_PtrD_VarL_VarR();
-        ocEval_PtrD_VarL_PVarR: DoEval_PtrD_VarL_PVarR();
-        ocEval_PtrD_PVarL_PtrR: DoEval_PtrD_PVarL_PtrR();
-        ocEval_PtrD_PVarL_VarR: DoEval_PtrD_PVarL_VarR();
-        ocEval_PtrD_PVarL_PVarR: DoEval_PtrD_PVarL_PVarR();
-        ocEval_VarD_PtrL_PtrR: DoEval_VarD_PtrL_PtrR();
-        ocEval_VarD_PtrL_VarR: DoEval_VarD_PtrL_VarR();
-        ocEval_VarD_PtrL_PVarR: DoEval_VarD_PtrL_PVarR();
-        ocEval_VarD_VarL_PtrR: DoEval_VarD_VarL_PtrR();
-        ocEval_VarD_VarL_VarR: DoEval_VarD_VarL_VarR();
-        ocEval_VarD_VarL_PVarR: DoEval_VarD_VarL_PVarR();
-        ocEval_VarD_PVarL_PtrR: DoEval_VarD_PVarL_PtrR();
-        ocEval_VarD_PVarL_VarR: DoEval_VarD_PVarL_VarR();
-        ocEval_VarD_PVarL_PVarR: DoEval_VarD_PVarL_PVarR();
-        ocEval_PVarD_PtrL_PtrR: DoEval_PVarD_PtrL_PtrR();
-        ocEval_PVarD_PtrL_VarR: DoEval_PVarD_PtrL_VarR();
-        ocEval_PVarD_PtrL_PVarR: DoEval_PVarD_PtrL_PVarR();
-        ocEval_PVarD_VarL_PtrR: DoEval_PVarD_VarL_PtrR();
-        ocEval_PVarD_VarL_VarR: DoEval_PVarD_VarL_VarR();
-        ocEval_PVarD_VarL_PVarR: DoEval_PVarD_VarL_PVarR();
-        ocEval_PVarD_PVarL_PtrR: DoEval_PVarD_PVarL_PtrR();
-        ocEval_PVarD_PVarL_VarR: DoEval_PVarD_PVarL_VarR();
-        ocEval_PVarD_PVarL_PVarR: DoEval_PVarD_PVarL_PVarR();
+        ocEval_PtrD_PtrL_PtrR:
+          with POC_Eval_PtrD_PtrL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PtrName(PtrL), PtrName(PtrR), SizeOf(TOC_Eval_PtrD_PtrL_PtrR));
+        ocEval_PtrD_PtrL_VarR:
+          with POC_Eval_PtrD_PtrL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PtrName(PtrL), Frame(VOffsetR), SizeOf(TOC_Eval_PtrD_PtrL_VarR));
+        ocEval_PtrD_PtrL_PVarR:
+          with POC_Eval_PtrD_PtrL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PtrName(PtrL), PFrame(VOffsetR, POffsetR), SizeOf(TOC_Eval_PtrD_PtrL_PVarR));
+        ocEval_PtrD_VarL_PtrR:
+          with POC_Eval_PtrD_VarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), Frame(VOffsetL), PtrName(PtrR), SizeOf(TOC_Eval_PtrD_VarL_PtrR));
+        ocEval_PtrD_VarL_VarR:
+          with POC_Eval_PtrD_VarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), Frame(VOffsetL), Frame(VOffsetR), SizeOf(TOC_Eval_PtrD_VarL_VarR));
+        ocEval_PtrD_VarL_PVarR:
+          with POC_Eval_PtrD_VarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), Frame(VOffsetL), PFrame(VOffsetR, POffsetR), SizeOf(TOC_Eval_PtrD_VarL_PVarR));
+        ocEval_PtrD_PVarL_PtrR:
+          with POC_Eval_PtrD_PVarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PFrame(VOffsetL, POffsetL), PtrName(PtrR), SizeOf(TOC_Eval_PtrD_PVarL_PtrR));
+        ocEval_PtrD_PVarL_VarR:
+          with POC_Eval_PtrD_PVarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PFrame(VOffsetL, POffsetL), Frame(VOffsetR), SizeOf(TOC_Eval_PtrD_PVarL_VarR));
+        ocEval_PtrD_PVarL_PVarR:
+          with POC_Eval_PtrD_PVarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PtrName(PtrD), PFrame(VOffsetL, POffsetL), PFrame(VOffsetR, POffsetR),
+              SizeOf(TOC_Eval_PtrD_PVarL_PVarR));
+        ocEval_VarD_PtrL_PtrR:
+          with POC_Eval_VarD_PtrL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PtrName(PtrL), PtrName(PtrR), SizeOf(TOC_Eval_VarD_PtrL_PtrR));
+        ocEval_VarD_PtrL_VarR:
+          with POC_Eval_VarD_PtrL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PtrName(PtrL), Frame(VOffsetR), SizeOf(TOC_Eval_VarD_PtrL_VarR));
+        ocEval_VarD_PtrL_PVarR:
+          with POC_Eval_VarD_PtrL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PtrName(PtrL), PFrame(VOffsetR, POffsetR), SizeOf(TOC_Eval_VarD_PtrL_PVarR));
+        ocEval_VarD_VarL_PtrR:
+          with POC_Eval_VarD_VarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), Frame(VOffsetL), PtrName(PtrR), SizeOf(TOC_Eval_VarD_VarL_PtrR));
+        ocEval_VarD_VarL_VarR:
+          with POC_Eval_VarD_VarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), Frame(VOffsetL), Frame(VOffsetR), SizeOf(TOC_Eval_VarD_VarL_VarR));
+        ocEval_VarD_VarL_PVarR:
+          with POC_Eval_VarD_VarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), Frame(VOffsetL), PFrame(VOffsetR, POffsetR), SizeOf(TOC_Eval_VarD_VarL_PVarR));
+        ocEval_VarD_PVarL_PtrR:
+          with POC_Eval_VarD_PVarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PFrame(VOffsetL, POffsetL), PtrName(PtrR), SizeOf(TOC_Eval_VarD_PVarL_PtrR));
+        ocEval_VarD_PVarL_VarR:
+          with POC_Eval_VarD_PVarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PFrame(VOffsetL, POffsetL), Frame(VOffsetR), SizeOf(TOC_Eval_VarD_PVarL_VarR));
+        ocEval_VarD_PVarL_PVarR:
+          with POC_Eval_VarD_PVarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), Frame(VOffsetD), PFrame(VOffsetL, POffsetL), PFrame(VOffsetR, POffsetR),
+              SizeOf(TOC_Eval_VarD_PVarL_PVarR));
+        ocEval_PVarD_PtrL_PtrR:
+          with POC_Eval_PVarD_PtrL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PtrName(PtrL), PtrName(PtrR), SizeOf(TOC_Eval_PVarD_PtrL_PtrR));
+        ocEval_PVarD_PtrL_VarR:
+          with POC_Eval_PVarD_PtrL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PtrName(PtrL), Frame(VOffsetR), SizeOf(TOC_Eval_PVarD_PtrL_VarR));
+        ocEval_PVarD_PtrL_PVarR:
+          with POC_Eval_PVarD_PtrL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PtrName(PtrL), PFrame(VOffsetR, POffsetR),
+              SizeOf(TOC_Eval_PVarD_PtrL_PVarR));
+        ocEval_PVarD_VarL_PtrR:
+          with POC_Eval_PVarD_VarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), Frame(VOffsetL), PtrName(PtrR), SizeOf(TOC_Eval_PVarD_VarL_PtrR));
+        ocEval_PVarD_VarL_VarR:
+          with POC_Eval_PVarD_VarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), Frame(VOffsetL), Frame(VOffsetR), SizeOf(TOC_Eval_PVarD_VarL_VarR));
+        ocEval_PVarD_VarL_PVarR:
+          with POC_Eval_PVarD_VarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), Frame(VOffsetL), PFrame(VOffsetR, POffsetR),
+              SizeOf(TOC_Eval_PVarD_VarL_PVarR));
+        ocEval_PVarD_PVarL_PtrR:
+          with POC_Eval_PVarD_PVarL_PtrR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PFrame(VOffsetL, POffsetL), PtrName(PtrR),
+              SizeOf(TOC_Eval_PVarD_PVarL_PtrR));
+        ocEval_PVarD_PVarL_VarR:
+          with POC_Eval_PVarD_PVarL_VarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PFrame(VOffsetL, POffsetL), Frame(VOffsetR),
+              SizeOf(TOC_Eval_PVarD_PVarL_VarR));
+        ocEval_PVarD_PVarL_PVarR:
+          with POC_Eval_PVarD_PVarL_PVarR(Code)^ do
+            DoEval(Pointer({$IFNDEF FPC}@{$ENDIF}Proc), PFrame(VOffsetD, POffsetD), PFrame(VOffsetL, POffsetL), PFrame(VOffsetR, POffsetR),
+              SizeOf(TOC_Eval_PVarD_PVarL_PVarR));
 
         else
           LapeException(lpeUnknownOC);
       end;
+
+      AddLine(Code - CodeBase);
+      Inc(Code, Size);
     end;
+    FlushBlock();
   except
     on E: Exception do
-      if (Emitter <> nil) and (Emitter.DocPosAt(Code - CodeBase) <> nil) then
-        LapeExceptionFmt(lpeRuntime, [E.Message], Emitter.DocPosAt(Code - CodeBase)^)
+      if (Compiler.Emitter.DocPosAt(Code - CodeBase) <> nil) then
+        LapeExceptionFmt(lpeRuntime, [E.Message], Compiler.Emitter.DocPosAt(Code - CodeBase)^)
       else
         LapeExceptionFmt(lpeRuntime, [E.Message]);
-  end;
-end;
-
-procedure Disassemble__EvalProcs(pMap: TLapeDisassemblerPointerMap);
-var
-  op: EOperator;
-  t1, t2: ELapeBaseType;
-  proc: TLapeEvalProc;
-begin
-  Assert(pMap <> nil);
-  for op := Low(EOperator) to High(EOperator) do
-  begin
-    if (op_name[op] = '') then
-      Continue;
-
-    for t1 := High(ELapeBaseType) downto Low(ELapeBaseType)  do
-      for t2 := High(ELapeBaseType) downto Low(ELapeBaseType) do
-      begin
-        proc := getEvalProc(op, t1, t2);
-        if ValidEvalFunction(proc) then
-          if (t1 = ltUnknown) then
-            pMap[lpString(IntToHex(PtrUInt({$IFNDEF FPC}@{$ENDIF}proc), 0))] := 'lpe'+string(op_name[op])
-          else if (t2 = ltUnknown) then
-            pMap[lpString(IntToHex(PtrUInt({$IFNDEF FPC}@{$ENDIF}proc), 0))] := 'lpe'+string(LapeTypeToString(t1))+'_'+string(op_name[op])
-          else
-            pMap[lpString(IntToHex(PtrUInt({$IFNDEF FPC}@{$ENDIF}proc), 0))] := 'lpe'+string(LapeTypeToString(t1))+'_'+string(op_name[op]+'_'+LapeTypeToString(t2));
-      end;
-  end;
-end;
-
-procedure Disassemble__PointerMap(v: TLapeGlobalVar; AName: lpString; Compiler: TLapeCompilerBase; var Arg);
-begin
-  if (AName = '') then
-    TLapeDisassemblerPointerMap(Arg)[lpString(IntToHex(PtrUInt(v.Ptr), 0))] := string(v.AsString)
-  else
-    TLapeDisassemblerPointerMap(Arg)[lpString(IntToHex(PtrUInt(v.Ptr), 0))] := string(AName);
-end;
-
-procedure DisassembleCode(Code: PByte; PointerNames: TLapeCompilerBase);
-var
-  pMap: TLapeDisassemblerPointerMap;
-begin
-  pMap := TLapeDisassemblerPointerMap.Create('', dupIgnore, True);
-  try
-    Disassemble__EvalProcs(pMap);
-    TraverseGlobals(PointerNames, @Disassemble__PointerMap, pMap);
-    DisassembleCode(Code, pMap, PointerNames.Emitter);
-  finally
-    pMap.Free();
-  end;
-end;
-
-procedure DisassembleCode(Code: PByte; PointerNames: array of TLapeDeclArray; Emitter: TLapeCodeEmitterBase);
-var
-  pMap: TLapeDisassemblerPointerMap;
-  i,j: Integer;
-begin
-  pMap := TLapeDisassemblerPointerMap.Create('', dupIgnore, True);
-  try
-    Disassemble__EvalProcs(pMap);
-
-    for i := 0 to High(PointerNames) do
-      for j := 0 to High(PointerNames[i]) do
-        if (PointerNames[i][j].Name = '') and (PointerNames[i][j] is TLapeGlobalVar) then
-          pMap[lpString(IntToHex(PtrUInt(TLapeGlobalVar(PointerNames[i][j]).Ptr), 0))] := string(TLapeGlobalVar(PointerNames[i][j]).AsString)
-        else if (PointerNames[i][j] is TLapeGlobalVar) then
-          pMap[lpString(IntToHex(PtrUInt(TLapeGlobalVar(PointerNames[i][j]).Ptr), 0))] := string(PointerNames[i][j].Name)
-        else
-          pMap[lpString(IntToHex(PtrUInt(PointerNames[i][j]), 0))] := string(PointerNames[i][j].Name);
-
-    DisassembleCode(Code, pMap, Emitter);
-  finally
-    pMap.Free();
   end;
 end;
 
