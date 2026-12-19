@@ -49,7 +49,7 @@ type
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
     procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
 
     property FieldMap: TRecordFieldMap read FFieldMap;
@@ -382,7 +382,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Record.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Record.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   i: Integer;
   LoopOffset: array of Integer;
@@ -395,7 +395,6 @@ begin
   if (Op = op_Dot) and ValidFieldName(Right) and FFieldMap.ExistsKey(PlpString(Right.VarPos.GlobalVar.Ptr)^) then
     with FFieldMap[PlpString(Right.VarPos.GlobalVar.Ptr)^] do
     begin
-      Dest := NullResVar;
       Result := Left;
       Result.VarType :=FieldType;
       case Left.VarPos.MemPos of
@@ -413,7 +412,7 @@ begin
       if Left.HasType() then
       begin
         Right.VarType := Left.VarType;
-        Result := Left.VarType.Eval(op_Assign, Dest, Left, Right, [], Pos);
+        Result := Left.VarType.Eval(op_Assign, Left, Right, [], Pos);
         Result.VarType := Self;
       end
       else
@@ -434,11 +433,10 @@ begin
       begin
         LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
         RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
-        Dest := NullResVar;
 
-        LeftVar := Eval(op_Dot, tmpVar, Left, LeftFieldName, [lefAssigning], Pos);
-        RightVar := Right.VarType.Eval(op_Dot, tmpVar, Right, RightFieldName, [], Pos);
-        LeftVar.VarType.Eval(op_Assign, Dest, LeftVar, RightVar, [], Pos);
+        LeftVar := Eval(op_Dot, Left, LeftFieldName, [lefAssigning], Pos);
+        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, [], Pos);
+        LeftVar.VarType.Eval(op_Assign, LeftVar, RightVar, [], Pos);
 
       end;
       Result := Left;
@@ -451,7 +449,7 @@ begin
       if Left.HasType() then
       begin
         Right.VarType := Left.VarType;
-        Result := Left.VarType.Eval(op, Dest, Left, Right, [], Pos);
+        Result := Left.VarType.Eval(op, Left, Right, [], Pos);
       end
       else
       begin
@@ -463,12 +461,7 @@ begin
         FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Self.DocPos);
         FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Self.DocPos);
 
-        //Result := NullResVar;
-        //Result.VarType := Compiler.getBaseType(ltBoolean);
-        //FCompiler.getDestVar(Dest, Result, op);
-
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
-        Dest := NullResVar;
 
         FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Self.DocPos);
         if (op = op_cmp_NotEqual) then
@@ -478,22 +471,18 @@ begin
     else
     begin
       Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
-      Dest := NullResVar;
 
       SetLength(LoopOffset, FFieldMap.Count);
       for i := 0 to FFieldMap.Count - 1 do
       begin
         LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
         RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
-        Dest := NullResVar;
 
-        LeftVar := Eval(op_Dot, tmpVar, Left, LeftFieldName, [], Pos);
-        RightVar := Right.VarType.Eval(op_Dot, tmpVar, Right, RightFieldName, [], Pos);
+        LeftVar := Eval(op_Dot, Left, LeftFieldName, [], Pos);
+        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, [], Pos);
 
-        tmpVar := Result;
-        tmpVar := LeftVar.VarType.Eval(op_cmp_Equal, tmpVar, LeftVar, RightVar, [], Pos);
-        if (tmpVar.VarPos.MemPos <> Result.VarPos.MemPos) or (tmpVar.VarPos.LocalVar <> Result.VarPos.LocalVar) then
-          Result.VarType.Eval(op_Assign, Dest, Result, tmpVar, [], Pos);
+        tmpVar := LeftVar.VarType.Eval(op_cmp_Equal, LeftVar, RightVar, [], Pos);
+        Result.VarType.Eval(op_Assign, Result, tmpVar, [], Pos);
         LoopOffset[i] := FCompiler.Emitter._JmpRIfNot(0, Result, Pos);
 
       end;

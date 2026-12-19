@@ -140,7 +140,7 @@ type
     function EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     property MemberMap: TEnumMap read FMemberMap;
     property Scoped: Boolean read FScoped;
@@ -165,7 +165,7 @@ type
 
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_ByteBool = class(TLapeType_Bool)
@@ -835,7 +835,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Enum.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Enum.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   tmpRes: TResVar;
 begin
@@ -850,20 +850,16 @@ begin
     Left.VarType := FCompiler.getBaseType(BaseIntType);
     Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
-    if Dest.HasType() and Equals(Dest.VarType) then
-      Dest.VarType := Left.VarType;
-    Result := Left.VarType.Eval(Op, Dest, Left, Right, Flags, Pos);
+    Result := Left.VarType.Eval(Op, Left, Right, Flags, Pos);
     if Result.HasType() and (not (op in CompareOperators)) then
     begin
       if (Result.VarType.BaseIntType <> BaseIntType) then
       begin
         tmpRes := Result;
 
-        Result := NullResVar;
-        Result.VarType := Left.VarType;
-        FCompiler.getDestVar(Dest, Result, Op);
-
-        Result := Left.VarType.Eval(op_Assign, Dest, Result, tmpRes, [], Pos);
+        Result := _ResVar.New(FCompiler.getTempVar(Left.VarType));
+        Result := Left.VarType.Eval(op_Assign, Result, tmpRes, [], Pos);
+        Result.isConstant := True;
       end;
       Result.VarType := Self;
     end;
@@ -980,7 +976,7 @@ begin
   end;
 end;
 
-function TLapeType_Bool.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Bool.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   Res: TLapeType;
 begin
@@ -995,7 +991,7 @@ begin
     if Right.HasType() and Equals(Right.VarType) then
       Right.VarType := FVarType;
 
-    Result := FVarType.Eval(Op, Dest, Left, Right, Flags, Pos);
+    Result := FVarType.Eval(Op, Left, Right, Flags, Pos);
     if (Result.VarType = FVarType) then
       Result.VarType := Self;
   end;

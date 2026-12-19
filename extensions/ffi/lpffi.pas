@@ -38,7 +38,7 @@ type
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function CanEvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): Boolean; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     property Header: TLapeType_Method read FHeader;
     property ABI: TFFIABI read FABI;
@@ -49,7 +49,7 @@ type
     constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
   end;
@@ -542,7 +542,7 @@ begin
   end;
 end;
 
-function TLapeType_NativeMethod.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_NativeMethod.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   m: TLapeGlobalVar;
 begin
@@ -553,7 +553,7 @@ begin
     Left.VarType := FHeader;
     Right.VarType := FHeader;
     try
-      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Pos);
+      Result := FHeader.Eval(op, Left, Right, Flags, Pos);
     finally
       Left.VarType := Self;
       Right.VarType := Self;
@@ -599,7 +599,7 @@ begin
     end;
 
     try
-      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Pos);
+      Result := FHeader.Eval(op, Left, Right, Flags, Pos);
     except
       Result := inherited;
     end;
@@ -623,7 +623,7 @@ begin
   LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), '!ClosureDisposer']);
 end;
 
-function TLapeType_ClosureDisposer.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_ClosureDisposer.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 begin
   Result := NullResVar;
   LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), '!ClosureDisposer']);
@@ -777,7 +777,6 @@ begin
   if (Closure = nil) then
     LapeException(lpeImpossible, [FParams[0], Self]);
 
-  FDest := NullResVar;
   Index := AddNatifyClosure(TFFINatifyClosures(FClosures.Ptr^), Closure);
 
   if MethodOfObject(Method.Header) then
@@ -870,7 +869,6 @@ begin
   if (Closure = nil) then
     LapeException(lpeImpossible, [FParams[0], Self]);
 
-  FDest := NullResVar;
   Index := AddLapifyClosure(TFFILapifyClosures(FClosures.Ptr^), Closure);
 
   if MethodOfObject(Method.Header) then

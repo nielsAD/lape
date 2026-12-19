@@ -322,22 +322,19 @@ begin
   Result := AVar.VarPos.LocalVar.Offset + AVar.VarPos.Offset;
 end;
 
-function CompileInterpreterCall(Node: TLapeTree_DestExprBase; Op: opCode; ResType: TLapeType;
+function CompileInterpreterCall(Node: TLapeTree_ExprBase; Op: opCode; ResType: TLapeType;
   Param: TResVar; ParamType: TLapeType; const Pos: TDocPos): TResVar;
 var
-  ParamVar, tmpVar: TResVar;
+  ParamVar: TResVar;
   ParamOffset: TFrameOffset;
 begin
-  Node.Dest := NullResVar;
-
   ParamVar := NullResVar;
   ParamOffset := 0;
   if (ParamType <> nil) then
   begin
-    tmpVar := NullResVar;
     Param.VarType := ParamType;
     ParamVar := _ResVar.New(Node.Compiler.getTempVar(ParamType));
-    ParamVar := ParamType.Eval(op_Assign, tmpVar, ParamVar, Param, [], Pos);
+    ParamVar := ParamType.Eval(op_Assign, ParamVar, Param, [], Pos);
     ParamOffset := VarOffset(ParamVar);
   end;
 
@@ -385,7 +382,6 @@ var
   Branch: TLapeTree_CaseBranch;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   Branch := getBranch();
   if (Branch = nil) then
@@ -407,7 +403,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 2) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -436,7 +431,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 2) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -463,7 +457,6 @@ end;
 function TLapeTree_InternalMethod_Contains.Compile: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (resType() = nil) then
     LapeException(lpeImpossible, DocPos);
@@ -497,7 +490,6 @@ var
   ResultStatement: TLapeTree_Operator;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 2) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
@@ -583,7 +575,6 @@ var
   Len: TLapeTree_InternalMethod_Length;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (resType() = nil) or (not FParams[0].CompileToTempVar(ArrayVar)) then
     LapeException(lpeExpectedArray, DocPos);
@@ -730,14 +721,7 @@ begin
       Res := Par;
     end;
 
-    if (Res is TLapeTree_DestExprBase) then
-      TLapeTree_DestExprBase(Res).Dest := FDest
-    else
-      Dest := NullResVar;
-
     Result := Res.Compile();
-    if (Res is TLapeTree_DestExprBase) then
-      FDest := TLapeTree_DestExprBase(Res).Dest;
   finally
     if (FParams.Count >= 2) and (Res <> nil) then
       Res.Free();
@@ -817,7 +801,6 @@ var
   BreakDepth, BreakCount: Integer;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (not (FParams.Count in [0, 1])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -868,7 +851,6 @@ var
   ContinueDepth, ContinueCount: Integer;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (not (FParams.Count in [0, 1])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -919,7 +901,6 @@ var
   ResultDecl: TLapeDeclaration;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 0) then
     if (FParams.Count <> 1) then
@@ -1055,7 +1036,6 @@ var
   IsPointer: Boolean;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (resType() is TLapeType_Object) then
   begin
@@ -1116,7 +1096,6 @@ var
   _Dispose: TLapeGlobalVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
@@ -1392,12 +1371,10 @@ begin
 
   Cast := TLapeTree_Cast.Create(Self);
   try
-    Cast.Dest := FDest;
     Cast.CastTo := TLapeTree_VarType.Create(resType(), Self);
     Cast.Param := TLapeTree_ResVar.Create(Param, Self);
 
     Result := Cast.Compile();
-    Self.FDest := Cast.Dest;
   finally
     Cast.Free();
   end;
@@ -1534,16 +1511,12 @@ begin
   Param := FParams[0].Compile();
   if (Param.VarType.BaseType = ltShortString) then
   begin
-    Dest := NullResVar;
     Result := Param;
     Result.VarType := FCompiler.getBaseType(ltUInt8);
   end else
   begin
-    Result := NullResVar;
-    Result.VarType := FCompiler.getBaseType(ltSizeInt);
-    if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-      FDest := VarResVar;
-    FCompiler.getDestVar(FDest, Result, op_Unknown);
+    Result := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
+    Result.isConstant := True;
 
     if (Param.VarType.BaseType in LapeStringTypes) then
       FCompiler.Emitter._Eval(getEvalProc_StringHigh(), Result, Param, Param, Self.DocPos)
@@ -1643,7 +1616,6 @@ begin
   case Param.VarType.BaseType of
     ltSmallSet, ltLargeSet:
       begin
-        Dest := NullResVar;
         with TLapeTree_Invoke.Create('BitCount', Self) do
         try
           addParam(TLapeTree_ResVar.Create(Param, Self));
@@ -1657,18 +1629,14 @@ begin
 
     ltShortString:
       begin
-        Dest := NullResVar;
         Result := Param;
         Result.VarType := FCompiler.getBaseType(ltUInt8);
       end;
 
      ltDynArray, ltAnsiString, ltWideString, ltUnicodeString:
       begin
-        Result := NullResVar;
-        Result.VarType := FCompiler.getBaseType(ltSizeInt);
-        if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-          FDest := VarResVar;
-        FCompiler.getDestVar(FDest, Result, op_Unknown);
+        Result := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
+        Result.isConstant := True;
 
         if (Param.VarType.BaseType in LapeStringTypes) then
           FCompiler.Emitter._Eval(getEvalProc_StringLength(), Result, Param, Param, Self.DocPos)
@@ -1692,7 +1660,6 @@ var
   i: Integer;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   tmpVar := NullResVar;
   Exclude(FCompilerOptions, lcoRangeCheck);
 
@@ -1762,7 +1729,7 @@ begin
     begin
       Param.VarType := tmpType;
       Counter := FCompiler.getTempVar(ltSizeInt);
-      tmpVar := Counter.VarType.Eval(op_Assign, tmpVar, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), [], DocPos);
+      tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), [], DocPos);
 
       with TLapeTree_For.Create(Self) do
       try
@@ -1830,7 +1797,6 @@ var
   _ArrayCopy: TLapeGlobalVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count < 1) or (FParams.Count > 3) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -1941,7 +1907,6 @@ var
   _ArrayDelete: TLapeGlobalVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count < 2) or (FParams.Count > 3) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
@@ -1997,7 +1962,6 @@ var
   _ArrayInsert: TLapeGlobalVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   TmpExpr := nil;
 
   if (FParams.Count < 2) or (FParams.Count > 4) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
@@ -2217,11 +2181,9 @@ begin
     if (VarParam.VarType.BaseType = ltPointer) then
       with TLapeTree_Operator.Create(op_Index, Self) do
       try
-        Dest := Self.FDest;
         Left := TLapeTree_ResVar.Create(VarParam, FParams[0]);
         Right := TLapeTree_ResVar.Create(CountParam, Self);
         Result := Compile();
-        Self.FDest := Dest;
       finally
         Free();
       end
@@ -2232,7 +2194,6 @@ begin
 
       with TLapeTree_Cast.Create(Self) do
       try
-        Dest := Self.FDest;
         CastTo := TLapeTree_VarType.Create(ResultType, Self);
         Param := TLapeTree_Operator.Create(op_Plus, Self);
         with TLapeTree_Operator(Param) do
@@ -2241,7 +2202,6 @@ begin
           Right := TLapeTree_ResVar.Create(CountParam, Self);
         end;
         Result := Compile();
-        Self.FDest := Dest;
       finally
         Free();
       end;
@@ -2333,7 +2293,6 @@ begin
   if (not (FParams.Count in [1, 2])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  Dest := NullResVar;
   OldVarParam := FParams.Delete(0);
   if (FParams.Count > 0) then
     OldCountParam := FParams.Delete(0)
@@ -2377,7 +2336,6 @@ var
   Pred: TLapeTree_Operator;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   if (not (FParams.Count in [1, 2])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
@@ -2470,10 +2428,9 @@ end;
 
 function TLapeTree_InternalMethod_Goto.Compile: TResVar;
 var
-  tmpVar, ResVar, Param: TResVar;
+  ResVar, Param: TResVar;
 begin
   Result := NullResVar;
-  tmpVar := NullResVar;
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
   if InTry(Self) then
@@ -2484,7 +2441,7 @@ begin
     LapeException(lpeInvalidLabel, [FParams[0]]);
 
   ResVar := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('ConstPointer')));
-  ResVar := ResVar.VarType.Eval(op_Assign, tmpVar, ResVar, Param, [], DocPos);
+  ResVar := ResVar.VarType.Eval(op_Assign, ResVar, Param, [], DocPos);
   FCompiler.Emitter._JmpVar(VarOffset(ResVar), DocPos);
 
 end;
@@ -2499,7 +2456,6 @@ function TLapeTree_InternalMethod_Raise.Compile: TResVar;
 var
   Invoke: TLapeTree_Invoke;
 begin
-  Dest := NullResVar;
   Result := NullResVar;
 
   if (FParams.Count = 0) then
@@ -2555,7 +2511,6 @@ var
   Callback: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -2677,11 +2632,9 @@ end;
 
 function TLapeTree_InternalMethod_DumpCallStack.Compile: TResVar;
 var
-  TempVar, ParamVar, OffsetVar: TResVar;
+  ParamVar, OffsetVar: TResVar;
 begin
-  Dest := NullResVar;
   Result := NullResVar;
-  TempVar := NullResVar;
 
   if (Params.Count > 1) then
     LapeException(lpeTooMuchParameters, DocPos);
@@ -2694,7 +2647,7 @@ begin
       LapeExceptionFmt(lpeExpected, ['Integer'], DocPos);
 
     OffsetVar := _ResVar.New(FCompiler.getTempVar(ltInt32));
-    OffsetVar := OffsetVar.VarType.Eval(op_Assign, TempVar, OffsetVar, ParamVar, [], DocPos);
+    OffsetVar := OffsetVar.VarType.Eval(op_Assign, OffsetVar, ParamVar, [], DocPos);
 
   end;
 
@@ -2900,7 +2853,6 @@ var
   Left, Right: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 2) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);

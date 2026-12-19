@@ -179,7 +179,7 @@ var
       ArrayPtr := ArrayVar;
       ArrayPtr.VarType := FCompiler.getBaseType(ltPointer);
     end else
-      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, Result, ArrayVar, NullResVar, [], DocPos); // ltStaticArray
+      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, ArrayVar, NullResVar, [], DocPos); // ltStaticArray
 
     Len := TLapeTree_InternalMethod_Length.Create(Self);
     Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
@@ -203,7 +203,6 @@ var
 
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   if (not (FParams.Count in [1, 2, 3])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
@@ -246,7 +245,6 @@ end;
 function TLapeTree_InternalMethod_Sorted.Compile: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (resType() = nil) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -283,7 +281,6 @@ var
   ArrayWasConstant: Boolean;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (Params.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -377,7 +374,6 @@ end;
 function TLapeTree_InternalMethod_Reversed.Compile: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
   if (resType() = nil) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
@@ -430,7 +426,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
    if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -469,7 +464,6 @@ var
   ArrayType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -502,7 +496,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -541,7 +534,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -577,7 +569,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -622,7 +613,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -664,7 +654,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -704,7 +693,6 @@ end;
 function TLapeTree_InternalMethod_ArrayVariance.Compile: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -725,7 +713,6 @@ end;
 function TLapeTree_InternalMethod_ArrayStdev.Compile: TResVar;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -759,7 +746,6 @@ var
   ArrayElementType: TLapeType;
 begin
   Result := NullResVar;
-  Dest := NullResVar;
 
   if (FParams.Count <> 2) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);

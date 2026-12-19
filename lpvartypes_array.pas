@@ -40,7 +40,7 @@ type
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalRes(Op: EOperator; ARight: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; ALeft, ARight: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; ALeft, ARight: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     procedure addArrayHelpers; virtual;
   end;
@@ -63,7 +63,7 @@ type
 
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
     procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
 
     property Range: TLapeRange read FRange;
@@ -85,7 +85,7 @@ type
     function NewGlobalVar(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; reintroduce; overload; virtual;
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     procedure addArrayHelpers; override;
   end;
@@ -111,7 +111,7 @@ type
     function NewGlobalVar(Str: ShortString; AName: lpString = ''): TLapeGlobalVar; reintroduce; overload; virtual;
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
   end;
 
 implementation
@@ -614,11 +614,11 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_DynArray.Eval(Op: EOperator; var Dest: TResVar; ALeft, ARight: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_DynArray.Eval(Op: EOperator; ALeft, ARight: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   tmpType: ELapeBaseType;
   IndexVar, tmpResVar: TResVar;
-  wasConstant: Boolean;
+  InPlace: Boolean;
   Node: TLapeTree_Base;
   Typ: TLapeType;
 begin
@@ -638,27 +638,10 @@ begin
     FBaseType := ltPointer;
 
     try
-      if (ALeft.VarPos.MemPos <> mpPVar) then
-      begin
-        Result := inherited Eval(Op, Dest, ALeft, ARight, Flags, Pos);
-        if (Result.VarPos.MemPos = mpGlobal) then
-          LapeException(lpeImpossible);
-        Result.VarPos.MemPos := mpPVar;
-        Result.VarType := FPType;
-      end
-      else
-      begin
-        IndexVar := inherited Eval(Op, IndexVar, ALeft, ARight, Flags, Pos);
-        Result := //Result := Pointer[Index]^
-          Eval(
-            op_Deref,
-            Dest,
-            IndexVar,
-            NullResVar,
-            [],
-            Pos
-          );
-      end;
+      Result := inherited Eval(Op, ALeft, ARight, Flags, Pos);
+      Assert(Result.VarPos.MemPos = mpVar);
+      Result.VarPos.MemPos := mpPVar;
+      Result.VarType := FPType;
     finally
       FBaseType := tmpType;
       Result.CopyFlags(ALeft);
@@ -666,7 +649,6 @@ begin
   end
   else if (op = op_Assign) and (BaseType = ltDynArray) and CompatibleWith(ARight.VarType) then
   begin
-    Dest := NullResVar;
     Result := ALeft;
 
     if (ARight.VarType.BaseType = ltDynArray) then
@@ -766,17 +748,18 @@ begin
     else
       LapeException(lpeImpossible);
   end
-  else if (op = op_Plus) and (BaseType = ltDynArray) and HasType() and FPType.CompatibleWith(ARight.VarType) then
+  else if (op in [op_Plus, op_AssignPlus]) and (BaseType = ltDynArray) and HasType() and FPType.CompatibleWith(ARight.VarType) then
   begin
-    Result := NullResVar;
-    Result.VarType := Self;
-    FCompiler.getDestVar(Dest, Result, op);
-
-    wasConstant := not Result.Writeable;
-    if wasConstant then
-      Result.Writeable := True;
-
-    Result := Eval(op_Assign, tmpResVar, Result, ALeft, [], Pos);
+    // a += x appends to a in place, unless x is read through a pointer (it could point into a). Otherwise into a new
+    // array, as a could still be read while it's being built (a := b + a[1]), which a += x then assigns to a.
+    InPlace := (op = op_AssignPlus) and (ARight.VarPos.MemPos <> mpPVar);
+    if InPlace then
+      Result := ALeft
+    else
+    begin
+      Result := _ResVar.New(FCompiler.getTempVar(Self));
+      Result := Eval(op_Assign, Result, ALeft, [], Pos);
+    end;
 
     {FCompiler.EmitCode(
       'System.SetLength(Result, System.Length(Result) + 1);' +
@@ -795,7 +778,6 @@ begin
         TLapeTree_InternalMethod_Length(Right).addParam(TLapeTree_ResVar.Create(Result, Left));
       end;
 
-      Dest := VarResVar;
       tmpResVar := Compile();
     finally
       Free();
@@ -817,22 +799,15 @@ begin
       Free();
     end;
 
-    if wasConstant then
-      Result.Writeable := False;
+    if (op = op_AssignPlus) and (not InPlace) then
+      Result := Eval(op_Assign, ALeft, Result, [], Pos)
+    else if (op = op_Plus) then
+      Result.isConstant := True;
   end
   else if (op = op_Plus) and (BaseType = ltDynArray) and CompatibleWith(ARight.VarType) then
   begin
-    //Result := NullResVar;
-    //Result.VarType := Self;
-    //FCompiler.getDestVar(Dest, Result, op);
-
     Result :=  _ResVar.New(FCompiler.getTempVar(Self));
-    Dest := NullResVar;
-
-    wasConstant := not Result.Writeable;
-    if wasConstant then Result.Writeable := True;
-
-    Result := Eval(op_Assign, tmpResVar, Result, ALeft, [], Pos);
+    Result := Eval(op_Assign, Result, ALeft, [], Pos);
     with TLapeTree_InternalMethod_Insert.Create(FCompiler, Pos) do
     try
       addParam(TLapeTree_ResVar.Create(ARight, FCompiler, Pos));
@@ -847,10 +822,8 @@ begin
     finally
       Free();
     end;
-    if wasConstant then Result.Writeable := False;
   end else if (Op = op_Dot) and ValidFieldName(ARight) and CanInlineHelper(ARight.VarPos.GlobalVar, Typ) then
   begin
-    Dest := NullResVar;
 
     if (Typ is TLapeType_ArrayHelper_First) or
        (Typ is TLapeType_ArrayHelper_Last) or
@@ -868,7 +841,7 @@ begin
         end;
 
       Result := _ResVar.New(FCompiler.getTempVar(FPType));
-      Result := FPType.Eval(op_Assign, tmpResVar, Result, Eval(op_Index, tmpResVar, ALeft, IndexVar, [lefRangeCheck], Pos), [], Pos);
+      Result := FPType.Eval(op_Assign, Result, Eval(op_Index, ALeft, IndexVar, [lefRangeCheck], Pos), [], Pos);
       Result.isConstant := True;
 
       if (Typ is TLapeType_ArrayHelper_Pop) then
@@ -914,11 +887,7 @@ begin
         Free();
       end
     else if (Typ is TLapeType_ArrayHelper_IsEmpty) then
-    begin
-      Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
-      Result.isConstant := True;
-      inherited Eval(op_cmp_Equal, Result, ALeft, _ResVar.New(FCompiler.getConstant('nil', ltPointer)), [], Pos);
-    end
+      Result := inherited Eval(op_cmp_Equal, ALeft, _ResVar.New(FCompiler.getConstant('nil', ltPointer)), [], Pos)
     else
       LapeException(lpeImpossible, DocPos);
 
@@ -1091,7 +1060,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_StaticArray.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_StaticArray.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   wasConstant: Boolean;
   tmpVar, LeftVar, CounterVar: TResVar;
@@ -1112,7 +1081,7 @@ begin
       Left.Writeable := True;
 
     if (Left.VarPos.MemPos <> mpPVar) or (Left.VarPos.Offset > 0) then
-      LeftVar := Eval(op_Addr, tmpVar, Left, NullResVar, [], Pos)
+      LeftVar := Eval(op_Addr, Left, NullResVar, [], Pos)
     else
     begin
       LeftVar := Left;
@@ -1121,7 +1090,7 @@ begin
     end;
 
     if (FRange.Lo = 0) then
-      Result := inherited Eval(Op, Dest, LeftVar, Right, Flags - [lefRangeCheck], Pos)
+      Result := inherited Eval(Op, LeftVar, Right, Flags - [lefRangeCheck], Pos)
     else
     begin
       if Right.isConstant and (Right.VarPos.MemPos = mpGlobal) then
@@ -1132,13 +1101,12 @@ begin
           Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
         IndexLow := FCompiler.getConstant(FRange.Lo, ltSizeInt);
-        tmpVar := Right.VarType.Eval(op_Minus, tmpVar, Right, _ResVar.New(IndexLow), [], Pos);
+        tmpVar := Right.VarType.Eval(op_Minus, Right, _ResVar.New(IndexLow), [], Pos);
       end;
 
       Result := //Result := @Pointer[Index - Lo]^
         inherited Eval(
           Op,
-          Dest,
           LeftVar,
           tmpVar,
           Flags - [lefRangeCheck],
@@ -1158,7 +1126,7 @@ begin
       if Left.HasType() then
       begin
         Right.VarType := Left.VarType;
-        Result := Left.VarType.Eval(op_Assign, Dest, Left, Right, [], Pos);
+        Result := Left.VarType.Eval(op_Assign, Left, Right, [], Pos);
       end
       else
       begin
@@ -1178,7 +1146,7 @@ begin
       Assert(HasType());
 
       CounterVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-      CounterVar := CounterVar.VarType.Eval(op_Assign, tmpVar, CounterVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
+      CounterVar := CounterVar.VarType.Eval(op_Assign, CounterVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
 
       with TLapeTree_For.Create(FCompiler, Pos) do
       try
@@ -1215,7 +1183,7 @@ end;
 procedure TLapeType_StaticArray.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
 var
   i: Integer;
-  tmpVar, IndexVar: TResVar;
+  IndexVar: TResVar;
   wasConstant: Boolean;
   IndexOp: TLapeTree_Operator;
 begin
@@ -1224,7 +1192,6 @@ begin
     Exit;
 
   IndexVar := NullResVar;
-  tmpVar := NullResVar;
   if UseCompiler and (FCompiler <> nil) then
   begin
     wasConstant := not AVar.Writeable;
@@ -1232,7 +1199,7 @@ begin
       AVar.Writeable := True;
 
     IndexVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-    IndexVar := IndexVar.VarType.Eval(op_Assign, tmpVar, IndexVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
+    IndexVar := IndexVar.VarType.Eval(op_Assign, IndexVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
 
     with TLapeTree_For.Create(FCompiler, Pos) do
     try
@@ -1383,7 +1350,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_String.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_String.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 begin
   Assert(FCompiler <> nil);
   Assert(Left.VarType is TLapeType_Pointer);
@@ -1393,8 +1360,7 @@ begin
   Result := inherited;
   if (op = op_Index) and HasType() then
   begin
-    if (Result.VarPos.MemPos <> mpPVar) then
-      LapeException(lpeImpossible);
+    Assert(Result.VarPos.MemPos = mpPVar);
     Result.DecOffset(FPType.Size);
   end;
 end;
@@ -1517,7 +1483,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_ShortString.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_ShortString.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   EvalProc: TLapeEvalProc;
   tmpString: TResVar;
@@ -1539,17 +1505,16 @@ begin
     begin
       if (FRange.Hi < High(UInt8)) then
       begin
-        tmpString := NullResVar;
-        tmpString.VarType := FCompiler.getBaseType(ltShortString);
-        FCompiler.getDestVar(Dest, tmpString, op_Unknown);
-        Result := tmpString.VarType.Eval(op_Assign, Dest, tmpString, Right, Flags, Pos)
+        tmpString := _ResVar.New(FCompiler.getTempVar(ltShortString));
+        tmpString.isConstant := True;
+        Result := tmpString.VarType.Eval(op_Assign, tmpString, Right, Flags, Pos)
       end
       else
         Result := inherited;
 
       if Result.HasType() and (Result.VarType is TLapeType_ShortString) and (FRange.Hi <> TLapeType_ShortString(Result.VarType).Range.Hi) then
       begin
-        Result := Eval(op_Assign, Dest, Left, Result, [], Pos);
+        Result := Eval(op_Assign, Left, Result, [], Pos);
       end;
     end
   else

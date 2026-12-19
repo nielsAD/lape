@@ -103,16 +103,7 @@ type
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; override;
   end;
 
-  TLapeTree_DestExprBase = class(TLapeTree_ExprBase)
-  protected
-    FDest: TResVar;
-    procedure setDest(ResVar: TResVar); virtual;
-  public
-    function CompileToTempVar(out v: TResVar): Boolean; override;
-    property Dest: TResVar read FDest write setDest;
-  end;
-
-  TLapeTree_OpenArray = class(TLapeTree_DestExprBase)
+  TLapeTree_OpenArray = class(TLapeTree_ExprBase)
   protected
     FCanCast: TInitBool;
     FInvalidCastIndex: Integer;
@@ -145,7 +136,7 @@ type
     property Values: TLapeStatementList read FValues;
   end;
 
-  TLapeTree_Cast = class(TLapeTree_DestExprBase)
+  TLapeTree_Cast = class(TLapeTree_ExprBase)
   protected
     FCastTo: TLapeTree_ExprBase;
     FParam: TLapeTree_ExprBase;
@@ -166,7 +157,7 @@ type
     property Param: TLapeTree_ExprBase read FParam write setParam;
   end;
 
-  TLapeTree_Invoke = class(TLapeTree_DestExprBase)
+  TLapeTree_Invoke = class(TLapeTree_ExprBase)
   protected
     FExpr: TLapeTree_ExprBase;
     FRealIdent: TLapeTree_ExprBase;
@@ -235,7 +226,7 @@ type
     property SpecialParam: ESpecialParam read FSpecialParam;
   end;
 
-  TLapeTree_Operator = class(TLapeTree_DestExprBase)
+  TLapeTree_Operator = class(TLapeTree_ExprBase)
   protected
     FRestructure: TInitBool;
     FOperatorType: EOperator;
@@ -890,22 +881,6 @@ begin
   end;
 end;
 
-procedure TLapeTree_DestExprBase.setDest(ResVar: TResVar);
-begin
-  FDest := ResVar;
-end;
-
-function TLapeTree_DestExprBase.CompileToTempVar(out v: TResVar): Boolean;
-var
-  tmpDest: TResVar;
-begin
-  tmpDest := FDest;
-  if (FDest.VarPos.MemPos <> VarResVar.VarPos.MemPos) then
-    FDest := VarResVar;
-  Result := inherited;
-  FDest := tmpDest;
-end;
-
 procedure TLapeTree_OpenArray.setType(AType: TLapeType);
 begin
   if (FType <> AType) then
@@ -1038,8 +1013,6 @@ begin
   if (FCanCast = bUnknown) then
   begin
     FCanCast := bTrue;
-    if (FType = nil) and FDest.HasType() then
-      FType := FDest.VarType;
     if (FType = nil) then
       FType := resType();
     if (FType = nil) then
@@ -1371,6 +1344,26 @@ function TLapeTree_OpenArray.Compile: TResVar;
     i: Integer;
     tmpVar: TResVar;
     Counter: TLapeVar;
+
+    // Arr += Value: appended in place to a dynamic array, Arr := Arr + Value for a set
+    function AddValue(Arr, Value: TResVar; Parent: TLapeTree_Base): TLapeTree_Operator;
+    begin
+      if (FType is TLapeType_Set) then
+      begin
+        Result := TLapeTree_Operator.Create(op_Assign, Parent);
+        Result.Left := TLapeTree_ResVar.Create(Arr, Parent);
+        Result.Right := TLapeTree_Operator.Create(op_Plus, Parent);
+        TLapeTree_Operator(Result.Right).Left := TLapeTree_ResVar.Create(Arr, Parent);
+        TLapeTree_Operator(Result.Right).Right := TLapeTree_ResVar.Create(Value, Parent);
+      end
+      else
+      begin
+        Result := TLapeTree_Operator.Create(op_AssignPlus, Parent);
+        Result.Left := TLapeTree_ResVar.Create(Arr, Parent);
+        Result.Right := TLapeTree_ResVar.Create(Value, Parent);
+      end;
+    end;
+
   begin
     tmpVar := NullResVar;
     Counter := nil;
@@ -1379,13 +1372,9 @@ function TLapeTree_OpenArray.Compile: TResVar;
       if isEmpty(FValues[i]) then
         LapeException(lpeInvalidCast, FValues[i].DocPos)
       else if (FValues[i] is TLapeTree_ExprBase) then
-        with TLapeTree_Operator.Create(op_Plus, FValues[i]) do
+        with AddValue(Result, FValues[i].Compile(), FValues[i]) do
         try
-          Dest := Result;
-          Left := TLapeTree_ResVar.Create(Result, FValues[i]);
-          Right := TLapeTree_ResVar.Create(FValues[i].Compile(), FValues[i]);
-          Result := Compile();
-          Assert(Dest.VarPos.MemPos <> NullResVar.VarPos.MemPos);
+          Compile();
         finally
           Free();
         end
@@ -1395,21 +1384,14 @@ function TLapeTree_OpenArray.Compile: TResVar;
           Counter := FCompiler.getTempVar(TLapeType_Set(FType).Range)
         else
           Counter := FCompiler.getTempVar(ltSizeInt);
-        tmpVar := Counter.VarType.Eval(op_Assign, tmpVar, _ResVar.New(Counter), TLapeTree_Range(FValues[i]).Lo.Compile(), [], FValues[i].DocPos);
+        tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), TLapeTree_Range(FValues[i]).Lo.Compile(), [], FValues[i].DocPos);
 
         with TLapeTree_For.Create(FValues[i]) do
         try
           Counter := TLapeTree_ResVar.Create(tmpVar, FValues[i]);
           Limit := TLapeTree_ResVar.Create(TLapeTree_Range(FValues[i]).Hi.Compile(), FValues[i]);
-          Body := TLapeTree_Operator.Create(op_Plus, FValues[i]);
-          with TLapeTree_Operator(Body) do
-          begin
-            Dest := Result;
-            Left := TLapeTree_ResVar.Create(Result, FValues[i]);
-            Right := TLapeTree_ResVar.Create(tmpVar, FValues[i]);
-          end;
-          Result := Compile();
-          Assert(TLapeTree_Operator(Body).Dest.VarPos.MemPos <> NullResVar.VarPos.MemPos);
+          Body := AddValue(Result, tmpVar, FValues[i]);
+          Compile();
         finally
           Free();
         end;
@@ -1502,11 +1484,8 @@ begin
       LapeException(lpeInvalidEvaluation, DocPos);
   end;
 
-  Dest := NullResVar;
   Result := _ResVar.New(FCompiler.getTempVar(FType));
-
-  if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-    FCompiler.VarToDefault(Result, DocPos);
+  FCompiler.VarToDefault(Result, DocPos);
 
   Exclude(FCompilerOptions, lcoRangeCheck);
   if (FType is TLapeType_StaticArray) then
@@ -1745,22 +1724,18 @@ end;
 
 function TLapeTree_Cast.Compile: TResVar;
 var
-  tmpVar, DestVar: TResVar;
+  DestVar: TResVar;
 begin
   if not (FCastTo is TLapeTree_VarType) then
     LapeException(lpeImpossible, DocPos);
 
   Result := NullResVar;
-  tmpVar := NullResVar;
-  DestVar := NullResVar;
 
   with TLapeTree_VarType(FCastTo) do
   try
     if (VarType = nil) or isEmpty(FParam) then
       LapeException(lpeInvalidCast);
 
-    if (FParam is TLapeTree_DestExprBase) then
-      TLapeTree_DestExprBase(FParam).Dest := Dest;
     FParam := FParam.setExpectedType(VarType) as TLapeTree_ExprBase;
 
     Result := FParam.Compile();
@@ -1768,20 +1743,10 @@ begin
        ((VarType.Equals(Result.VarType) or (VarType.Size = Result.VarType.Size)) and
        ((not (VarType.BaseType in LapeRefTypes)) or (not VarType.CompatibleWith(Result.VarType))))
     then
-    begin
-      if (not (FParam is TLapeTree_DestExprBase)) or (TLapeTree_DestExprBase(FParam).Dest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-        Dest := NullResVar;
-      Result.VarType := VarType;
-    end
+      Result.VarType := VarType
     else if VarType.CompatibleWith(Result.VarType) or (VarType.IsOrdinal() and Result.VarType.IsOrdinal()) then
     begin
-      if (FDest.VarPos.MemPos <> NullResVar.VarPos.MemPos) and FDest.HasType() and VarType.Equals(FDest.VarType) then
-        DestVar := FDest
-      else
-      begin
-        Dest := NullResVar;
-        DestVar := _ResVar.New(Compiler.getTempVar(VarType));
-      end;
+      DestVar := _ResVar.New(Compiler.getTempVar(VarType));
 
       if (not VarType.CompatibleWith(Result.VarType)) then
       begin
@@ -1789,11 +1754,10 @@ begin
         DestVar.VarType := FCompiler.getBaseType(DestVar.VarType.BaseIntType);
       end;
 
-      Result := DestVar.VarType.Eval(op_Assign, tmpVar, DestVar, Result, [], Self.DocPos);
+      Result := DestVar.VarType.Eval(op_Assign, DestVar, Result, [], Self.DocPos);
 
       Result.VarType := VarType;
-      if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-        Result.isConstant := True;
+      Result.isConstant := True;
     end
     else
       LapeException(lpeInvalidCast);
@@ -2232,28 +2196,26 @@ var
   // zeroed, as a managed assignment needs, and the callee releases it.
   procedure AddValueArg(AVar: TResVar; Param: TLapeParameter);
   var
-    Slot, NullVar: TResVar;
+    Slot: TResVar;
   begin
-    NullVar := NullResVar;
     Slot := Args;
     Slot.VarType := Param.VarType;
     Slot.IncOffset(ArgPos);
-    Param.VarType.Eval(op_Assign, NullVar, Slot, AVar, [lefAssigningParam], Self.DocPos);
+    Param.VarType.Eval(op_Assign, Slot, AVar, [lefAssigningParam], Self.DocPos);
     Inc(ArgPos, Param.VarType.Size);
   end;
 
   procedure AssignToTemp(var ParamVar: TResVar; Param: TLapeParameter);
   var
-    Temp, NullVar: TResVar;
+    Temp: TResVar;
   begin
-    NullVar := NullResVar;
     Temp := NullResVar;
     Temp.VarType := Param.VarType;
     Temp.VarPos.MemPos := mpVar;
     Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
-    ParamVar := Param.VarType.Eval(op_Assign, NullVar, Temp, ParamVar, [lefAssigningParam], Self.DocPos);
+    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, [lefAssigningParam], Self.DocPos);
 
     SetLength(Temps, Length(Temps) + 1);
     Temps[High(Temps)] := ParamVar;
@@ -2310,14 +2272,13 @@ var
 
   procedure AddSelf;
   var
-    SelfPtr, NullVar: TResVar;
+    SelfPtr: TResVar;
     SelfPos: TDocPos;
   begin
     if (SelfCopy.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
     begin
       SelfPos := IdentExpr.DocPos;
-      NullVar := NullResVar;
-      AddArg(SelfCopy.VarType.Eval(op_Addr, NullVar, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
+      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
       Exit;
     end;
 
@@ -2331,12 +2292,11 @@ var
        (not IdentVar.Readable) then
     begin
       SelfPos := IdentExpr.DocPos;
-      NullVar := NullResVar;
 
       SelfCopy := _ResVar.New(FCompiler.getTempVar(TLapeType_MethodOfType(Header).ObjectType));
-      SelfCopy.VarType.Eval(op_Assign, NullVar, SelfCopy,
-        SelfPtr.VarType.Eval(op_Deref, NullVar, SelfPtr, NullResVar, [], SelfPos), [lefAssigning], SelfPos);
-      AddArg(SelfCopy.VarType.Eval(op_Addr, NullVar, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
+      SelfCopy.VarType.Eval(op_Assign, SelfCopy,
+        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, [], SelfPos), [lefAssigning], SelfPos);
+      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
     end
     else
       AddArg(SelfPtr, IdentExpr.DocPos, False);
@@ -2371,7 +2331,6 @@ var
   function CallScriptMethod: TResVar;
   begin
     Result := NullResVar;
-    Dest := NullResVar;
 
     if (Header.Res <> nil) then
     begin
@@ -2389,17 +2348,14 @@ var
     FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, ArgsOffset, Self.DocPos);
   end;
 
-  // An imported method gets the block as its PParamArray, and a function's Result apart: where the call's value goes
-  // (Dest), unless the call was given one (ResultVar). DoPointerToMethod relies on that to share the script branch's.
+  // An imported method gets the block as its PParamArray, and a function's Result apart: a new temporary, unless the
+  // call was given one (ResultVar). DoPointerToMethod gives it the script branch's.
   function CallImportedMethod: TResVar;
-  var
-    wasConstant: Boolean;
   begin
     Result := NullResVar;
 
     if (Header.Res = nil) then
     begin
-      Dest := NullResVar;
       FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, ArgsOffset, Self.DocPos);
       Exit;
     end;
@@ -2407,17 +2363,9 @@ var
     Result := ResultVar;
     if (Result.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     begin
-      Result.VarType := Header.Res;
-      if (FDest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-        FDest := VarResVar;
-      FCompiler.getDestVar(FDest, Result, op_Unknown);
-
-      wasConstant := not Result.Writeable;
-      if wasConstant then
-        Result.Writeable := True;
+      Result := _ResVar.New(FCompiler.getTempVar(Header.Res));
       FCompiler.VarToDefault(Result, Self.DocPos);
-      if wasConstant then
-        Result.Writeable := False;
+      Result.isConstant := True;
     end;
 
     FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, ArgsOffset, Self.DocPos);
@@ -2468,7 +2416,7 @@ var
   function DoPointerToMethod: TResVar;
   var
     IfJump, ElseJump: Integer;
-    IsScriptMethod, OldDest, ScriptResult: TResVar;
+    IsScriptMethod, OldResultVar, ScriptResult: TResVar;
     ScriptParamVars: TResVarArray;
   begin
     with TLapeTree_InternalMethod_IsScriptMethod.Create(Self) do
@@ -2483,14 +2431,14 @@ var
 
     ScriptParamVars := Copy(ParamVars);
     ScriptResult := DoMethod(ScriptParamVars, True);
-    OldDest := FDest;
-    FDest := ScriptResult;
+    OldResultVar := ResultVar;
+    ResultVar := ScriptResult;
 
     ElseJump := FCompiler.Emitter._JmpR(0, DocPos);
     FCompiler.Emitter.PatchJmp(IfJump, FCompiler.Emitter.CodeLen);
     Result := DoMethod(ParamVars, False);
     FCompiler.Emitter.PatchJmp(ElseJump, FCompiler.Emitter.CodeLen);
-    FDest := OldDest;
+    ResultVar := OldResultVar;
 
     Assert(Result.VarPos.MemPos = ScriptResult.VarPos.MemPos);
   end;
@@ -2507,9 +2455,6 @@ begin
   CheckIdent(IdentVar.VarType, IdentExpr.DocPos);
   CheckHints(IdentVar.VarType, IdentExpr.DocPos);
   Header := TLapeType_Method(IdentVar.VarType);
-
-  if (Header.BaseType <> ltScriptMethod) then
-    Dest := NullResVar;
 
   // A nested method's implicit params (its outer method's variables) come first, and the call never gives them
   for i := 1 to Header.ImplicitParams do
@@ -2874,7 +2819,7 @@ begin
     begin
       Condition := tmpLeft;
 
-      // Placeholder: doIf gives both branches the real destination when compiling
+      // Placeholder: doIf gives both branches its result temporary when compiling
       ResVar := NullResVar;
       ResVar.VarType := Result;
 
@@ -2971,34 +2916,20 @@ end;
 function TLapeTree_Operator.Compile: TResVar;
 
   function doIf: TResVar;
-  var
-    wasConstant: Boolean;
   begin
     with TLapeTree_If(FLeft) do
     begin
-      Result := NullResVar;
-      Result.VarType := TLapeTree_Operator(Body).resType();
-      FCompiler.getDestVar(FDest, Result, op_Unknown);
-
-      wasConstant := not Result.Writeable;
-      if wasConstant then
-        Result.Writeable := True;
-
-      if (Result.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
-      begin
-        TLapeTree_Operator(Body).Left := TLapeTree_ResVar.Create(Result, Self);
-        TLapeTree_Operator(ElseBody).Left := TLapeTree_ResVar.Create(Result, Self);
-      end;
+      Result := _ResVar.New(FCompiler.getTempVar(TLapeTree_Operator(Body).resType()));
+      TLapeTree_Operator(Body).Left := TLapeTree_ResVar.Create(Result, Self);
+      TLapeTree_Operator(ElseBody).Left := TLapeTree_ResVar.Create(Result, Self);
 
       Result := Compile();
-      if wasConstant then
-        Result.Writeable := False;
+      Result.Writeable := False;
     end;
   end;
 
   function doOperatorOverload(): TResVar;
   begin
-    Dest := NullResVar;
     with TLapeTree_Invoke.Create('!op_' + op_name[FOperatorType], Self) do
     try
       addParam(Left);
@@ -3071,29 +3002,11 @@ begin
         FRight := FRight.setExpectedType(LeftVar.VarType) as TLapeTree_ExprBase;
     end;
 
-    // If assigning see if we can set Right.Dest to Left. If so exit early
-    if (FOperatorType = op_Assign) and (FLeft <> nil) and LeftVar.Writeable and
-       (FRight is TLapeTree_DestExprBase) and (TLapeTree_DestExprBase(FRight).Dest.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-    begin
-      TLapeTree_DestExprBase(FRight).Dest := LeftVar;
-      RightVar := FRight.Compile();
-      if (TLapeTree_DestExprBase(FRight).Dest.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
-      begin
-        Dest := NullResVar;
-        Result := LeftVar;
-        TLapeTree_DestExprBase(FRight).Dest := NullResVar;
-
-        Exit;
-      end;
-    end else
-      RightVar := FRight.Compile();
+    RightVar := FRight.Compile();
   end;
 
   try
-    try
-      Result := LeftVar.VarType.Eval(FOperatorType, FDest, LeftVar, RightVar, EvalFlags(), DocPos);
-    finally
-    end;
+    Result := LeftVar.VarType.Eval(FOperatorType, LeftVar, RightVar, EvalFlags(), DocPos);
   except
     on E: lpException do
       LapeExceptionReraise(E, DocPos);
@@ -4385,7 +4298,7 @@ begin
     if Count.HasType() and (not Count.Writeable) then
     begin
       CounterVar := FCompiler.getTempVar(Count.VarType);
-      Count := CounterVar.VarType.Eval(op_Assign, Result, _ResVar.New(CounterVar), Count, [], FCounter.DocPos);
+      Count := CounterVar.VarType.Eval(op_Assign, _ResVar.New(CounterVar), Count, [], FCounter.DocPos);
     end;
     if (not Count.HasType()) or (not Count.Writeable) or (not Count.VarType.IsOrdinal(True)) then
       LapeException(lpeInvalidIterator, FCounter.DocPos);
