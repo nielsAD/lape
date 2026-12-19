@@ -284,7 +284,8 @@ begin
 
   if (Params.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
-  if (not FParams[0].CompileToTempVar(ArrayVar)) then
+  ArrayVar := FParams[0].Compile();
+  if (not ArrayVar.HasType()) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   ArrayWasConstant := ArrayVar.isConstant;

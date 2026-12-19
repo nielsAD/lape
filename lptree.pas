@@ -78,8 +78,7 @@ type
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; virtual;
     function setExpectedType(ExpectType: TLapeType): TLapeTree_Base; virtual;
 
-    function Compile: TResVar; overload; virtual;
-    function CompileToTempVar(out v: TResVar): Boolean; virtual;
+    function Compile: TResVar; virtual;
 
     property Parent: TLapeTree_Base read FParent write setParent;
     property Compiler: TLapeCompilerBase read FCompiler;
@@ -148,7 +147,7 @@ type
   public
     destructor Destroy; override;
 
-    function Compile: TResVar; overload; override;
+    function Compile: TResVar; override;
     function Evaluate: TLapeGlobalVar; override;
     function isConstant: Boolean; override;
     function resType: TLapeType; override;
@@ -791,12 +790,6 @@ begin
   LapeException(lpeImpossible);
 end;
 
-
-function TLapeTree_Base.CompileToTempVar(out v: TResVar): Boolean;
-begin
-  v := Compile();
-  Result := v.HasType();
-end;
 
 class function TLapeTree_Base.isEmpty(Node: TLapeTree_Base): Boolean;
 begin
@@ -2313,7 +2306,7 @@ var
     begin
       Param := Header.Params[i];
       if (Vars[i].VarPos.MemPos = NullResVar.VarPos.MemPos) then
-        FParams[i].CompileToTempVar(Vars[i]);
+        Vars[i] := FParams[i].Compile();
       CheckArg(Vars[i], Param, FParams[i]);
 
       if IsScriptMethod and (Param.VarType <> nil) and (not (Param.ParType in Lape_RefParams)) then
@@ -3343,7 +3336,7 @@ begin
   for i := 0 to FStatements.Count - 1 do
     if (FStatements[i] <> nil) then
     begin
-      FStatements[i].CompileToTempVar(Result);
+      Result := FStatements[i].Compile();
     end;
 end;
 
@@ -3597,7 +3590,7 @@ begin
   end;
 
   if (FBody <> nil) then
-    FBody.CompileToTempVar(Result);
+    Result := FBody.Compile();
 
 end;
 
@@ -3672,7 +3665,7 @@ begin
     FStartBodyOffset := FCompiler.Emitter.CodeLen;
 
   if (FBody <> nil) then
-    FBody.CompileToTempVar(Result)
+    Result := FBody.Compile()
   else
     Result := NullResVar;
 end;
@@ -3722,7 +3715,7 @@ begin
 
   if (FElse <> nil) then
   begin
-    FElse.CompileToTempVar(Result);
+    Result := FElse.Compile();
 
     if (FBody <> nil) then
       FCompiler.Emitter.PatchJmp(if_e, FCompiler.Emitter.CodeLen)
@@ -3812,7 +3805,8 @@ begin
   Assert(FValues.Count > 0);
   Assert(FCondition <> nil);
 
-  if (not FCondition.CompileToTempVar(ConditionVar)) then
+  ConditionVar := FCondition.Compile();
+  if (not ConditionVar.HasType()) then
     LapeException(lpeInvalidCondition, DocPos);
 
   SetLength(JumpOffsets, FValues.Count);
@@ -3962,7 +3956,8 @@ begin
   Result := NullResVar;
 
   Assert(FCondition <> nil);
-  if (not FCondition.CompileToTempVar(ConditionVar)) then
+  ConditionVar := FCondition.Compile();
+  if (not ConditionVar.HasType()) then
     LapeException(lpeInvalidCondition, DocPos);
 
   if (FBranches.Count > 0) then
@@ -4179,7 +4174,7 @@ begin
     CompileBodyForIn();
 
   if (FBody <> nil) then
-    FBody.CompileToTempVar(Result)
+    Result := FBody.Compile()
   else
     Result := NullResVar;
 
@@ -4224,7 +4219,7 @@ var
 begin
   Assert(LoopType = loopOver);
 
-  FCounter.CompileToTempVar(counterVar);
+  counterVar := FCounter.Compile();
 
   with TLapeTree_Operator.Create(op_Assign, FCounter) do
   try
@@ -4292,7 +4287,8 @@ begin
   CounterVar := nil;
   Count := FCounter.Compile();
   try
-    if (not FLimit.CompileToTempVar(Lim)) or (not Lim.HasType()) or (not Lim.VarType.IsOrdinal(True)) then
+    Lim := FLimit.Compile();
+    if (not Lim.HasType()) or (not Lim.VarType.IsOrdinal(True)) then
       LapeException(lpeInvalidEvaluation, FLimit.DocPos);
 
     if Count.HasType() and (not Count.Writeable) then
@@ -4328,7 +4324,8 @@ begin
   Assert(FCounter <> nil);
   Assert(FLimit <> nil);
 
-  if (not FLimit.CompileToTempVar(Container)) or (not Container.HasType()) then
+  Container := FLimit.Compile();
+  if (not Container.HasType()) then
     LapeException(lpeInvalidEvaluation, FLimit.DocPos);
 
   case loopOverWhat of
@@ -4443,7 +4440,6 @@ end;
 function TLapeTree_Try.Compile: TResVar;
 var
   o_try, o_jmp, JmpExcept, JmpFinally: Integer;
-  tmp: TResVar;
 begin
   Result := NullResVar;
   Assert((FExcept <> nil) or (FFinally <> nil));
@@ -4451,7 +4447,7 @@ begin
   o_try := FCompiler.Emitter._EnterTry(0, 0, 0, DocPos);
 
   if (FBody <> nil) then
-    FBody.CompileToTempVar(Result);
+    Result := FBody.Compile();
 
   JmpExcept := 0;
   if (FExcept <> nil) then
@@ -4459,7 +4455,7 @@ begin
     o_jmp := FCompiler.Emitter._JmpR(0, FExcept.DocPos);
     JmpExcept := FCompiler.Emitter.CodeLen - o_try;
 
-    FExcept.CompileToTempVar(tmp);
+    FExcept.Compile();
     FCompiler.Emitter._EndExcept(DocPos);
 
     FCompiler.Emitter.PatchJmp(o_jmp, FCompiler.Emitter.CodeLen);
@@ -4469,7 +4465,7 @@ begin
   if (FFinally <> nil) then
   begin
     JmpFinally := FCompiler.Emitter.CodeLen - o_try;
-    FFinally.CompileToTempVar(tmp);
+    FFinally.Compile();
   end;
 
   FCompiler.Emitter.PatchTry(o_try, JmpExcept, JmpFinally, FCompiler.Emitter.CodeLen - o_try);

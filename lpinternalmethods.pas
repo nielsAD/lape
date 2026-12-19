@@ -493,9 +493,11 @@ begin
 
   if (FParams.Count <> 2) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
-  if (not FParams[0].CompileToTempVar(ItemVar)) then
+  ItemVar := FParams[0].Compile();
+  if (not ItemVar.HasType()) then
     LapeException(lpeInvalidEvaluation, DocPos);
-  if (not FParams[1].CompileToTempVar(ArrayVar)) then
+  ArrayVar := FParams[1].Compile();
+  if (not ArrayVar.HasType()) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   if (ArrayVar.VarType.BaseType <> ltDynArray) then
@@ -576,7 +578,10 @@ var
 begin
   Result := NullResVar;
 
-  if (resType() = nil) or (not FParams[0].CompileToTempVar(ArrayVar)) then
+  if (resType() = nil) then
+    LapeException(lpeExpectedArray, DocPos);
+  ArrayVar := FParams[0].Compile();
+  if (not ArrayVar.HasType()) then
     LapeException(lpeExpectedArray, DocPos);
 
   ArrayType := TLapeType_DynArray(ArrayVar.VarType).PType;
@@ -1666,17 +1671,15 @@ begin
   if (FParams.Count < 2) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
 
-  if (not FParams[0].CompileToTempVar(Param)) or (not Param.HasType()) or
-     (not (Param.VarType.BaseType in LapeArrayTypes - [ltStaticArray]))
-  then
+  Param := FParams[0].Compile();
+  if (not Param.HasType()) or (not (Param.VarType.BaseType in LapeArrayTypes - [ltStaticArray])) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   tmpType := Param.VarType;
   ArrayType := TLapeType_DynArray(Param.VarType).PType;
 
-  if (not FParams[1].CompileToTempVar(Len)) or (ArrayType = nil) or
-     (not Len.HasType()) or (not (Len.VarType.BaseType in LapeIntegerTypes))
-	then
+  Len := FParams[1].Compile();
+  if (ArrayType = nil) or (not Len.HasType()) or (not (Len.VarType.BaseType in LapeIntegerTypes)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   if (Param.VarType is TLapeType_Object) then
@@ -1801,9 +1804,8 @@ begin
   if (FParams.Count < 1) or (FParams.Count > 3) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  if (not FParams[0].CompileToTempVar(ParRes)) or (not ParRes.HasType()) or
-     (not (ParRes.VarType.BaseType in LapeArrayTypes))
-  then
+  ParRes := FParams[0].Compile();
+  if (not ParRes.HasType()) or (not (ParRes.VarType.BaseType in LapeArrayTypes)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   ArrayType := TLapeType_DynArray(ParRes.VarType).PType;
@@ -1812,10 +1814,12 @@ begin
 
   if isEmpty(Start) then
     StartRes := NullResVar
-  else if (not Start.CompileToTempVar(StartRes)) or (not StartRes.HasType()) or (StartRes.VarType.BaseIntType = ltUnknown) then
-    LapeException(lpeInvalidEvaluation, DocPos)
   else
   begin
+    StartRes := Start.Compile();
+    if (not StartRes.HasType()) or (StartRes.VarType.BaseIntType = ltUnknown) then
+      LapeException(lpeInvalidEvaluation, DocPos);
+
     StartRes.VarType := FCompiler.getBaseType(StartRes.VarType.BaseIntType);
     Start := TLapeTree_ResVar.Create(StartRes, Self.FParams[1]);
   end;
@@ -1911,9 +1915,8 @@ begin
   if (FParams.Count < 2) or (FParams.Count > 3) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
 
-  if (not FParams[0].CompileToTempVar(Param)) or (not Param.HasType()) or
-     (not (Param.VarType.BaseType in LapeArrayTypes - [ltStaticArray]))
-  then
+  Param := FParams[0].Compile();
+  if (not Param.HasType()) or (not (Param.VarType.BaseType in LapeArrayTypes - [ltStaticArray])) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   ArrayType := TLapeType_DynArray(Param.VarType).PType;
@@ -1967,14 +1970,14 @@ begin
   if (FParams.Count < 2) or (FParams.Count > 4) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  if (not FParams[1].CompileToTempVar(DstRes)) or (not DstRes.HasType()) or
-     (not (DstRes.VarType.BaseType in LapeArrayTypes - [ltStaticArray, ltShortString]))
-  then
+  DstRes := FParams[1].Compile();
+  if (not DstRes.HasType()) or (not (DstRes.VarType.BaseType in LapeArrayTypes - [ltStaticArray, ltShortString])) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   ArrayType := TLapeType_DynArray(DstRes.VarType).PType;
   FParams[0] := TLapeTree_ExprBase(FParams[0].setExpectedType(DstRes.VarType).setExpectedType(ArrayType));
-  if (not FParams[0].CompileToTempVar(SrcRes)) or (not SrcRes.HasType()) or (ArrayType = nil) then
+  SrcRes := FParams[0].Compile();
+  if (not SrcRes.HasType()) or (ArrayType = nil) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   wasConstant :=  not SrcRes.Writeable;
@@ -2643,7 +2646,8 @@ begin
     OffsetVar := _ResVar.New(FCompiler.getConstant(0, ltInt32))
   else
   begin
-    if (not FParams[0].CompileToTempVar(ParamVar)) or (not (ParamVar.VarType.BaseType in LapeIntegerTypes)) then
+    ParamVar := FParams[0].Compile();
+    if (not ParamVar.HasType()) or (not (ParamVar.VarType.BaseType in LapeIntegerTypes)) then
       LapeExceptionFmt(lpeExpected, ['Integer'], DocPos);
 
     OffsetVar := _ResVar.New(FCompiler.getTempVar(ltInt32));

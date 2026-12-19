@@ -517,7 +517,7 @@ type
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; overload; virtual;
     function addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
     function addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString = ''): TLapeLocalVar; overload; virtual;
-    function addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar; overload; virtual;
+    function addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar; virtual;
 
     function inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
     function getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
@@ -602,7 +602,7 @@ type
     function DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean; const Pos: TDocPos): TLapeStackInfo; overload; virtual;
     function DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean = False): TLapeStackInfo; overload; virtual;
 
-    function getBaseType(BaseType: ELapeBaseType): TLapeType; overload; virtual;
+    function getBaseType(BaseType: ELapeBaseType): TLapeType; virtual;
     function addLocalDecl(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration; overload; virtual;
     function addLocalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; overload; virtual;
     function addGlobalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; virtual;
