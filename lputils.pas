@@ -75,7 +75,7 @@ begin
     end;
 
     if (psiFunctionWrappers in Initialize) then
-      addDelayedCode(
+      addCode(
         LapeDelayedFlags +
         'function StrGet(var s: string; Index: SizeInt): Char; begin Result := s[Index]; end;' + LineEnding +
         'function StrGet2(s: string; Index: SizeInt): Char; begin Result := s[Index]; end;' + LineEnding +
@@ -100,7 +100,7 @@ begin
         'erOutOfMemory, erException, erNullPointerException, erNullVariantError,' +
         'erInterfaceNotSupported, erCustomError)',
         'TIFException');
-      addDelayedCode(
+      addCode(
         LapeDelayedFlags +
         'function ExceptionToString(Ex: TIFException; Param: string): string; begin '         +
           'Result := ToString(Ex);'                                                           +
@@ -291,7 +291,7 @@ end;
 
 procedure _ExposeGlobals_AddInvoke(Compiler: TLapeCompiler);
 begin
-  Compiler.addDelayedCode(
+  Compiler.addCode(
      LapeDelayedFlags                                                                         + LineEnding +
     'function VariantInvoke(Name: string; Params: array of Variant = []): Variant; override;' + LineEnding +
     'const ErrParamCount = '#39'Parameter count mismatch'#39';'                               + LineEnding +
@@ -308,7 +308,7 @@ end;
 
 procedure _ExposeGlobals_AddPtr(Compiler: TLapeCompiler);
 begin
-  Compiler.addDelayedCode(
+  Compiler.addCode(
     LapeDelayedFlags                                                                          + LineEnding +
     'function GetGlobalPtr(Name: string): ConstPointer; override;'                            + LineEnding +
     'begin'                                                                                   + LineEnding +
@@ -323,7 +323,7 @@ end;
 
 procedure _ExposeGlobals_AddGlobalVal(Compiler: TLapeCompiler);
 begin
-  Compiler.addDelayedCode(
+  Compiler.addCode(
     LapeDelayedFlags                                                                          + LineEnding +
     'function GetGlobal(Name: string): Variant; override;'                                    + LineEnding +
     'begin'                                                                                   + LineEnding +
@@ -339,7 +339,7 @@ end;
 
 procedure _ExposeGlobals_AddGlobalName(Compiler: TLapeCompiler);
 begin
-  Compiler.addDelayedCode(
+  Compiler.addCode(
     LapeDelayedFlags                                                                          + LineEnding +
     'function GetGlobalName(Ptr: ConstPointer): string; override;'                            + LineEnding +
     'begin'                                                                                   + LineEnding +
@@ -363,25 +363,25 @@ begin
     case Method of
       egmInvoke:
         begin
-          Compiler.addDelayedCode('{$H-} function VariantInvoke(Name: string; Params: array of Variant = []): Variant; begin end;', '!VariantInvoke');
+          Compiler.addCode('{$H-} function VariantInvoke(Name: string; Params: array of Variant = []): Variant; begin end;', '!VariantInvoke');
           Compiler.AfterParsing.AddProc(@_ExposeGlobals_AddInvoke);
         end;
 
       egmPtr:
         begin
-          Compiler.addDelayedCode('{$H-} function GetGlobalPtr(Name: string): ConstPointer; begin end;', '!GetGlobalPtr');
+          Compiler.addCode('{$H-} function GetGlobalPtr(Name: string): ConstPointer; begin end;', '!GetGlobalPtr');
           Compiler.AfterParsing.AddProc(@_ExposeGlobals_AddPtr);
         end;
 
       egmValue:
         begin
-          Compiler.addDelayedCode('{$H-} function GetGlobal(Name: string): Variant; begin end;', '!GetGlobalVal');
+          Compiler.addCode('{$H-} function GetGlobal(Name: string): Variant; begin end;', '!GetGlobalVal');
           Compiler.AfterParsing.AddProc(@_ExposeGlobals_AddGlobalVal);
         end;
 
       egmName:
         begin
-          Compiler.addDelayedCode('{$H-} function GetGlobalName(Ptr: ConstPointer): string; begin end;', '!GetGlobalName');
+          Compiler.addCode('{$H-} function GetGlobalName(Ptr: ConstPointer): string; begin end;', '!GetGlobalName');
           Compiler.AfterParsing.AddProc(@_ExposeGlobals_AddGlobalName);
         end;
     end;

@@ -51,12 +51,11 @@ type
   TLapeCompiler = class(TLapeCompilerBase)
   protected
     FTypeID: Integer;
-
     FTokenizer: TLapeTokenizer;
-
     FInternalMethodMap: TLapeInternalMethodMap;
-    FTree: TLapeTree_Base;
-    FDelayedTree: TLapeTree_DelayedStatementList;
+    FNodes: array of TLapeTree_Base;
+    // Every method's body, compiled after the main block
+    FDelayedNodes: array of TLapeTree_Base;
 
     FIncludes: TStringList;
     FBaseDefines: TLapeDefines;
@@ -165,7 +164,8 @@ type
     procedure setVarStates(VarStates: TLapeVarStates); virtual;
     procedure freeVarStates(VarStates: TLapeVarStates); virtual;
 
-    function addDelayedExpression(Node: TLapeTree_Base; AfterCompilation: Boolean = True; IsGlobal: Boolean = False): TLapeTree_Base; virtual;
+    function addNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
+    function addDelayedNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
     function ParseFile: TLapeTree_Base; virtual;
 
     function Compile: Boolean; virtual;
@@ -222,11 +222,9 @@ type
     function addGlobalMethod(AHeader: lpString; Value: TMethod): TLapeGlobalVar; overload; virtual;
     function addGlobalMethod(AHeader: lpString; AMethod, ASelf: Pointer): TLapeGlobalVar; overload; virtual;
 
-    function addDelayedCode(ACode: lpString; AFileName: lpString = ''; AfterCompilation: Boolean = True; IsGlobal: Boolean = True): TLapeTree_Base; virtual;
+    function addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base; virtual;
 
     property InternalMethodMap: TLapeInternalMethodMap read FInternalMethodMap;
-    property Tree: TLapeTree_Base read FTree;
-    property DelayedTree: TLapeTree_DelayedStatementList read FDelayedTree;
     property Tokenizer: TLapeTokenizer read FTokenizer;
     property Defines: TLapeDefines read FDefines write setBaseDefines;
     property OnHandleDirective: TLapeHandleDirective read FOnHandleDirective write FOnHandleDirective;
@@ -270,11 +268,6 @@ begin
   FOptions_PackRecords := FBaseOptions_PackRecords;
 
   Tokenizer.Reset();
-
-  FreeAndNil(FTree);
-
-  if (FDelayedTree <> nil) then
-    FDelayedTree.Clean();
 
   if (FIncludes <> nil) then
     FIncludes.Clear();
@@ -381,7 +374,7 @@ begin
     end else
       Method.Statements.addStatement(Invoke);
 
-    addDelayedExpression(Method);
+    addDelayedNode(Method);
   finally
     DecStackInfo([lsfFunction], Method = nil);
   end;
@@ -410,7 +403,7 @@ begin
     Method := TLapeTree_Method.Create(Result, FStackInfo, Self, TDocPos.CreateInternal('_Dispose'));
     Method.Statements := TLapeTree_StatementList.Create(Method);
     Method.Statements.addStatement(TLapeTree_FinalizeVar.Create(FStackInfo.addVar(lptVar, AParams[0], '!AVar'), Method));
-    addDelayedExpression(Method);
+    addDelayedNode(Method);
   finally
     DecStackInfo([lsfFunction], Method = nil);
   end;
@@ -480,7 +473,7 @@ begin
         Fields.addStatement(Dispose);
       end;
 
-    addDelayedExpression(Method);
+    addDelayedNode(Method);
   finally
     DecStackInfo([lsfFunction], Method = nil);
   end;
@@ -514,7 +507,7 @@ begin
     Assignment.Right := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(lptConstRef, AParams[0], '!Src')), Method);
     Assignment.Left  := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(lptOut, AParams[1], '!Dst')), Method);
     Method.Statements.addStatement(Assignment);
-    addDelayedExpression(Method);
+    addDelayedNode(Method);
   finally
     DecStackInfo([lsfFunction], Method = nil);
   end;
@@ -1317,13 +1310,8 @@ begin
   addGlobalType('array of Extended', 'TExtendedArray');
   {$ENDIF}
 
-  addDelayedCode(
-    'const                 ' + LineEnding +
-    '  True  = Boolean(1);' + LineEnding +
-    '  False = Boolean(0);' + LineEnding +
-    '',
-    '!InitBaseDefinitions'
-  );
+  addGlobalVar(TLapeType_Boolean(FBaseTypes[ltBoolean]).NewGlobalVar(1), 'True').isConstant := True;
+  addGlobalVar(TLapeType_Boolean(FBaseTypes[ltBoolean]).NewGlobalVar(0), 'False').isConstant := True;
 
   addGlobalFunc('procedure _Write(s: string);', @_LapeWrite);
   addGlobalFunc('procedure _WriteLn();', @_LapeWriteLn);
@@ -1413,7 +1401,7 @@ begin
   InitBaseVariant();
   InitBaseFile();
 
-  addDelayedCode(
+  addCode(
     LapeDelayedFlags +
     _LapeToString_Enum +
     Format(_LapeToString_Set, ['Small', Ord(High(ELapeSmallEnum))]) +
@@ -2075,7 +2063,7 @@ begin
             end;
           tk_kw_Const, tk_kw_Var: Statement := ParseVarBlock();
           tk_kw_Function, tk_kw_Procedure, tk_kw_Operator, tk_kw_Property:
-            addDelayedExpression(ParseMethod(FuncForwards));
+            addDelayedNode(ParseMethod(FuncForwards));
           tk_kw_Type: ParseTypeBlock();
 
           {$IFDEF Lape_PascalLabels}
@@ -2314,10 +2302,10 @@ var
   var
     i: Integer;
   begin
-    for i := 0 to FDelayedTree.Statements.Count - 1 do
-      if (FDelayedTree.Statements[i] is TLapeTree_Method) and (TLapeTree_Method(FDelayedTree.Statements[I]).Method = varFrom) then
+    for i := 0 to High(FDelayedNodes) do
+      if (TLapeTree_Method(FDelayedNodes[i]).Method = varFrom) then
       begin
-        TLapeTree_Method(FDelayedTree.Statements[I]).Method := varTo;
+        TLapeTree_Method(FDelayedNodes[i]).Method := varTo;
 
         Exit;
       end;
@@ -4291,7 +4279,6 @@ begin
 
   FTokenizer := TLapeTokenizer.Create({$IFDEF FPC}@{$ENDIF}HandleDirective);
   FTokenizer.Push(Doc, FileName);
-  FDelayedTree := TLapeTree_DelayedStatementList.Create(Self, NullDocPos);
 
   FIncludes := TStringList.Create();
   FIncludes.Duplicates := dupIgnore;
@@ -4410,8 +4397,13 @@ begin
 end;
 
 destructor TLapeCompiler.Destroy;
+var
+  i: Integer;
 begin
-  FreeAndNil(FDelayedTree);
+  for i := 0 to High(FNodes) do
+    FNodes[i].Free();
+  for i := 0 to High(FDelayedNodes) do
+    FDelayedNodes[i].Free();
   FreeAndNil(FPreprocessorFuncs);
   FreeAndNil(FPreprocessorMacros);
   FreeAndNil(FIncludes);
@@ -4531,12 +4523,24 @@ begin
       FreeAndNil(VarStates[i]);
 end;
 
-function TLapeCompiler.addDelayedExpression(Node: TLapeTree_Base; AfterCompilation: Boolean = True; IsGlobal: Boolean = False): TLapeTree_Base;
+function TLapeCompiler.addNode(Node: TLapeTree_Base): TLapeTree_Base;
 begin
   Result := Node;
-  if (Node = nil) or (FDelayedTree = nil) then
-    Exit;
-  FDelayedTree.addStatement(Node, AfterCompilation, IsGlobal);
+  if (Node <> nil) then
+  begin
+    SetLength(FNodes, Length(FNodes) + 1);
+    FNodes[High(FNodes)] := Node;
+  end;
+end;
+
+function TLapeCompiler.addDelayedNode(Node: TLapeTree_Base): TLapeTree_Base;
+begin
+  Result := Node;
+  if (Node <> nil) then
+  begin
+    SetLength(FDelayedNodes, Length(FDelayedNodes) + 1);
+    FDelayedNodes[High(FDelayedNodes)] := Node;
+  end;
 end;
 
 function TLapeCompiler.ParseFile: TLapeTree_Base;
@@ -4584,26 +4588,32 @@ function TLapeCompiler.Compile: Boolean;
     end;
   end;
 
+var
+  Node: TLapeTree_Base;
+  i: Integer;
 begin
   Result := False;
   try
     Reset();
 
     IncStackInfo([lsfEmit]);
-    FTree := ParseFile();
-    if (FTree = nil) and (FDelayedTree.GlobalCount(False) <= 0) then
-      LapeException(lpeExpressionExpected);
+    Node := ParseFile();
     GlobalHints();
 
     FAfterParsing.Notify(Self);
+    addNode(Node);
 
-    FDelayedTree.Compile(False);
-    if (FTree <> nil) then
-      FTree.Compile();
-
-    FDelayedTree.Compile(True, ldfStatements);
+    for i := 0 to High(FNodes) do
+      FNodes[i].Compile();
     DecStackInfo([lsfGlobal, lsfEmit], True);
-    FDelayedTree.Compile(True, ldfMethods);
+
+    // Compiling one can add more (a generated method)
+    i := 0;
+    while (i < Length(FDelayedNodes)) do
+    begin
+      FDelayedNodes[i].Compile();
+      Inc(i);
+    end;
 
     FEmitter._op(ocNone, SizeOf(TOC_None), NullDocPos);
     Result := True;
@@ -5062,7 +5072,7 @@ begin
   try
     Result := ParseMethod(nil, AHeader, AName);
     CheckAfterCompile();
-    addDelayedExpression(Result, True, True);
+    addDelayedNode(Result);
   finally
     resetTokenizerState(OldState);
   end;
@@ -5113,23 +5123,20 @@ begin
   Result := addGlobalMethod(AHeader, Val);
 end;
 
-function TLapeCompiler.addDelayedCode(ACode: lpString; AFileName: lpString = ''; AfterCompilation: Boolean = True; IsGlobal: Boolean = True): TLapeTree_Base;
+function TLapeCompiler.addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base;
 var
-  Index: Integer;
   OldState: TLapeParseState;
 begin
   if (AFileName = '') then
-    AFileName := '!addDelayedCode::' + Tokenizer.FileName;
+    AFileName := '!addCode::' + Tokenizer.FileName;
 
-  Index := FDelayedTree.Statements.Count;
   OldState := getTempTokenizerState(ACode, AFileName);
 
   try
     Result := ParseFile();
     CheckAfterCompile();
 
-    addDelayedExpression(Result);
-    FDelayedTree.OverrideDelayGlobal(AfterCompilation, IsGlobal, Index, -1);
+    addNode(Result);
   finally
     resetTokenizerState(OldState);
   end;
