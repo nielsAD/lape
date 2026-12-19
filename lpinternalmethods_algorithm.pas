@@ -94,7 +94,7 @@ type
   protected
     FMethod: lpString;
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
 
     function resType: TLapeType; override;
     function Compile(var Offset: Integer): TResVar; override;
@@ -102,12 +102,12 @@ type
 
   TLapeTree_InternalMethod_ArraySymDifference = class(TLapeTree_InternalMethod_ArrayDifference)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
   end;
 
   TLapeTree_InternalMethod_ArrayIntersection = class(TLapeTree_InternalMethod_ArrayDifference)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
   end;
 
 implementation
@@ -179,7 +179,7 @@ var
       ArrayPtr := ArrayVar;
       ArrayPtr.VarType := FCompiler.getBaseType(ltPointer);
     end else
-      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, Result, ArrayVar, NullResVar, [], Offset, @_DocPos); // ltStaticArray
+      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, Result, ArrayVar, NullResVar, [], Offset, DocPos); // ltStaticArray
 
     Len := TLapeTree_InternalMethod_Length.Create(Self);
     Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
@@ -736,7 +736,7 @@ begin
   Result := inherited;
 end;
 
-constructor TLapeTree_InternalMethod_ArrayDifference.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_ArrayDifference.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 
@@ -775,14 +775,14 @@ begin
   Result := inherited;
 end;
 
-constructor TLapeTree_InternalMethod_ArraySymDifference.Create( ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_ArraySymDifference.Create( ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 
   FMethod := '_ArraySymDifference';
 end;
 
-constructor TLapeTree_InternalMethod_ArrayIntersection.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_ArrayIntersection.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 

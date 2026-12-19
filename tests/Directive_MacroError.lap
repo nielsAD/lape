@@ -1,4 +1,4 @@
-{$define bad:=1 + 'a'}
+{$define bad:=Int32(1) + 'a'}
 
 var
   X: Int32;

@@ -32,7 +32,7 @@ type
   public
     FreeFieldMap: Boolean;
 
-    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''); reintroduce; virtual;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
     destructor Destroy; override;
 
@@ -42,15 +42,15 @@ type
 
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
     function VarToString(AVar: Pointer): lpString; override;
-    function NewGlobalVar(AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
+    function NewGlobalVar(AName: lpString = ''): TLapeGlobalVar; virtual;
 
     function HasChild(AName: lpString): Boolean; override;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar; override;
-    procedure Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean = True; Pos: PDocPos = nil); override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
+    procedure Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean; const Pos: TDocPos); override;
 
     property FieldMap: TRecordFieldMap read FFieldMap;
     property Alignment: UInt16 read FAlignment;
@@ -60,7 +60,7 @@ type
   protected
     function getAsString: lpString; override;
   public
-    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''); override;
     procedure addField(FieldType: TLapeType; AName: lpString; AAlignment: UInt16 = 1); override;
   end;
 
@@ -108,11 +108,11 @@ begin
   end;
 end;
 
-constructor TLapeType_Record.Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Record.Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = '');
 const
   InvalidRec: TRecordField = (Offset: Word(-1); FieldType: nil);
 begin
-  inherited Create(ltRecord, ACompiler, AName, ADocPos);
+  inherited Create(ltRecord, ACompiler, AName);
 
   FSize := 0;
   FreeFieldMap := (AFieldMap = nil);
@@ -247,11 +247,11 @@ type
 begin
   if DeepCopy then
   begin
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Name, @_DocPos);
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Name);
     TLapeType_Record(Result).FieldMap.ImportFromArrays(FFieldMap.ExportToArrays());
   end
   else
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FFieldMap, Name, @_DocPos);
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FFieldMap, Name);
 
   with TLapeType_Record(Result) do
   begin
@@ -264,9 +264,9 @@ begin
   end;
 end;
 
-function TLapeType_Record.NewGlobalVar(AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Record.NewGlobalVar(AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVarP(nil, AName, ADocPos);
+  Result := NewGlobalVarP(nil, AName);
 end;
 
 function TLapeType_Record.HasChild(AName: lpString): Boolean;
@@ -382,7 +382,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Record.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar;
+function TLapeType_Record.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
 var
   i: Integer;
   LoopOffset: array of Integer;
@@ -420,10 +420,10 @@ begin
       begin
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
         tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
-        FCompiler.setArg(tmpVar, 0, Right, True, Offset, @Self._DocPos);
-        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, @Self._DocPos);
-        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
-        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, 0, Right, True, Offset, Self.DocPos);
+        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Offset, Self.DocPos);
+        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, Self.DocPos);
+        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, Self.DocPos);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -459,9 +459,9 @@ begin
 
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
         tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
-        FCompiler.setArg(tmpVar, 0, Left, True, Offset, @Self._DocPos);
-        FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Offset, @Self._DocPos);
-        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, @Self._DocPos);
+        FCompiler.setArg(tmpVar, 0, Left, True, Offset, Self.DocPos);
+        FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Offset, Self.DocPos);
+        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Offset, Self.DocPos);
 
         //Result := NullResVar;
         //Result.VarType := Compiler.getBaseType(ltBoolean);
@@ -470,9 +470,9 @@ begin
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
         Dest := NullResVar;
 
-        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, @Self._DocPos);
+        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Offset, Self.DocPos);
         if (op = op_cmp_NotEqual) then
-          FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
+          FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, Self.DocPos);
       end;
     end
     else
@@ -502,13 +502,13 @@ begin
         FCompiler.Emitter._JmpRIfNot(Offset - LoopOffset[i], Result, LoopOffset[i], Pos);
 
       if (op = op_cmp_NotEqual) then
-        FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, @Self._DocPos);
+        FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Offset, Self.DocPos);
     end
   else
     Result := inherited;
 end;
 
-procedure TLapeType_Record.Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean = True; Pos: PDocPos = nil);
+procedure TLapeType_Record.Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean; const Pos: TDocPos);
 var
   i: Integer;
   FieldVar: TResVar;
@@ -555,7 +555,7 @@ begin
   Result := inherited;
 end;
 
-constructor TLapeType_Union.Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Union.Create(ACompiler: TLapeCompilerBase; AFieldMap: TRecordFieldMap; AName: lpString = '');
 begin
   inherited;
   FBaseType := ltUnion;

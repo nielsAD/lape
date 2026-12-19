@@ -29,7 +29,7 @@ type
   public
     FreeFieldMap: Boolean;
 
-    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap = nil; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce;
+    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap = nil; AName: lpString = ''); reintroduce;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
     destructor Destroy; override;
 
@@ -42,7 +42,7 @@ type
     function HasChild(AName: lpString): Boolean; override;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
     function EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
 
     procedure addArrayHelpers; override;
@@ -96,11 +96,11 @@ begin
   Result := inherited;
 end;
 
-constructor TLapeType_Object.Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap; AName: lpString; ADocPos: PDocPos);
+constructor TLapeType_Object.Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap; AName: lpString);
 const
   InvalidRec: TObjectField = (Offset: Word(-1); FieldType: nil);
 begin
-  inherited Create(ACompiler.getBaseType(ltUInt8), ACompiler, AName, ADocPos);
+  inherited Create(ACompiler.getBaseType(ltUInt8), ACompiler, AName);
 
   FreeFieldMap := (AFieldMap = nil);
   if (AFieldMap = nil) then
@@ -204,7 +204,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Object.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos): TResVar;
+function TLapeType_Object.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
 var
   Field: TObjectField;
 begin

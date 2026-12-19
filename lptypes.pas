@@ -95,6 +95,12 @@ type
   TDocPos = record
     Line, Col: UInt32;
     FileName: lpString;
+
+    class function Create(ALine, ACol: UInt32; const AFileName: lpString): TDocPos; static;
+    class function CreateInternal(const AName: lpString): TDocPos; static;
+
+    function isEmpty: Boolean; inline;
+    function isInternal: Boolean; inline;
   end;
 
   TLapeRange = record
@@ -492,15 +498,15 @@ type
     FNameHash: UInt32;
 
     FHints: TLapeDeclarationHints;
+    FDocPos: TDocPos;
 
     function getDocPos: TDocPos; override;
     procedure setList(AList: TLapeDeclarationList); virtual;
     procedure setName(const AName: lpString); virtual;
   public
-    _DocPos: TDocPos;
     Used: EDeclarationUsed;
 
-    constructor Create(AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); reintroduce; virtual;
+    constructor Create(AName: lpString = ''; AList: TLapeDeclarationList = nil); reintroduce; virtual;
     destructor Destroy; override;
 
     procedure AddHint(Typ: ELapeDeclarationHint; Msg: lpString = ''); virtual;
@@ -511,6 +517,7 @@ type
 
     property DeclarationList: TLapeDeclarationList read FList write setList;
     property Name: lpString read FName write setName;
+    property DocPos: TDocPos read FDocPos write FDocPos;
     property NameHash: UInt32 read FNameHash;
     property Hints: TLapeDeclarationHints read FHints;
   end;
@@ -521,7 +528,7 @@ type
   public
     FreeDecls: Boolean;
 
-    constructor Create(AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil); override;
+    constructor Create(AName: lpString = ''; AList: TLapeDeclarationList = nil); override;
     destructor Destroy; override;
 
     procedure setManagedDecls(ADecls: TLapeDeclarationList; DoManage: Boolean); overload; virtual;
@@ -695,6 +702,29 @@ implementation
 uses
   typinfo, variants, {$IFNDEF FPC}Generics.Defaults,{$ENDIF}
   lpmessages;
+
+class function TDocPos.Create(ALine, ACol: UInt32; const AFileName: lpString): TDocPos;
+begin
+  Result.Line := ALine;
+  Result.Col := ACol;
+  Result.FileName := AFileName;
+end;
+
+// Code added by the host, such as addGlobalFunc, has a file name starting with '!'.
+class function TDocPos.CreateInternal(const AName: lpString): TDocPos;
+begin
+  Result := TDocPos.Create(0, 0, '!' + AName);
+end;
+
+function TDocPos.isEmpty: Boolean;
+begin
+  Result := (Line = 0) or (Col = 0);
+end;
+
+function TDocPos.isInternal: Boolean;
+begin
+  Result := (FileName <> '') and (FileName[1] = '!');
+end;
 
 function LapeHashAlpha(const Str: lpString): UInt32;
 var
@@ -2302,7 +2332,7 @@ end;
 
 function TLapeDeclaration.getDocPos: TDocPos;
 begin
-  Result := _DocPos;
+  Result := FDocPos;
 end;
 
 procedure TLapeDeclaration.setList(AList: TLapeDeclarationList);
@@ -2329,7 +2359,7 @@ begin
   end;
 end;
 
-constructor TLapeDeclaration.Create(AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
+constructor TLapeDeclaration.Create(AName: lpString = ''; AList: TLapeDeclarationList = nil);
 begin
   inherited Create();
 
@@ -2337,10 +2367,6 @@ begin
     Name := AName;
 
   Used := duIgnore;
-  if (ADocPos <> nil) then
-    _DocPos := ADocPos^
-  else
-    _DocPos := NullDocPos;
 
   setList(AList);
 end;
@@ -2387,10 +2413,10 @@ end;
 
 function TLapeDeclaration.HasDocPos: Boolean;
 begin
-  Result := (DocPos.Line <> NullDocPos.Line) and (DocPos.Col <> NullDocPos.Col);
+  Result := not FDocPos.isEmpty();
 end;
 
-constructor TLapeManagingDeclaration.Create(AName: lpString = ''; ADocPos: PDocPos = nil; AList: TLapeDeclarationList = nil);
+constructor TLapeManagingDeclaration.Create(AName: lpString = ''; AList: TLapeDeclarationList = nil);
 begin
   inherited;
   FreeDecls := True;

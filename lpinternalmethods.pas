@@ -16,7 +16,7 @@ uses
 type
   TLapeTree_InternalMethod_Write = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
@@ -27,25 +27,25 @@ type
 
   TLapeTree_InternalMethod_ToStr = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Assert = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_IsScriptMethod = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetExceptionMessage = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
@@ -71,7 +71,7 @@ type
 
   TLapeTree_InternalMethod_New = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function resType: TLapeType; override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
@@ -79,7 +79,7 @@ type
   TLapeTree_InternalMethod_Dispose = class(TLapeTree_InternalMethod)
   public
     FunctionOnly: Boolean;
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
@@ -94,13 +94,13 @@ type
 
   TLapeTree_InternalMethod_Swap = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_SizeOf = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Evaluate: TLapeGlobalVar; override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
@@ -116,7 +116,7 @@ type
 
   TLapeTree_InternalMethod_Low = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function resType: TLapeType; override;
     function Evaluate: TLapeGlobalVar; override;
     function Compile(var Offset: Integer): TResVar; override;
@@ -190,25 +190,25 @@ type
 
   TLapeTree_InternalMethod_Label = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Goto = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Raise = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Objectify = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function resType: TLapeType; override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
@@ -250,36 +250,36 @@ type
 
   TLapeTree_InternalMethod_GetCallerAddress = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetExceptionLocation = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetExceptionLocationStr = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetScriptMethodName = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
   TLapeTree_InternalMethod_GetCallerName = class(TLapeTree_InternalMethod_GetScriptMethodName)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
   end;
 
   TLapeTree_InternalMethod_DumpCallStack = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile(var Offset: Integer): TResVar; override;
   end;
 
@@ -294,7 +294,7 @@ type
 
   TLapeTree_InternalMethod_PType = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos=nil); override;
+    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function resType: TLapeType; override;
     function Compile(var Offset: Integer): TResVar; override;
     function Evaluate: TLapeGlobalVar; override;
@@ -323,7 +323,7 @@ begin
 end;
 
 function CompileInterpreterCall(Node: TLapeTree_DestExprBase; Op: opCode; ResType: TLapeType;
-  Param: TResVar; ParamType: TLapeType; var Offset: Integer; Pos: PDocPos): TResVar;
+  Param: TResVar; ParamType: TLapeType; var Offset: Integer; const Pos: TDocPos): TResVar;
 var
   ParamVar, tmpVar: TResVar;
   ParamOffset: TFrameOffset;
@@ -391,7 +391,7 @@ begin
   if (Branch = nil) then
     LapeException(lpeCannotFallthrough, DocPos);
 
-  Branch.addFallThroughStatement(FCompiler.Emitter._JmpSafeR(0, Offset, @_DocPos), @_DocPos);
+  Branch.addFallThroughStatement(FCompiler.Emitter._JmpSafeR(0, Offset, DocPos), DocPos);
 end;
 
 function TLapeTree_InternalMethod_IndexOf.resType: TLapeType;
@@ -510,7 +510,7 @@ begin
     LapeException(lpeExpectedDynamicArray, DocPos);
 
   Result := _ResVar.New(FCompiler.getTempVar(resType()));
-  FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+  FCompiler.VarToDefault(Result, Offset, Self.DocPos);
 
   with TLapeTree_InternalMethod_IndexOf.Create(Self) do
   try
@@ -591,7 +591,7 @@ begin
   ArrayType := TLapeType_DynArray(ArrayVar.VarType).PType;
 
   Result := _ResVar.New(FCompiler.getTempVar(resType()));
-  FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+  FCompiler.VarToDefault(Result, Offset, Self.DocPos);
 
   Len := TLapeTree_InternalMethod_Length.Create(Self);
   Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
@@ -620,7 +620,7 @@ begin
 
 end;
 
-constructor TLapeTree_InternalMethod_Write.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Write.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 var
   _Write: TLapeGlobalVar;
 begin
@@ -690,7 +690,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_ToStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_ToStr.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltString);
@@ -744,7 +744,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_Assert.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Assert.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create('_Assert', ACompiler, ADocPos);
   FSpecialParam := spForce;
@@ -757,7 +757,7 @@ begin
   Result := inherited;
 end;
 
-constructor TLapeTree_InternalMethod_IsScriptMethod.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_IsScriptMethod.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltBoolean);
@@ -776,10 +776,10 @@ begin
     LapeException(lpeInvalidCondition, DocPos);
 
   // A method variable starts with its code position
-  Result := CompileInterpreterCall(Self, ocIsScriptMethod, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocIsScriptMethod, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, DocPos);
 end;
 
-constructor TLapeTree_InternalMethod_GetExceptionMessage.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetExceptionMessage.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltString);
@@ -806,7 +806,7 @@ begin
   if (not InExceptBlock(Self)) then
     LapeException(lpeOutsideExceptBlock, DocPos);
 
-  Result := CompileInterpreterCall(Self, ocExceptionMessage, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocExceptionMessage, resType(), NullResVar, nil, Offset, DocPos);
 end;
 
 function TLapeTree_InternalMethod_Break.Compile(var Offset: Integer): TResVar;
@@ -857,7 +857,7 @@ begin
   else if (FoundNode = nil) then
     LapeException(lpeCannotBreak, DocPos)
   else
-    FoundNode.addBreakStatement(Offset, @_DocPos);
+    FoundNode.addBreakStatement(Offset, DocPos);
 end;
 
 function TLapeTree_InternalMethod_Continue.Compile(var Offset: Integer): TResVar;
@@ -880,9 +880,9 @@ begin
     begin
       ContinueDepth := AsInteger;
       if (not isConstant) then
-        LapeException(lpeConstantExpected, FParams[0]._DocPos)
+        LapeException(lpeConstantExpected, FParams[0].DocPos)
       else if (ContinueDepth < 1) then
-        LapeException(lpeOutOfTypeRange, FParams[0]._DocPos);
+        LapeException(lpeOutOfTypeRange, FParams[0].DocPos);
     end;
 
   Node := FParent;
@@ -908,7 +908,7 @@ begin
   else if (FoundNode = nil) then
     LapeException(lpeCannotContinue, DocPos)
   else
-      FoundNode.addContinueStatement(Offset, @_DocPos);
+      FoundNode.addContinueStatement(Offset, DocPos);
 end;
 
 function TLapeTree_InternalMethod_Exit.Compile(var Offset: Integer): TResVar;
@@ -952,7 +952,7 @@ begin
       LapeException(lpeJumpOutOfFinally, DocPos);
     if (Node.QueryInterface(ILapeTree_CanExit, FoundNode) = 0) then
       if FoundNode.canExit() then
-        FoundNode.addExitStatement(Offset, @_DocPos)
+        FoundNode.addExitStatement(Offset, DocPos)
       else
         FoundNode := nil;
     Child := Node;
@@ -960,7 +960,7 @@ begin
   end;
 
   if (FoundNode = nil) then
-    FCompiler.Emitter._Halt(Offset, @_DocPos);
+    FCompiler.Emitter._Halt(Offset, DocPos);
 end;
 
 function TLapeTree_InternalMethod_Halt.Compile(var Offset: Integer): TResVar;
@@ -969,10 +969,10 @@ begin
   if (FParams.Count <> 0) then
     LapeException(lpeTooMuchParameters, DocPos);
 
-  FCompiler.Emitter._Halt(Offset, @_DocPos);
+  FCompiler.Emitter._Halt(Offset, DocPos);
 end;
 
-constructor TLapeTree_InternalMethod_New.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_New.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FSpecialParam := spTypeThenParams;
@@ -1077,7 +1077,7 @@ begin
       else
         VarType := TLapeType_Pointer(VarType).PType
     else
-      LapeException(lpeImpossible, _DocPos);
+      LapeException(lpeImpossible, DocPos);
 
   if (VarType = nil) or (not Param.Writeable) then
     LapeException(lpeVariableExpected, [FParams[0], Self]);
@@ -1092,7 +1092,7 @@ begin
       TLapeTree_Invoke(Right).addParam(TLapeTree_Integer.Create(VarType.Size, Self.FParams[0]));
     end
     else
-      Right := TLapeTree_GlobalVar.Create(VarType.NewGlobalVarP(), Self.FParams[0]);
+      Right := TLapeTree_GlobalVar.Create(VarType.NewGlobalVarP(nil, ''), Self.FParams[0]);
 
     Compile(Offset);
   finally
@@ -1101,7 +1101,7 @@ begin
 
 end;
 
-constructor TLapeTree_InternalMethod_Dispose.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Dispose.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FSpecialParam := spForce;
@@ -1131,7 +1131,7 @@ begin
       else
         VarType := TLapeType_Pointer(VarType).PType
     else
-      LapeException(lpeImpossible, _DocPos);
+      LapeException(lpeImpossible, DocPos);
 
   if ((VarType = nil) and (not IsPointer)) or (not Param.Writeable) then
     LapeException(lpeVariableExpected, [FParams[0], Self]);
@@ -1165,7 +1165,7 @@ begin
         Free();
       end
     else if (_Dispose = nil) then
-      FCompiler.VarToDefault(Param, Offset, @_DocPos);
+      FCompiler.VarToDefault(Param, Offset, DocPos);
 
 end;
 
@@ -1212,7 +1212,7 @@ begin
     else
       ParamType := TLapeType_Type(ParamType).TType;
 
-    FRes := TLapeGlobalVar(FCompiler.addManagedDecl(ParamType.NewGlobalVarP()));
+    FRes := TLapeGlobalVar(FCompiler.addManagedDecl(ParamType.NewGlobalVarP(nil, '')));
   end;
   Result := inherited;
 end;
@@ -1254,14 +1254,14 @@ begin
   with TLapeTree_Operator.Create(op_Assign, Self) do
   try
     Left := TLapeTree_ResVar.Create(Result, Self.FParams[0]);
-    Right := TLapeTree_GlobalVar.Create(Result.VarType.NewGlobalVarP(), Self);
+    Right := TLapeTree_GlobalVar.Create(Result.VarType.NewGlobalVarP(nil, ''), Self);
     Compile(Offset);
   finally
     Free();
   end;
 end;
 
-constructor TLapeTree_InternalMethod_Swap.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Swap.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create('_Swap', ACompiler, ADocPos);
 end;
@@ -1293,7 +1293,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_SizeOf.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_SizeOf.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FConstant := bTrue;
@@ -1367,9 +1367,9 @@ begin
     if (FParams.Count <> 1) or isEmpty(FParams[0]) then
       LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-    Cast := TLapeTree_Cast.Create(FCompiler);
+    Cast := TLapeTree_Cast.Create(Self);
     try
-      Cast.CastTo := TLapeTree_VarType.Create(resType(), FCompiler);
+      Cast.CastTo := TLapeTree_VarType.Create(resType(), Self);
       Cast.Param := FParams[0];
 
       FRes := Cast.Evaluate();
@@ -1390,7 +1390,7 @@ begin
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
   Param := FParams[0].Compile(Offset);
 
-  Cast := TLapeTree_Cast.Create(FCompiler);
+  Cast := TLapeTree_Cast.Create(Self);
   try
     Cast.Dest := FDest;
     Cast.CastTo := TLapeTree_VarType.Create(resType(), Self);
@@ -1403,7 +1403,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_Low.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Low.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FConstant := bTrue;
@@ -1546,9 +1546,9 @@ begin
     FCompiler.getDestVar(FDest, Result, op_Unknown);
 
     if (Param.VarType.BaseType in LapeStringTypes) then
-      FCompiler.Emitter._Eval(getEvalProc_StringHigh(), Result, Param, Param, Offset, @Self._DocPos)
+      FCompiler.Emitter._Eval(getEvalProc_StringHigh(), Result, Param, Param, Offset, Self.DocPos)
     else
-      FCompiler.Emitter._Eval(getEvalProc_DynArrayHigh(), Result, Param, Param, Offset, @Self._DocPos);
+      FCompiler.Emitter._Eval(getEvalProc_DynArrayHigh(), Result, Param, Param, Offset, Self.DocPos);
   end;
 end;
 
@@ -1671,9 +1671,9 @@ begin
         FCompiler.getDestVar(FDest, Result, op_Unknown);
 
         if (Param.VarType.BaseType in LapeStringTypes) then
-          FCompiler.Emitter._Eval(getEvalProc_StringLength(), Result, Param, Param, Offset, @Self._DocPos)
+          FCompiler.Emitter._Eval(getEvalProc_StringLength(), Result, Param, Param, Offset, Self.DocPos)
         else
-          FCompiler.Emitter._Eval(getEvalProc_DynArrayLength(), Result, Param, Param, Offset, @Self._DocPos);
+          FCompiler.Emitter._Eval(getEvalProc_DynArrayLength(), Result, Param, Param, Offset, Self.DocPos);
       end;
 
      else
@@ -1762,7 +1762,7 @@ begin
     begin
       Param.VarType := tmpType;
       Counter := FCompiler.getTempVar(ltSizeInt);
-      tmpVar := Counter.VarType.Eval(op_Assign, tmpVar, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), [], Offset, @_DocPos);
+      tmpVar := Counter.VarType.Eval(op_Assign, tmpVar, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), [], Offset, DocPos);
 
       with TLapeTree_For.Create(Self) do
       try
@@ -1872,7 +1872,7 @@ begin
         begin
           if not isEmpty(Start) then
           begin
-            TLapeType_StaticArray(ParRes.VarType).RangeCheck(ParRes, StartRes, [lefRangeCheck], Offset);
+            TLapeType_StaticArray(ParRes.VarType).RangeCheck(ParRes, StartRes, [lefRangeCheck], Offset, DocPos);
 
             Lo := TLapeTree_InternalMethod_Low.Create(Self);
             Lo.AddParam(TLapeTree_ResVar.Create(ParRes, Self.FParams[0]));
@@ -1897,7 +1897,7 @@ begin
     end;
 
     Result := _ResVar.New(FCompiler.getTempVar(resType()));
-    FCompiler.VarToDefault(Result, Offset, @Self._DocPos);
+    FCompiler.VarToDefault(Result, Offset, Self.DocPos);
 
     with TLapeTree_Invoke.Create(_ArrayCopy, Self) do
     try
@@ -2169,7 +2169,7 @@ begin
       ResultType := VarParam.VarType;
       VarParam := FCompiler.getBaseType(VarParam.VarType.BaseIntType).NewGlobalVarP(VarParam.Ptr);
 
-      with TLapeTree_Cast.Create(FCompiler) do
+      with TLapeTree_Cast.Create(Self) do
       try
         CastTo := TLapeTree_VarType.Create(ResultType, Self);
         Param := TLapeTree_Operator.Create(op_Plus, Self);
@@ -2230,7 +2230,7 @@ begin
       ResultType := VarParam.VarType;
       VarParam.VarType := FCompiler.getBaseType(VarParam.VarType.BaseIntType);
 
-      with TLapeTree_Cast.Create(FCompiler) do
+      with TLapeTree_Cast.Create(Self) do
       try
         Dest := Self.FDest;
         CastTo := TLapeTree_VarType.Create(ResultType, Self);
@@ -2418,7 +2418,7 @@ begin
   Result := False;
 end;
 
-constructor TLapeTree_InternalMethod_Label.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Label.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FSpecialParam := spForce;
@@ -2463,7 +2463,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_Goto.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Goto.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FSpecialParam := spForce;
@@ -2485,12 +2485,12 @@ begin
     LapeException(lpeInvalidLabel, [FParams[0]]);
 
   ResVar := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('ConstPointer')));
-  ResVar := ResVar.VarType.Eval(op_Assign, tmpVar, ResVar, Param, [], Offset, @_DocPos);
-  FCompiler.Emitter._JmpVar(VarOffset(ResVar), Offset, @_DocPos);
+  ResVar := ResVar.VarType.Eval(op_Assign, tmpVar, ResVar, Param, [], Offset, DocPos);
+  FCompiler.Emitter._JmpVar(VarOffset(ResVar), Offset, DocPos);
 
 end;
 
-constructor TLapeTree_InternalMethod_Raise.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_Raise.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FSpecialParam := spForce;
@@ -2506,13 +2506,13 @@ begin
   if (FParams.Count = 0) then
   begin
     if (not InExceptBlock(Self)) then
-      LapeException(lpeOutsideExceptBlock, _DocPos);
+      LapeException(lpeOutsideExceptBlock, DocPos);
 
-    FCompiler.Emitter._ReRaiseException(Offset, @_DocPos);
+    FCompiler.Emitter._ReRaiseException(Offset, DocPos);
   end else
   begin
     if (FParams.Count > 2) then
-      LapeException(lpeTooMuchParameters, _DocPos);
+      LapeException(lpeTooMuchParameters, DocPos);
 
     Invoke := TLapeTree_Invoke.Create('RaiseException', Self);
     Invoke.Parent := Self;
@@ -2529,7 +2529,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_Objectify.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_Objectify.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
 
@@ -2599,7 +2599,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_GetCallerAddress.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetCallerAddress.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltPointer);
@@ -2607,17 +2607,17 @@ end;
 
 function TLapeTree_InternalMethod_GetCallerAddress.Compile(var Offset: Integer): TResVar;
 begin
-  Result := CompileInterpreterCall(Self, ocCallerAddress, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocCallerAddress, resType(), NullResVar, nil, Offset, DocPos);
 end;
 
-constructor TLapeTree_InternalMethod_GetCallerName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetCallerName.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
 
   addParam(TLapeTree_InternalMethod_GetCallerAddress.Create(Self));
 end;
 
-constructor TLapeTree_InternalMethod_GetExceptionLocation.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetExceptionLocation.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltPointer);
@@ -2628,10 +2628,10 @@ begin
   if (not InExceptBlock(Self)) then
     LapeException(lpeOutsideExceptBlock, DocPos);
 
-  Result := CompileInterpreterCall(Self, ocExceptionLocation, resType(), NullResVar, nil, Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocExceptionLocation, resType(), NullResVar, nil, Offset, DocPos);
 end;
 
-constructor TLapeTree_InternalMethod_GetExceptionLocationStr.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetExceptionLocationStr.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltString);
@@ -2649,7 +2649,7 @@ begin
   end;
 end;
 
-constructor TLapeTree_InternalMethod_GetScriptMethodName.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_GetScriptMethodName.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltShortString);
@@ -2667,10 +2667,10 @@ begin
   if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltScriptMethod, ltPointer])) then
     LapeException(lpeInvalidCondition, DocPos);
 
-  Result := CompileInterpreterCall(Self, ocScriptMethodName, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocScriptMethodName, resType(), Param, FCompiler.getBaseType(ltPointer), Offset, DocPos);
 end;
 
-constructor TLapeTree_InternalMethod_DumpCallStack.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos = nil);
+constructor TLapeTree_InternalMethod_DumpCallStack.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
   FResType := ACompiler.getBaseType(ltString);
@@ -2695,11 +2695,11 @@ begin
       LapeExceptionFmt(lpeExpected, ['Integer'], DocPos);
 
     OffsetVar := _ResVar.New(FCompiler.getTempVar(ltInt32));
-    OffsetVar := OffsetVar.VarType.Eval(op_Assign, TempVar, OffsetVar, ParamVar, [], Offset);
+    OffsetVar := OffsetVar.VarType.Eval(op_Assign, TempVar, OffsetVar, ParamVar, [], Offset, DocPos);
 
   end;
 
-  Result := CompileInterpreterCall(Self, ocCallStack, resType(), OffsetVar, FCompiler.getBaseType(ltInt32), Offset, @_DocPos);
+  Result := CompileInterpreterCall(Self, ocCallStack, resType(), OffsetVar, FCompiler.getBaseType(ltInt32), Offset, DocPos);
 end;
 
 procedure TLapeTree_InternalMethod_DeepCopy.ClearCache;
@@ -2836,7 +2836,7 @@ begin
       LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
     Param := FParams[0].Evaluate();
-    FRes := TLapeGlobalVar(FCompiler.addManagedDecl(resType().NewGlobalVarP()));
+    FRes := TLapeGlobalVar(FCompiler.addManagedDecl(resType().NewGlobalVarP(nil, '')));
 
     DoCopy(Param, FRes);
   end;
@@ -2850,7 +2850,7 @@ begin
   LapeException(lpeCannotEvalRunTime, DocPos); // todo and expose to scripts
 end;
 
-constructor TLapeTree_InternalMethod_PType.Create(ACompiler: TLapeCompilerBase; ADocPos: PDocPos);
+constructor TLapeTree_InternalMethod_PType.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
   FConstant := bTrue;

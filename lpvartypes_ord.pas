@@ -20,64 +20,64 @@ type
   protected type
     PType = ^_Type;
   var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
   end;
 
   {$IFDEF FPC}generic{$ENDIF} TLapeType_Float<_Type> = class(TLapeType)
   protected type
     PType = ^_Type;
   var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
   end;
 
   {$IFDEF FPC}generic{$ENDIF} TLapeType_Char<_Type> = class(TLapeType)
   protected type
     PType = ^_Type;
   var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
   end;
 
   TLapeType_UInt8 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt8>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Int8 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int8>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_UInt16 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt16>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Int16 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int16>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_UInt32 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt32>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Int32 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int32>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_UInt64 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt64>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Int64 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int64>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_Single = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Single>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Double = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Double>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_Currency = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Currency>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   {$IFNDEF Lape_NoExtended}
   TLapeType_Extended = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Extended>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   {$ENDIF}
 
   TLapeType_AnsiChar = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Char<AnsiChar>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   TLapeType_WideChar = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Char<WideChar>)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_Variant = class(TLapeType)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
-    function NewGlobalVar(Val: Variant; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
+    function NewGlobalVar(Val: Variant; AName: lpString = ''): TLapeGlobalVar; virtual;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
   end;
 
   TLapeType_SubRange = class(TLapeType)
@@ -89,7 +89,7 @@ type
     function getAsString: lpString; override;
     function getAsArray: TLapeGlobalVar; virtual;
   public
-    constructor Create(ARange: TLapeRange; ACompiler: TLapeCompilerBase; AVarType: TLapeType; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    constructor Create(ARange: TLapeRange; ACompiler: TLapeCompilerBase; AVarType: TLapeType; AName: lpString = ''); reintroduce; virtual;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
 
     procedure ClearCache; override;
@@ -100,8 +100,8 @@ type
     function VarLo(AVar: Pointer = nil): TLapeGlobalVar; override;
     function VarHi(AVar: Pointer = nil): TLapeGlobalVar; override;
 
-    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar; virtual;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     property Range: TLapeRange read FRange;
     property VarType: TLapeType read FVarType;
@@ -121,7 +121,7 @@ type
     function getAsArray: TLapeGlobalVar; override;
   public
     FreeMemberMap: Boolean;
-    constructor Create(ACompiler: TLapeCompilerBase; AMemberMap: TEnumMap; AScoped: Boolean; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AMemberMap: TEnumMap; AScoped: Boolean; AName: lpString = ''); reintroduce; virtual;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
     destructor Destroy; override;
 
@@ -135,12 +135,12 @@ type
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
     function VarToString(AVar: Pointer): lpString; override;
 
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     function EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
 
     property MemberMap: TEnumMap read FMemberMap;
     property Scoped: Boolean read FScoped;
@@ -149,33 +149,33 @@ type
   end;
 
   TLapeType_Boolean = class(TLapeType_Enum)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
 
-    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar; override;
     function EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean; override;
   end;
 
   TLapeType_Bool = class(TLapeType_SubRange)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
     destructor Destroy; override;
 
-    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; override;
+    function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar; override;
 
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_ByteBool = class(TLapeType_Bool)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_WordBool = class(TLapeType_Bool)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_LongBool = class(TLapeType_Bool)
-    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual; end;
+    public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_Set = class(TLapeType)
   protected
@@ -185,13 +185,13 @@ type
     function getAsValue: TLapeGlobalVar; override;
     procedure setName(const AName: lpString); override;
   public
-    constructor Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil); reintroduce; virtual;
+    constructor Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
 
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
     function VarToString(AVar: Pointer): lpString; override;
 
-    function NewGlobalVar(Values: array of UInt8; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar; virtual;
+    function NewGlobalVar(Values: array of UInt8; AName: lpString = ''): TLapeGlobalVar; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
 
     property Range: TLapeType_SubRange read FRange;
@@ -204,13 +204,13 @@ uses
   Variants,
   lptokenizer, lpeval, lpmessages, lpvartypes_array;
 
-function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVarP(nil, AName, ADocPos);
+  Result := NewGlobalVarP(nil, AName);
   PType(Result.Ptr)^ := Val;
 end;
 
-function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 {$IFNDEF FPC}
 var
   i64: Int64;
@@ -221,47 +221,47 @@ begin
   if {(Length(Str) > 1) and (Str[1] <> '-')} (BaseType in LapeUnsignedIntegerTypes) then
   begin
     {$IFDEF FPC}
-    Result := NewGlobalVar(StrToUInt64(string(Str)), AName, ADocPos);
+    Result := NewGlobalVar(StrToUInt64(string(Str)), AName);
     {$ELSE}
     ui64 := StrToUInt64(string(Str)); t := @ui64;
-    Result := NewGlobalVar(t^ , AName, ADocPos);
+    Result := NewGlobalVar(t^ , AName);
     {$ENDIF}
   end
   else
   begin
     {$IFDEF FPC}
-    Result := NewGlobalVar(StrToInt64(string(Str)), AName, ADocPos);
+    Result := NewGlobalVar(StrToInt64(string(Str)), AName);
     {$ELSE}
     i64 := StrToInt64(string(Str)); t := @i64;
-    Result := NewGlobalVar(t^ , AName, ADocPos);
+    Result := NewGlobalVar(t^ , AName);
     {$ENDIF}
   end;
 end;
 
-function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVarP(nil, AName, ADocPos);
+  Result := NewGlobalVarP(nil, AName);
   PType(Result.Ptr)^ := Val;
 end;
 
-function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 {$IFNDEF FPC}var a: Extended; b: PType;{$ENDIF}
 begin
   {$IFDEF FPC}
-  Result := NewGlobalVar(StrToFloatDot(string(Str)), AName, ADocPos);
+  Result := NewGlobalVar(StrToFloatDot(string(Str)), AName);
   {$ELSE}
   a := StrToFloatDot(string(Str)); b := @a;
-  Result := NewGlobalVar(b^ , AName, ADocPos);
+  Result := NewGlobalVar(b^ , AName);
   {$ENDIF}
 end;
 
-function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVarP(nil, AName, ADocPos);
+  Result := NewGlobalVarP(nil, AName);
   PType(Result.Ptr)^ := Val;
 end;
 
-function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 {$IFNDEF FPC}var a: WideChar; b: PType;{$ENDIF}
 var
   c: Integer;
@@ -271,7 +271,7 @@ begin
       if (Str[1] = '#') then
         Delete(Str, 1, 1);
       c := StrToInt(string(Str));
-      Result := NewGlobalVarP(nil, AName, ADocPos);
+      Result := NewGlobalVarP(nil, AName);
       case Size of
         SizeOf(UInt8):  PUInt8(Result.Ptr)^ := c;
         SizeOf(UInt16): PUInt16(Result.Ptr)^ := c;
@@ -283,99 +283,99 @@ begin
     end;
 
   {$IFDEF FPC}
-  Result := NewGlobalVar(_Type(Str[1]), AName, ADocPos);
+  Result := NewGlobalVar(_Type(Str[1]), AName);
   {$ELSE}
   a := Str[1]; b := @a;
-  Result := NewGlobalVar(b^, AName, ADocPos);
+  Result := NewGlobalVar(b^, AName);
   {$ENDIF}
 end;
 
-constructor TLapeType_UInt8.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_UInt8.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltUInt8, ACompiler, AName, ADocPos);
+  inherited Create(ltUInt8, ACompiler, AName);
 end;
 
-constructor TLapeType_Int8.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Int8.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltInt8, ACompiler, AName, ADocPos);
+  inherited Create(ltInt8, ACompiler, AName);
 end;
 
-constructor TLapeType_UInt16.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_UInt16.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltUInt16, ACompiler, AName, ADocPos);
+  inherited Create(ltUInt16, ACompiler, AName);
 end;
 
-constructor TLapeType_Int16.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Int16.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltInt16, ACompiler, AName, ADocPos);
+  inherited Create(ltInt16, ACompiler, AName);
 end;
 
-constructor TLapeType_UInt32.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_UInt32.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltUInt32, ACompiler, AName, ADocPos);
+  inherited Create(ltUInt32, ACompiler, AName);
 end;
 
-constructor TLapeType_Int32.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Int32.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltInt32, ACompiler, AName, ADocPos);
+  inherited Create(ltInt32, ACompiler, AName);
 end;
 
-constructor TLapeType_UInt64.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_UInt64.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltUInt64, ACompiler, AName, ADocPos);
+  inherited Create(ltUInt64, ACompiler, AName);
 end;
 
-constructor TLapeType_Int64.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Int64.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltInt64, ACompiler, AName, ADocPos);
+  inherited Create(ltInt64, ACompiler, AName);
 end;
 
-constructor TLapeType_Single.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Single.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltSingle, ACompiler, AName, ADocPos);
+  inherited Create(ltSingle, ACompiler, AName);
 end;
 
-constructor TLapeType_Double.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Double.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltDouble, ACompiler, AName, ADocPos);
+  inherited Create(ltDouble, ACompiler, AName);
 end;
 
-constructor TLapeType_Currency.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Currency.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltCurrency, ACompiler, AName, ADocPos);
+  inherited Create(ltCurrency, ACompiler, AName);
 end;
 
 {$IFNDEF Lape_NoExtended}
-constructor TLapeType_Extended.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Extended.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltExtended, ACompiler, AName, ADocPos);
+  inherited Create(ltExtended, ACompiler, AName);
 end;
 {$ENDIF}
 
-constructor TLapeType_AnsiChar.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_AnsiChar.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltAnsiChar, ACompiler, AName, ADocPos);
+  inherited Create(ltAnsiChar, ACompiler, AName);
 end;
 
-constructor TLapeType_WideChar.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_WideChar.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltWideChar, ACompiler, AName, ADocPos);
+  inherited Create(ltWideChar, ACompiler, AName);
 end;
 
-constructor TLapeType_Variant.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Variant.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ltVariant, ACompiler, AName, ADocPos);
+  inherited Create(ltVariant, ACompiler, AName);
 end;
 
-function TLapeType_Variant.NewGlobalVar(Val: Variant; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Variant.NewGlobalVar(Val: Variant; AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVarP(nil, AName, ADocPos);
+  Result := NewGlobalVarP(nil, AName);
   PVariant(Result.Ptr)^ := Val;
 end;
 
-function TLapeType_Variant.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Variant.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 begin
-  Result := NewGlobalVar(Str, AName, ADocPos);
+  Result := NewGlobalVar(Str, AName);
 end;
 
 procedure TLapeType_SubRange.ClearCache;
@@ -406,7 +406,7 @@ begin
   begin
     with TLapeType_DynArray(FCompiler.addManagedType(TLapeType_DynArray.Create(FVarType, FCompiler))) do
     begin
-      FAsArray := TLapeGlobalVar(FCompiler.addManagedDecl(NewGlobalVarP()));
+      FAsArray := TLapeGlobalVar(FCompiler.addManagedDecl(NewGlobalVarP(nil)));
 
       VarSetLength(FAsArray, (FRange.Hi - FRange.Lo) + 1);
     end;
@@ -435,9 +435,9 @@ begin
   Result := FAsArray;
 end;
 
-constructor TLapeType_SubRange.Create(ARange: TLapeRange; ACompiler: TLapeCompilerBase; AVarType: TLapeType; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_SubRange.Create(ARange: TLapeRange; ACompiler: TLapeCompilerBase; AVarType: TLapeType; AName: lpString = '');
 begin
-  inherited Create(ltUnknown, ACompiler, AName, ADocPos);
+  inherited Create(ltUnknown, ACompiler, AName);
   if (AVarType <> nil) then
     FBaseType := AVarType.BaseType;
   FRange := ARange;
@@ -485,7 +485,7 @@ function TLapeType_SubRange.CreateCopy(DeepCopy: Boolean = False): TLapeType;
 type
   TLapeClassType = class of TLapeType_SubRange;
 begin
-  Result := TLapeClassType(Self.ClassType).Create(FRange, FCompiler, FVarType, Name, @_DocPos);
+  Result := TLapeClassType(Self.ClassType).Create(FRange, FCompiler, FVarType, Name);
   with TLapeType_SubRange(Result) do
   begin
     inheritManagedDecls(Self, not DeepCopy);
@@ -495,7 +495,7 @@ begin
   end;
 end;
 
-function TLapeType_SubRange.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_SubRange.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar;
 begin
   if (Value < FRange.Lo) or (Value > FRange.Hi) then
     LapeExceptionFmt(lpeOutOfTypeRange1, [Value, FRange.Lo, FRange.Hi]);
@@ -513,11 +513,11 @@ begin
   end;
 end;
 
-function TLapeType_SubRange.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_SubRange.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 begin
   with FVarType.NewGlobalVarStr(Str) do
   try
-    Result := NewGlobalVar(AsInteger, AName, ADocPos);
+    Result := NewGlobalVar(AsInteger, AName);
   finally
     Free();
   end;
@@ -547,7 +547,7 @@ end;
 function TLapeType_Enum.getAsValue: TLapeGlobalVar;
 begin
   if (FAsValue = nil) then
-    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_TypeEnum.Create(Self, FCompiler)).NewGlobalVarP()));
+    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_TypeEnum.Create(Self, FCompiler)).NewGlobalVarP(nil)));
   Result := FAsValue;
 end;
 
@@ -565,7 +565,7 @@ begin
 
     with TLapeType_DynArray(FCompiler.addManagedType(TLapeType_DynArray.Create(Self, FCompiler))) do
     begin
-      FAsArray := TLapeGlobalVar(FCompiler.addManagedDecl(NewGlobalVarP()));
+      FAsArray := TLapeGlobalVar(FCompiler.addManagedDecl(NewGlobalVarP(nil)));
 
       VarSetLength(FAsArray, FMemberMap.Count - FGapCount);
     end;
@@ -606,9 +606,9 @@ begin
   Result := FAsArray;
 end;
 
-constructor TLapeType_Enum.Create(ACompiler: TLapeCompilerBase; AMemberMap: TEnumMap; AScoped: Boolean; AName: lpString; ADocPos: PDocPos);
+constructor TLapeType_Enum.Create(ACompiler: TLapeCompilerBase; AMemberMap: TEnumMap; AScoped: Boolean; AName: lpString);
 begin
-  inherited Create(NullRange, ACompiler, nil, AName, ADocPos);
+  inherited Create(NullRange, ACompiler, nil, AName);
   FBaseType := ltLargeEnum;
   FVarType := nil;
 
@@ -746,11 +746,11 @@ type
 begin
   if DeepCopy then
   begin
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Scoped, Name, @_DocPos);
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Scoped, Name);
     TLapeType_Enum(Result).MemberMap.Assign(FMemberMap);
   end
   else
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FMemberMap, Scoped, Name, @_DocPos);
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FMemberMap, Scoped, Name);
 
   with TLapeType_Enum(Result) do
   begin
@@ -764,12 +764,12 @@ begin
   end;
 end;
 
-function TLapeType_Enum.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Enum.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
 begin
   if (Str <> '') and (AnsiChar(Str[1]) in ['-', '0'..'9']) then
-    Result := NewGlobalVar(StrToInt64(string(Str)), AName, ADocPos)
+    Result := NewGlobalVar(StrToInt64(string(Str)), AName)
   else
-    Result := NewGlobalVar(FRange.Lo + FMemberMap.IndexOf(string(Str)), AName, ADocPos);
+    Result := NewGlobalVar(FRange.Lo + FMemberMap.IndexOf(string(Str)), AName);
 end;
 
 function TLapeType_Enum.EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean;
@@ -821,7 +821,7 @@ begin
       if (Result.VarType.BaseIntType <> BaseIntType) then
       try
         tmpRes := Result;
-        Result := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(), tmpRes, []);
+        Result := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(nil), tmpRes, []);
       finally
         FreeAndNil(tmpRes);
       end;
@@ -835,7 +835,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Enum.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar;
+function TLapeType_Enum.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
 var
   tmpRes: TResVar;
 begin
@@ -872,15 +872,15 @@ begin
     Result := inherited;
 end;
 
-constructor TLapeType_Boolean.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Boolean.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ACompiler, nil, False, AName, ADocPos);
+  inherited Create(ACompiler, nil, False, AName);
   addMember('False');
   addMember('True');
   FBaseType := ltBoolean;
 end;
 
-function TLapeType_Boolean.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Boolean.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar;
 begin
   if (Value <> 0) then
     Value := FRange.Hi;
@@ -895,9 +895,9 @@ begin
     Result := False;
 end;
 
-constructor TLapeType_Bool.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Bool.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(NullRange, ACompiler, ACompiler.getBaseType(ltBoolean).CreateCopy(), AName, ADocPos);
+  inherited Create(NullRange, ACompiler, ACompiler.getBaseType(ltBoolean).CreateCopy(), AName);
 end;
 
 destructor TLapeType_Bool.Destroy;
@@ -910,7 +910,7 @@ function TLapeType_Bool.CreateCopy(DeepCopy: Boolean = False): TLapeType;
 type
   TLapeClassType = class of TLapeType_Bool;
 begin
-  Result := TLapeClassType(Self.ClassType).Create(FCompiler, Name, @_DocPos);
+  Result := TLapeClassType(Self.ClassType).Create(FCompiler, Name);
 
   with TLapeType_Bool(Result) do
   begin
@@ -924,7 +924,7 @@ begin
   end;
 end;
 
-function TLapeType_Bool.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Bool.NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar;
 begin
   if (Value <> 0) then
     Value := FRange.Hi;
@@ -980,7 +980,7 @@ begin
   end;
 end;
 
-function TLapeType_Bool.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; Pos: PDocPos = nil): TResVar;
+function TLapeType_Bool.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
 var
   Res: TLapeType;
 begin
@@ -1001,31 +1001,31 @@ begin
   end;
 end;
 
-constructor TLapeType_ByteBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_ByteBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 const
   BoolRange: TLapeRange = (Lo: Ord(Low(UInt8{ByteBool})); Hi: Ord(High(UInt8{ByteBool})));
 begin
-  inherited Create(ACompiler, AName, ADocPos);
+  inherited Create(ACompiler, AName);
   FRange := BoolRange;
   FBaseType := ltByteBool;
   TLapeType_Boolean(FVarType).FSize := LapeTypeSize[ltByteBool];
 end;
 
-constructor TLapeType_WordBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_WordBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 const
   BoolRange: TLapeRange = (Lo: Ord(Low(UInt16{WordBool})); Hi: Ord(High(UInt16{WordBool})));
 begin
-  inherited Create(ACompiler, AName, ADocPos);
+  inherited Create(ACompiler, AName);
   FRange := BoolRange;
   FBaseType := ltWordBool;
   TLapeType_Boolean(FVarType).FSize := LapeTypeSize[ltWordBool];
 end;
 
-constructor TLapeType_LongBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_LongBool.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 const
   BoolRange: TLapeRange = (Lo: Ord(Low(UInt32{LongBool})); Hi: Ord(High(UInt32{LongBool})));
 begin
-  inherited Create(ACompiler, AName, ADocPos);
+  inherited Create(ACompiler, AName);
   FRange := BoolRange;
   FBaseType := ltLongBool;
   TLapeType_Boolean(FVarType).FSize := LapeTypeSize[ltLongBool];
@@ -1052,10 +1052,10 @@ begin
     TLapeType_Enum(FRange).Name := AName;
 end;
 
-constructor TLapeType_Set.Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = ''; ADocPos: PDocPos = nil);
+constructor TLapeType_Set.Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
   Assert(ARange <> nil);
-  inherited Create(ltLargeSet, ACompiler, AName, ADocPos);
+  inherited Create(ltLargeSet, ACompiler, AName);
 
   FRange := ARange;
   FSmall := (FRange.Range.Hi <= Ord(High(ELapeSmallEnum)));
@@ -1121,13 +1121,13 @@ function TLapeType_Set.CreateCopy(DeepCopy: Boolean = False): TLapeType;
 type
   TLapeClassType = class of TLapeType_Set;
 begin
-  Result := TLapeClassType(Self.ClassType).Create(FRange, FCompiler, Name, @_DocPos);
+  Result := TLapeClassType(Self.ClassType).Create(FRange, FCompiler, Name);
   Result.inheritManagedDecls(Self, not DeepCopy);
   Result.TypeID := TypeID;
   Result.CopyHints(Self);
 end;
 
-function TLapeType_Set.NewGlobalVar(Values: array of UInt8; AName: lpString = ''; ADocPos: PDocPos = nil): TLapeGlobalVar;
+function TLapeType_Set.NewGlobalVar(Values: array of UInt8; AName: lpString = ''): TLapeGlobalVar;
 var
   i: Integer;
 begin

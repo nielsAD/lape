@@ -186,7 +186,7 @@ implementation
 
 constructor lpException.Create(AMessage: lpString; ADocPos: TDocPos; AStackTrace: lpString; AHint: lpString);
 begin
-  if (ADocPos.Col <> NullDocPos.Col) and (ADocPos.Line <> NullDocPos.Line) then
+  if (not ADocPos.isEmpty()) then
     inherited Create(string(FormatLocation(AMessage, ADocPos)))
   else
     inherited Create(string(AMessage));
@@ -225,9 +225,7 @@ var
 begin
   NewDocPos := NullDocPos;
   for i := 0 to High(DocPos) do
-    if (DocPos[i] <> nil) and
-       (DocPos[i].DocPos.Col <> NullDocPos.Col) and
-       (DocPos[i].DocPos.Line <> NullDocPos.Line) then
+    if (DocPos[i] <> nil) and (not DocPos[i].DocPos.isEmpty()) then
     begin
       NewDocPos := DocPos[i].DocPos;
       Break;
@@ -265,10 +263,7 @@ var
   i: Integer;
 begin
   for i := 0 to High(DocPos) do
-    if (DocPos[i] <> nil) and
-       (DocPos[i].DocPos.Col <> NullDocPos.Col) and
-       (DocPos[i].DocPos.Line <> NullDocPos.Line)
-    then
+    if (DocPos[i] <> nil) and (not DocPos[i].DocPos.isEmpty()) then
     begin
       _LapeException(Msg, DocPos[i].DocPos, Hint);
       Exit;
@@ -292,10 +287,7 @@ var
 begin
   Msg := Format(Msg, Args);
   for i := 0 to High(DocPos) do
-    if (DocPos[i] <> nil) and
-       (DocPos[i].DocPos.Col <> NullDocPos.Col) and
-       (DocPos[i].DocPos.Line <> NullDocPos.Line)
-    then
+    if (DocPos[i] <> nil) and (not DocPos[i].DocPos.isEmpty()) then
     begin
       _LapeException(Msg, DocPos[i].DocPos, Hint);
       Exit;

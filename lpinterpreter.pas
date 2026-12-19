@@ -152,7 +152,7 @@ function GetStackTrace(Emitter: TLapeCodeEmitter; Calls: TCallStack; Pos: PDocPo
     else
       FuncName := 'function "' + FuncName + '"';
 
-    if (Pos <> nil) and (Pos^.Col <> NullDocPos.Col) and (Pos^.Line <> NullDocPos.Line) then
+    if (Pos <> nil) and (not Pos^.isEmpty()) and (not Pos^.isInternal()) then
     begin
       Result := LineEnding + '  ' + IntToStr(Number) + ') Line ' + IntToStr(Pos^.Line) + ' in ' + FuncName;
       if (Pos^.FileName <> '') then
@@ -190,14 +190,7 @@ end;
 
 function IsLapeException(const E: Exception): Boolean;
 begin
-  Result := (E <> nil) and (E.ClassType = lpException) and (lpException(E).DocPos.Col <> NullDocPos.Col) and (lpException(E).DocPos.Line <> NullDocPos.Line);
-end;
-
-// Code Lape generated (helpers, methods added with addGlobalFunc or addDelayedCode) is in a file whose name starts
-// with '!'.
-function IsInternalDocPos(const DocPos: TDocPos): Boolean;
-begin
-  Result := (DocPos.FileName <> '') and (DocPos.FileName[1] = '!');
+  Result := (E <> nil) and (E.ClassType = lpException) and (not lpException(E).DocPos.isEmpty());
 end;
 
 function TLapeCodeRunner.getRunning: Boolean;
@@ -290,21 +283,22 @@ end;
 function TLapeCodeRunner.CaptureException(E: TObject): TLapeCapturedException;
 var
   i: Integer;
-  TracePos: PDocPos;
+  Where: PDocPos;
 begin
-  // Where FCode is in the script. In code Lape generated, that's where the script called into it.
-  TracePos := FEmitter.DocPosAt(FCode - FCodeBase);
+  Result := TLapeCapturedException.Create();
+  Result.TracePos := FEmitter.DocPosAt(FCode - FCodeBase);
+
+  // In code Lape generated, report where the script called into it.
+  Where := Result.TracePos;
   i := FCallStackPos;
-  while (TracePos <> nil) and IsInternalDocPos(TracePos^) and (i > 0) do
+  while (Where <> nil) and Where^.isInternal() and (i > 0) do
   begin
     Dec(i);
-    TracePos := FEmitter.DocPosAt(FCallStack[i].CalledFrom - FCodeBase);
+    Where := FEmitter.DocPosAt(FCallStack[i].CalledFrom - FCodeBase);
   end;
 
-  Result := TLapeCapturedException.Create();
-  Result.TracePos := TracePos;
-  if (TracePos <> nil) then
-    Result.Where := TracePos^
+  if (Where <> nil) then
+    Result.Where := Where^
   else
     Result.Where := NullDocPos;
 
