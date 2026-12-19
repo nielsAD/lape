@@ -36,7 +36,7 @@
 https://github.com/nielsAD/lape"/>
     <License Value="Mozilla Public License 2.0"/>
     <Version Minor="2"/>
-    <Files Count="32">
+    <Files Count="31">
       <Item1>
         <Filename Value="..\lape.inc"/>
         <Type Value="Include"/>
@@ -158,13 +158,9 @@ https://github.com/nielsAD/lape"/>
         <UnitName Value="lpvartypes_record"/>
       </Item30>
       <Item31>
-        <Filename Value="..\lputils.pas"/>
-        <UnitName Value="lputils"/>
-      </Item31>
-      <Item32>
         <Filename Value="..\lpmessages.pas"/>
         <UnitName Value="lpmessages"/>
-      </Item32>
+      </Item31>
     </Files>
     <RequiredPkgs Count="1">
       <Item1>

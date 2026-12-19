@@ -9,7 +9,7 @@ interface
 uses
   lpcodeemitter, lpcompiler, lpdisassembler, lpeval, lpinterpreter, lptokenizer, 
   lptree, lptypes, lpvartypes, lpvartypes_array, lpvartypes_ord, 
-  lpvartypes_record, lputils, lpmessages;
+  lpvartypes_record, lpmessages;
 
 implementation
 

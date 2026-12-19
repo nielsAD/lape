@@ -113,7 +113,6 @@
 			<DCCReference Include="..\lptokenizer.pas"/>
 			<DCCReference Include="..\lptree.pas"/>
 			<DCCReference Include="..\lptypes.pas"/>
-			<DCCReference Include="..\lputils.pas"/>
 			<DCCReference Include="..\lpvartypes.pas"/>
 			<DCCReference Include="..\lpvartypes_array.pas"/>
 			<DCCReference Include="..\lpvartypes_ord.pas"/>

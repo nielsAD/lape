@@ -30,7 +30,6 @@ type
   TLapeHandleDirective = function(Sender: TLapeCompiler; Directive, Argument: lpString; InIgnore: Boolean): Boolean of object;
   TLapeHandleExternal = function(Sender: TLapeCompiler; Header: TLapeGlobalVar): Boolean of object;
   TLapeFindFile = procedure(Sender: TLapeCompiler; var FileName: lpString) of object;
-  TLapeCompilerNotification = {$IFDEF FPC}specialize{$ENDIF} TLapeNotifier<TLapeCompiler>;
 
   TLapePreprocessorFunc = function(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean of object;
   TLapePreprocessorFuncs = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapePreprocessorFunc>;
@@ -64,7 +63,6 @@ type
     FOnHandleDirective: TLapeHandleDirective;
     FOnHandleExternal: TLapeHandleExternal;
     FOnFindFile: TLapeFindFile;
-    FAfterParsing: TLapeCompilerNotification;
 
     FPreprocessorFuncs: TLapePreprocessorFuncs;
     FPreprocessorMacros: TLapePreprocessorFuncs;
@@ -230,7 +228,6 @@ type
     property OnHandleDirective: TLapeHandleDirective read FOnHandleDirective write FOnHandleDirective;
     property OnHandleExternal: TLapeHandleExternal read FOnHandleExternal write FOnHandleExternal;
     property OnFindFile: TLapeFindFile read FOnFindFile write FOnFindFile;
-    property AfterParsing: TLapeCompilerNotification read FAfterParsing;
   end;
 
   TLapeType_SystemUnit = class(TLapeType)
@@ -1300,6 +1297,14 @@ begin
   addGlobalType(getBaseType(DetermineIntType(SizeOf(NativeUInt), False)).createCopy(), 'NativeUInt');
   addGlobalType(getBaseType(DetermineIntType(SizeOf(PtrInt), True)).createCopy(), 'PtrInt');
   addGlobalType(getBaseType(DetermineIntType(SizeOf(PtrUInt), False)).createCopy(), 'PtrUInt');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(Byte), False)).createCopy(), 'Byte');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(ShortInt), True)).createCopy(), 'ShortInt');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(Word), False)).createCopy(), 'Word');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(SmallInt), True)).createCopy(), 'SmallInt');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(LongWord), False)).createCopy(), 'LongWord');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(LongInt), True)).createCopy(), 'LongInt');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(Cardinal), False)).createCopy(), 'Cardinal');
+  addGlobalType(getBaseType(DetermineIntType(SizeOf(Integer), True)).createCopy(), 'Integer');
 
   addGlobalType('array of String', 'TStringArray');
   addGlobalType('array of Boolean', 'TBooleanArray');
@@ -4287,7 +4292,6 @@ begin
   FOnHandleDirective := nil;
   FOnHandleExternal := nil;
   FOnFindFile := nil;
-  FAfterParsing := TLapeCompilerNotification.Create();
 
   FPreprocessorFuncs := TLapePreprocessorFuncs.Create(nil, dupError, False);
   FPreprocessorFuncs.Add('DEFINED', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorFunc);
@@ -4407,7 +4411,6 @@ begin
   FreeAndNil(FPreprocessorFuncs);
   FreeAndNil(FPreprocessorMacros);
   FreeAndNil(FIncludes);
-  FreeAndNil(FAfterParsing);
   FreeAndNil(FInternalMethodMap);
   inherited;
   // Freed last, as the inherited destructor resets the compiler
@@ -4599,8 +4602,6 @@ begin
     IncStackInfo([lsfEmit]);
     Node := ParseFile();
     GlobalHints();
-
-    FAfterParsing.Notify(Self);
     addNode(Node);
 
     for i := 0 to High(FNodes) do

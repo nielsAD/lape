@@ -119,7 +119,7 @@ procedure fasta_random(n : integer; const probs: array of double);
   procedure do_one_line( size: integer );
   var
     line : string;
-    p, p_limit : pchar;
+    p, p_limit : ^Char;
   begin
     SetLength(line, size);
     p := @line[1];

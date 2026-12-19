@@ -61,7 +61,7 @@ uses
   Windows,
   {$ENDIF}
   Dialogs, Process, LCLType, SynEditHighlighter, SynEditMarkupWordGroup,
-  lpmessages, lputils, lpinterpreter, lpdisassembler, lpffi, ffi;
+  lpmessages, lpinterpreter, lpdisassembler, lpffi, ffi;
 
 {$R *.lfm}
 
@@ -312,7 +312,6 @@ begin
   Result := TLapeCompiler.Create({$IF DEFINED(Lape_Unicode)}UTF8Decode(FEditorScript.Lines.Text){$ELSE}FEditorScript.Lines.Text{$IFEND}, ScriptName);
   try
     InitializeFFI(Result);
-    InitializePascalScriptBasics(Result, [psiTypeAlias]);
 
     Result.addGlobalMethod('procedure _Write(s: string); override;', @_LapeWrite, Self);
     Result.addGlobalMethod('procedure _WriteLn; override;', @_LapeWriteLn, Self);

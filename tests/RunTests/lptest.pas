@@ -27,7 +27,7 @@ implementation
 
 uses
   {$IFDEF FPC}LCLIntf,{$ELSE}{$IFDEF MSWINDOWS}Windows,{$ENDIF}{$ENDIF} strutils,
-  lpvartypes, lpcompiler, lptokenizer, lpmessages, lpinterpreter, lputils;
+  lpvartypes, lpcompiler, lptokenizer, lpmessages, lpinterpreter;
 
 constructor TLapeTester.Create(AFolder: string = '..'; ADebug: Boolean = False);
 begin
@@ -86,7 +86,6 @@ begin
   with TLapeCompiler.Create(Script, lpString(ExtractFileName(FileName))) do
   try
     Options := Options - [lcoHints];
-    InitializePascalScriptBasics(GetSelf() as TLapeCompiler, [psiTypeAlias]);
 
     addGlobalMethod('procedure _Write(s: string); override;', @_WriteWrap, @Output);
     addGlobalMethod('procedure _WriteLn; override;', @_WriteLnWrap, @Output);

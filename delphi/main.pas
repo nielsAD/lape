@@ -23,7 +23,7 @@ implementation
 {$R *.dfm}
 
 uses
-  lptypes, lpcompiler, lptokenizer, lpvartypes, lputils, lpinterpreter;
+  lptypes, lpcompiler, lptokenizer, lpvartypes, lpinterpreter;
 
 procedure _Write(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
@@ -50,9 +50,6 @@ begin
     Compiler := TLapeCompiler.Create(ScriptMemo.Lines.Text);
     Compiler.addGlobalMethod('procedure _Write(s: String); override;', @_Write, Self);
     Compiler.addGlobalMethod('procedure _WriteLn; override;', @_WriteLn, Self);
-
-    InitializePascalScriptBasics(Compiler, [psiTypeAlias]);
-    ExposeGlobals(Compiler);
 
     try
       T := GetTickCount64();

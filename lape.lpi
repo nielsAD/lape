@@ -88,7 +88,7 @@
         <PackageName Value="LCL"/>
       </Item3>
     </RequiredPackages>
-    <Units Count="40">
+    <Units Count="39">
       <Unit0>
         <Filename Value="lape.lpr"/>
         <IsPartOfProject Value="True"/>
@@ -222,37 +222,33 @@
         <IsPartOfProject Value="True"/>
       </Unit31>
       <Unit32>
-        <Filename Value="lputils.pas"/>
+        <Filename Value="extensions\ffi\lpffi.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit32>
       <Unit33>
-        <Filename Value="extensions\ffi\lpffi.pas"/>
+        <Filename Value="extensions\ffi\ffi.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit33>
       <Unit34>
-        <Filename Value="extensions\ffi\ffi.pas"/>
+        <Filename Value="extensions\ffi\lpffiwrappers.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit34>
       <Unit35>
-        <Filename Value="extensions\ffi\lpffiwrappers.pas"/>
+        <Filename Value="lpmessages.pas"/>
         <IsPartOfProject Value="True"/>
       </Unit35>
       <Unit36>
-        <Filename Value="lpmessages.pas"/>
+        <Filename Value="lpeval_headers_variant.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit36>
       <Unit37>
-        <Filename Value="lpeval_headers_variant.inc"/>
+        <Filename Value="lpeval_import_variant.inc"/>
         <IsPartOfProject Value="True"/>
       </Unit37>
       <Unit38>
-        <Filename Value="lpeval_import_variant.inc"/>
-        <IsPartOfProject Value="True"/>
-      </Unit38>
-      <Unit39>
         <Filename Value="lpeval_wrappers_variant.inc"/>
         <IsPartOfProject Value="True"/>
-      </Unit39>
+      </Unit38>
     </Units>
   </ProjectOptions>
   <CompilerOptions>
