@@ -46,7 +46,7 @@ uses
   Windows,
   {$ENDIF}
   LCLType,
-  lpparser, lpcompiler, lputils, lpeval, lpinterpreter, lpdisassembler, lpmessages, lpffi, ffi;
+  lptokenizer, lpcompiler, lputils, lpeval, lpinterpreter, lpdisassembler, lpmessages, lpffi, ffi;
 
 {$R *.lfm}
 
@@ -84,15 +84,12 @@ end;
 procedure Compile(Run, Disassemble: Boolean);
 var
   t: Double;
-  Parser: TLapeTokenizerBase;
   Compiler: TLapeCompiler;
 begin
-  Parser := nil;
   Compiler := nil;
   with MainForm do
   try
-    Parser := TLapeTokenizerString.Create({$IF DEFINED(Lape_Unicode)}UTF8Decode(e.Lines.Text){$ELSE}e.Lines.Text{$IFEND}, 'main');
-    Compiler := TLapeCompiler.Create(Parser);
+    Compiler := TLapeCompiler.Create({$IF DEFINED(Lape_Unicode)}UTF8Decode(e.Lines.Text){$ELSE}e.Lines.Text{$IFEND}, 'main');
     Compiler.OnHint := @WriteHint;
 
     InitializeFFI(Compiler);
@@ -146,9 +143,7 @@ begin
     end;
   finally
     if (Compiler <> nil) then
-      Compiler.Free()
-    else if (Parser <> nil) then
-      Parser.Free();
+      Compiler.Free();
   end;
 end;
 

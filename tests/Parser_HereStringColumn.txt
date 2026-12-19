@@ -1,0 +1,1 @@
+Unknown declaration "Y" at line 6, column 5 in file "Parser_HereStringColumn.lap"

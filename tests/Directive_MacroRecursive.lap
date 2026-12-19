@@ -1,0 +1,5 @@
+{$define r:={$macro r}}
+
+begin
+  {$macro r}
+end.

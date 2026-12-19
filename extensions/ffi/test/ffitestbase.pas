@@ -6,7 +6,7 @@ interface
 
 uses
   SysUtils,
-  lptypes, lpvartypes, lpcompiler, lptree, lpparser, lpinterpreter, lpmessages,
+  lptypes, lpvartypes, lpcompiler, lptree, lptokenizer, lpinterpreter, lpmessages,
   lpffiwrappers, ffi, lpffi;
 
 type
@@ -75,7 +75,7 @@ begin
   Result := False;
 
   try
-    with TLapeCompiler.Create(TLapeTokenizerString.Create('begin ' + RunStr + ' end.')) do
+    with TLapeCompiler.Create('begin ' + RunStr + ' end.') do
     try
       InitializeFFI(GetSelf() as TLapeCompiler);
 

@@ -309,7 +309,7 @@ type
 implementation
 
 uses
-  lpparser, lpvartypes_array, lpmessages, lpeval, lpvartypes_ord, lpinterpreter_types,
+  lptokenizer, lpvartypes_array, lpmessages, lpeval, lpvartypes_ord, lpinterpreter_types,
   lpvartypes_record, lpvartypes_object;
 
 type

@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpparser, lpcodeemitter;
+  lptypes, lptokenizer, lpcodeemitter;
 
 type
   ECompilerOption = (
@@ -32,7 +32,6 @@ type
     lcoDuplicateLocalNameHints,        //
     lcoArrayHelpers,                   //
     lcoInheritableRecords,             //
-    lcoRelativeFileNames,              //
     lcoMethodDeclarationParentheses    // {$METHODDECLARATIONPARENTHESES}  Require method declarations to have () if no parameters.
   );
   ECompilerOptionsSet = set of ECompilerOption;
@@ -599,9 +598,7 @@ type
     procedure setOptions(AOptions: ECompilerOptionsSet); virtual;
     procedure setPackRecords(APackRecords: UInt8); virtual;
   public
-    FreeEmitter: Boolean;
-
-    constructor Create(AEmitter: TLapeCodeEmitter = nil; ManageEmitter: Boolean = True); reintroduce; virtual;
+    constructor Create; reintroduce; virtual;
     destructor Destroy; override;
     procedure Clear; virtual;
 
@@ -3810,8 +3807,7 @@ end;
 
 procedure TLapeCompilerBase.setEmitter(AEmitter: TLapeCodeEmitter);
 begin
-  if FreeEmitter and (FEmitter <> nil) then
-    FEmitter.Free();
+  FEmitter.Free();
   FEmitter := AEmitter;
   if (FEmitter <> nil) then
     FEmitter.Reset();
@@ -3841,7 +3837,7 @@ begin
   while (DecStackInfo([], (FStackInfo <> nil) and (FStackInfo.Owner = nil)) <> nil) do ;
 end;
 
-constructor TLapeCompilerBase.Create(AEmitter: TLapeCodeEmitter = nil; ManageEmitter: Boolean = True);
+constructor TLapeCompilerBase.Create;
 var
   BaseType: ELapeBaseType;
 begin
@@ -3853,10 +3849,7 @@ begin
   FOnHint := nil;
   FStackInfo := nil;
 
-  FreeEmitter := ManageEmitter;
-  if (AEmitter = nil) then
-    AEmitter := TLapeCodeEmitter.Create();
-  FEmitter := AEmitter;
+  FEmitter := TLapeCodeEmitter.Create();
 
   FGlobalDeclarations := TLapeDeclarationList.Create();
   FManagedDeclarations := TLapeDeclarationList.Create();

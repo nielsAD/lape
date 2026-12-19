@@ -5,7 +5,7 @@
 
   Tokenizer/Parser objects.
 }
-unit lpparser;
+unit lptokenizer;
 
 {$I lape.inc}
 
@@ -134,97 +134,93 @@ type
 
   EParserTokenSet = set of EParserToken;
 
-  PTokenizerState = ^TTokenizerState;
-  TTokenizerState = record
-    TokStart, Pos: Integer;
-    LastTok, Tok: EParserToken;
-    DocPos: TDocPos;
-  end;
-
-  TLapeTokenizerBase = class;
-  TLapeParseDirective = function(Sender: TLapeTokenizerBase): Boolean of object;
-  TLapeHandleDirective = function(Sender: TLapeTokenizerBase; Directive, Argument: lpString): Boolean of object;
+  TLapeTokenizer = class;
+  TLapeHandleDirective = function(Sender: TLapeTokenizer; Directive, Argument: lpString): Boolean of object;
 
   TLapeKeyword = record
     Keyword: lpString;
     Token: EParserToken;
   end;
 
-  TLapeTokenizerBase = class(TLapeBaseDeclClass)
+  TLapeConditional = record
+    Eval: Boolean;
+    Pos: TDocPos;
+  end;
+  TLapeConditionalStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeConditional>;
+
+  // text being read
+  TLapeTokenizerSource = record
+    Doc: lpString;
+    FileName: lpString;
+
+    IsMacro: Boolean; // macro is reported where the macro was used
+    Pos: Integer;
+    TokStart: Integer;
+    Tok: EParserToken;
+    DocPos: TDocPos;
+  end;
+
+  // Reads tokens from a stack of sources script + includes/macros
+  TLapeTokenizer = class(TLapeBaseDeclClass)
   protected
-    FFileName: lpString;
-    FFileNameRelative: lpString;
-    FLastTok: EParserToken;
-    FTok: EParserToken;
-    FTokStart: Integer;
-    FPos: Integer;
-    FDocPos: TDocPos;
-    FLen: Integer;
+    FSources: array of TLapeTokenizerSource;
+
+    // The top source's text, and where it is being read.
     // The document's first char. Its FLen chars are followed by a #0
     FChars: PlpChar;
+    FLen: Integer;
+    FPos: Integer;
+    FTokStart: Integer;
+    FTok: EParserToken;
+    FDocPos: TDocPos;
 
-    FOnParseDirective: TLapeParseDirective;
+    FLastTok: EParserToken;
+    FConditionals: TLapeConditionalStack;
     FOnHandleDirective: TLapeHandleDirective;
 
-    function Compare(const Key: lpString): Boolean; virtual; abstract;
     function Identify: EParserToken; virtual;
     function HandleDirective: Boolean; virtual;
+    function ReadToken: EParserToken; virtual;
 
     function setTok(ATok: EParserToken): EParserToken; virtual;
-    function getTokString: lpString; virtual; abstract;
+    function getCount: Integer; virtual;
+    function getFileNames(Index: Integer): lpString; virtual;
+    function getFileName: lpString; virtual;
+    function getTokString: lpString; virtual;
     function getTokUInt64: UInt64; virtual;
     function getTokFloat: lpFloat; virtual;
     function getTokChar: lpChar; virtual;
     function getTokLen: Integer; virtual;
-    procedure setPos(APos: Integer); virtual;
     function getDocPos: TDocPos; override;
   public
-    RelativeFileNames: Boolean;
-    NullPos: TDocPos;
+    constructor Create(OnHandleDirective: TLapeHandleDirective); reintroduce; virtual;
+    destructor Destroy; override;
 
-    constructor Create(AFileName: lpString = ''); reintroduce; virtual;
-    procedure Reset(ClearDoc: Boolean = False); virtual;
-    function getState: Pointer; virtual;
-    procedure setState(const State: Pointer; DoFreeState: Boolean = True); virtual;
-    procedure freeState(const State: Pointer); virtual;
+    procedure Reset; virtual;
+    function InIgnore: Boolean; virtual;
+    procedure PushConditional(Eval: Boolean); virtual;
+    procedure PopConditional; virtual;
+    procedure SwitchConditional; virtual;
+    procedure CheckConditionalsClosed; virtual;
+    procedure Push(const ADoc: lpString; const AFileName: lpString = ''); virtual;
+    procedure PushFile(const AFileName: lpString; Encoding: TEncoding = nil); virtual;
+    procedure PushMacro(const AValue: lpString); virtual;
+    procedure Pop; virtual;
 
     function Next: EParserToken; virtual;
-    function NextNoWhiteSpace: EParserToken; virtual;
-    function NextNoJunk: EParserToken; virtual;
     function Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
     function Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
 
-    property FileName: lpString read FFileName write FFileName;
-    property LastTok: EParserToken read FLastTok;
+    property Count: Integer read getCount;
+    property FileNames[Index: Integer]: lpString read getFileNames;
+    property FileName: lpString read getFileName;
     property Tok: EParserToken read FTok;
+    property LastTok: EParserToken read FLastTok;
     property TokString: lpString read getTokString;
     property TokUInt64: UInt64 read getTokUInt64;
     property TokFloat: lpFloat read getTokFloat;
     property TokChar: lpChar read getTokChar;
-    property TokStart: Integer read FTokStart;
     property TokLen: Integer read getTokLen;
-    property Pos: Integer read FPos write setPos;
-    property Len: Integer read FLen;
-    property OnParseDirective: TLapeParseDirective read FOnParseDirective write FOnParseDirective;
-    property OnHandleDirective: TLapeHandleDirective read FOnHandleDirective write FOnHandleDirective;
-  end;
-
-  TLapeTokenizerString = class(TLapeTokenizerBase)
-  protected
-    FDoc: lpString;
-    function Compare(const Key: lpString): Boolean; override;
-    function getTokString: lpString; override;
-    procedure setDoc(const ADoc: lpString); virtual;
-  public
-    procedure Reset(ClearDoc: Boolean = False); override;
-    constructor Create(ADoc: lpString; AFileName: lpString = ''); reintroduce; virtual;
-    property Doc: lpString read FDoc write setDoc;
-  end;
-
-  TLapeTokenizerFile = class(TLapeTokenizerString)
-  public
-    constructor Create(AFileName: UnicodeString = ''; AEncoding:TEncoding = nil); reintroduce; overload; virtual;
-    constructor Create(AFileName: AnsiString = ''; AEncoding:TEncoding = nil); reintroduce; overload; virtual;
   end;
 
 const
@@ -307,7 +303,6 @@ const
   );
 
 var
-  // Lape_Keywords grouped by first letter, so a word is compared against only a few. Filled at initialization.
   Lape_KeywordLookup: array['A'..'Z'] of array of TLapeKeyword;
 
 const
@@ -395,8 +390,7 @@ function FloatToStrDot(Value: Extended): string;
 function StrToFloatDot(const Str: string): Extended;
 function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
 
-// The smallest whole number type that Str, a number, fits in: signed when either would do, UInt64 when it's too big
-// for Int64.
+// The smallest whole number type that Str fits in
 function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
 // The smallest integer type that holds Value.
 function DetermineIntType(Value: Int64): ELapeBaseType; overload;
@@ -493,19 +487,9 @@ begin
   end;
 end;
 
-function TLapeTokenizerBase.Identify: EParserToken;
+function TLapeTokenizer.Identify: EParserToken;
 var
   CommentLevel: Integer;
-
-  // Counts the line ends in the token, for one that can span lines. #13#10 is one line end.
-  procedure CountLines;
-  var
-    i: Integer;
-  begin
-    for i := FTokStart to FPos - 1 do
-      if (FChars[i] = #10) or ((FChars[i] = #13) and (FChars[i + 1] <> #10)) then
-        Inc(FDocPos.Line);
-  end;
 
   function Alpha: EParserToken; {$IFDEF FPC}inline;{$ENDIF}
   var
@@ -517,7 +501,6 @@ var
     while (FChars[FPos + 1] in ['0'..'9', 'A'..'Z', '_', 'a'..'z']) do
       Inc(FPos);
 
-    // Compared without case: keywords are in capitals.
     Len := (FPos - Start) + 1;
     Letter := AnsiChar(UpCase(FChars[Start]));
     if (Letter in ['A'..'Z']) then
@@ -539,7 +522,6 @@ begin
   FTokStart := FPos;
 
   case FChars[FPos] of
-    #0: Result := setTok(tk_NULL);
     #9, #32:
       begin
         while (FChars[FPos + 1] in [#9, #32]) do
@@ -670,20 +652,30 @@ begin
     '(':
       if (FChars[FPos + 1] = '*') then
       begin
-        CommentLevel := 0;
+        // Past the (*, so (*) does not close itself.
+        CommentLevel := 1;
+        Inc(FPos, 2);
 
-        repeat
+        while (FChars[FPos] <> #0) do
+        begin
           if (FChars[FPos] = '(') and (FChars[FPos + 1] = '*') then
+          begin
             Inc(CommentLevel);
-          if (FChars[FPos] = '*') and (FChars[FPos + 1] = ')') then
+            Inc(FPos);
+          end
+          else if (FChars[FPos] = '*') and (FChars[FPos + 1] = ')') then
+          begin
             Dec(CommentLevel);
+            Inc(FPos);
+            if (CommentLevel = 0) then
+              Break;
+          end;
 
           Inc(FPos);
-        until (FChars[FPos] = #0) or (CommentLevel = 0);
+        end;
 
         if (FChars[FPos] = #0) then
           LapeExceptionFmt(lpeUnClosedComment, [], [Self]);
-        CountLines();
 
         Result := setTok(tk_Comment);
       end else
@@ -719,7 +711,6 @@ begin
 
           if (FChars[FPos] = #0) then
             LapeExceptionFmt(lpeUnClosedComment, [], [Self]);
-          CountLines();
 
           Result := setTok(tk_Comment);
         end;
@@ -776,7 +767,6 @@ begin
           Inc(FPos);
         if (FChars[FPos] = #0) then
           LapeExceptionFmt(lpeErrorScanningString, ['EOF'], [Self]);
-        CountLines();
         Result := setTok(tk_typ_HereString);
       end;
     #39:
@@ -820,9 +810,10 @@ begin
 
 end;
 
-function TLapeTokenizerBase.HandleDirective: Boolean;
+function TLapeTokenizer.HandleDirective: Boolean;
 var
   Directive, Argument: lpString;
+  Start: Integer;
 
   // Moves FPos to the last char before the directive's closing }, past any nested {}.
   procedure SkipArgument;
@@ -837,59 +828,48 @@ var
       case FChars[FPos] of
         '{': Inc(Depth);
         '}': Dec(Depth);
-        #10, #13:
-          begin
-            if (FChars[FPos] = #13) and (FChars[FPos + 1] = #10) then
-              Inc(FPos);
-            Inc(FDocPos.Line);
-          end;
       end;
     end;
   end;
 
 begin
-  try
-    if ({$IFNDEF FPC}@{$ENDIF}FOnParseDirective <> nil) then
-      if FOnParseDirective(Self) then
-        Exit(True);
+  if ({$IFNDEF FPC}@{$ENDIF}FOnHandleDirective <> nil) then
+  begin
+    // The name: letters, digits and _ straight after the $.
+    if (not (FChars[FPos + 1] in ['A'..'Z', 'a'..'z', '_'])) then
+      LapeExceptionFmt(lpeExpected, ['Directive name'], DocPos);
 
-    if ({$IFNDEF FPC}@{$ENDIF}FOnHandleDirective <> nil) then
-    begin
-      Next();
-      Expect([tk_Identifier] + ParserToken_Keywords, False, False);
-      Directive := TokString;
+    Start := FPos + 1;
+    while (FChars[FPos + 1] in ['A'..'Z', 'a'..'z', '0'..'9', '_']) do
+      Inc(FPos);
+    SetString(Directive, FChars + Start, FPos - Start + 1);
 
-      NextNoWhiteSpace();
-      if (FChars[FPos] in ['}', #0]) then
-        Argument := ''
-      else
-      begin
-        SkipArgument();
-        Argument := TokString;
-        Inc(FPos);
-      end;
-
-      if FOnHandleDirective(Self, Directive, Argument) then
-        Exit(True);
-    end
-    else
-      SkipArgument();
-
-    Result := False;
-  finally
-    if (FChars[FPos] <> '}') then
-      LapeExceptionFmt(lpeExpectedOther, [LapeTokenToString(FTok), '}'], DocPos);
+    while (FChars[FPos + 1] in [#9, #10, #13, #32]) do
+      Inc(FPos);
   end;
+
+  Start := FPos + 1;
+  SkipArgument();
+  SetString(Argument, FChars + Start, FPos - Start + 1);
+  Inc(FPos);
+
+  // Checked before calling the handler, which can push a source and so load other fields.
+  if (FChars[FPos] <> '}') then
+    LapeExceptionFmt(lpeExpectedOther, ['EOF', '}'], DocPos);
+
+  if ({$IFNDEF FPC}@{$ENDIF}FOnHandleDirective <> nil) then
+    Result := FOnHandleDirective(Self, Directive, Argument)
+  else
+    Result := False;
 end;
 
-function TLapeTokenizerBase.setTok(ATok: EParserToken): EParserToken;
+function TLapeTokenizer.setTok(ATok: EParserToken): EParserToken;
 begin
-  FLastTok := FTok;
   FTok := ATok;
   Result := ATok;
 end;
 
-function TLapeTokenizerBase.getTokUInt64: UInt64;
+function TLapeTokenizer.getTokUInt64: UInt64;
 var
   Str: lpString;
   p, Last: PlpChar;
@@ -940,7 +920,7 @@ begin
   end;
 end;
 
-function TLapeTokenizerBase.getTokFloat: lpFloat;
+function TLapeTokenizer.getTokFloat: lpFloat;
 var
   Str: lpString;
   Code: Integer;
@@ -962,7 +942,7 @@ begin
     LapeExceptionFmt(lpeInvalidNumber, [getTokString()], DocPos);
 end;
 
-function TLapeTokenizerBase.getTokChar: lpChar;
+function TLapeTokenizer.getTokChar: lpChar;
 var
   Str: lpString;
   p, Last: PlpChar;
@@ -1000,227 +980,272 @@ begin
   Result := lpChar(Code);
 end;
 
-function TLapeTokenizerBase.getTokLen: Integer;
+function TLapeTokenizer.getTokLen: Integer;
 begin
   Result := FPos - FTokStart + 1;
 end;
 
-procedure TLapeTokenizerBase.setPos(APos: Integer);
+function TLapeTokenizer.getTokString: lpString;
 begin
-  Assert(APos >= 0);
-  Assert(APos < FLen);
-
-  FTokStart := APos;
-  FPos := APos - 1;
-  Next();
+  if (FPos < 0) or (FPos >= FLen) then
+    Result := ''
+  else
+    SetString(Result, FChars + FTokStart, FPos - FTokStart + 1);
 end;
 
-function TLapeTokenizerBase.getDocPos: TDocPos;
+function TLapeTokenizer.getCount: Integer;
 begin
-  Result.Line := FDocPos.Line + NullPos.Line;
-  if (Integer(FDocPos.Col) > FTokStart) then
+  Result := Length(FSources);
+end;
+
+function TLapeTokenizer.getFileNames(Index: Integer): lpString;
+begin
+  Result := FSources[Index].FileName;
+end;
+
+function TLapeTokenizer.getFileName: lpString;
+begin
+  if (Length(FSources) > 0) then
+    Result := FSources[High(FSources)].FileName
+  else
+    Result := '';
+end;
+
+function TLapeTokenizer.getDocPos: TDocPos;
+var
+  i, TokStart: Integer;
+  At: TDocPos;
+begin
+  if (Length(FSources) = 0) then
+    Exit(NullDocPos);
+
+  i := High(FSources);
+  while (i > 0) and FSources[i].IsMacro do
+    Dec(i);
+
+  if (i = High(FSources)) then
+  begin
+    At := FDocPos;
+    TokStart := FTokStart;
+  end else
+  begin
+    At := FSources[i].DocPos;
+    TokStart := FSources[i].TokStart;
+  end;
+
+  Result.Line := At.Line + 1;
+  if (Integer(At.Col) > TokStart) then
     Result.Col := 0
   else
-    Result.Col := NullPos.Col + UInt32(FTokStart) - FDocPos.Col;
-  if (FFileName <> '') then
-  begin
-    if RelativeFileNames then
-      Result.FileName := FFileNameRelative
-    else
-      Result.FileName := FFileName;
-  end else
-    Result.FileName := NullPos.FileName;
+    Result.Col := 1 + UInt32(TokStart) - At.Col;
+  Result.FileName := FSources[i].FileName;
 end;
 
-constructor TLapeTokenizerBase.Create(AFileName: lpString = '');
+function TLapeTokenizer.ReadToken: EParserToken;
+var
+  i: Integer;
 begin
-  inherited Create();
-
-  FFileName := AFileName;
-  FFileNameRelative := ExtractRelativePath(IncludeTrailingPathDelimiter(GetCurrentDir()), FFileName);
-  FOnParseDirective := nil;
-  FOnHandleDirective := nil;
-
-  NullPos := NullDocPos;
-  with NullPos do
-  begin
-    Line := 1;
-    Col := 1;
+  case FTok of
+    tk_NewLine:
+      begin
+        Inc(FDocPos.Line);
+        FDocPos.Col := FPos + 1;
+      end;
+    tk_Comment, tk_typ_HereString, tk_Directive:
+      for i := FTokStart to FPos do
+        if (FChars[i] = #10) or ((FChars[i] = #13) and (FChars[i + 1] <> #10)) then
+        begin
+          Inc(FDocPos.Line);
+          FDocPos.Col := i + 1;
+        end;
   end;
 
-  Reset();
-end;
-
-procedure TLapeTokenizerBase.Reset(ClearDoc: Boolean = False);
-begin
-  FLastTok := tk_NULL;
-  FTok := tk_NULL;
-  FTokStart := 0;
-  FPos := -1;
-  FDocPos := NullDocPos;
-  if ClearDoc then
-    FLen := 0;
-end;
-
-function TLapeTokenizerBase.getState: Pointer;
-begin
-  New(PTokenizerState(Result));
-  with PTokenizerState(Result)^ do
-  begin
-    TokStart := FTokStart;
-    Pos := FPos;
-    LastTok := FLastTok;
-    Tok := FTok;
-    DocPos := FDocPos;
-  end;
-end;
-
-procedure TLapeTokenizerBase.setState(const State: Pointer; DoFreeState: Boolean = True);
-begin
-  with PTokenizerState(State)^ do
-  begin
-    FTokStart := TokStart;
-    FPos := Pos;
-    FLastTok := LastTok;
-    FTok := Tok;
-    FDocPos := DocPos;
-  end;
-  if DoFreeState then
-    freeState(State);
-end;
-
-procedure TLapeTokenizerBase.freeState(const State: Pointer);
-begin
-  Dispose(PTokenizerState(State));
-end;
-
-function TLapeTokenizerBase.Next: EParserToken;
-begin
   Inc(FPos);
-  if (FTok = tk_NewLine) then
-  begin
-    FDocPos.Col := FPos;
-    Inc(FDocPos.Line);
-  end;
-
   if (FPos < 0) or (FPos >= FLen) then
     Result := setTok(tk_NULL)
   else
     Result := Identify();
 end;
 
-function TLapeTokenizerBase.NextNoWhiteSpace: EParserToken;
-var
-  PrevTok: EParserToken;
+constructor TLapeTokenizer.Create(OnHandleDirective: TLapeHandleDirective);
 begin
-  PrevTok := FTok;
-  repeat
-    Result := Next();
-  until (not (Result in TokWhiteSpace));
-  FLastTok := PrevTok;
+  inherited Create();
+
+  FOnHandleDirective := OnHandleDirective;
+  FConditionals := TLapeConditionalStack.Create(0);
+
+  Reset();
 end;
 
-function TLapeTokenizerBase.NextNoJunk: EParserToken;
-var
-  PrevTok: EParserToken;
+destructor TLapeTokenizer.Destroy;
 begin
-  PrevTok := FTok;
-  repeat
-    Result := Next();
-  until (not (Result in TokJunk));
-  FLastTok := PrevTok;
-end;
+  FConditionals.Free();
 
-function TLapeTokenizerBase.Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
-begin
-  if NextBefore then
-    NextNoJunk();
-  Result := FTok;
-  if (FTok <> Token) then
-    LapeExceptionFmt(lpeExpectedOther, [TokString, LapeTokenToString(Token)], DocPos);
-  if NextAfter then
-    NextNoJunk();
-end;
-
-function TLapeTokenizerBase.Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
-begin
-  if NextBefore then
-    NextNoJunk();
-  Result := FTok;
-  if (not (FTok in Tokens)) then
-    LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(FTok)], DocPos);
-  if NextAfter then
-    NextNoJunk();
-end;
-
-function TLapeTokenizerString.Compare(const Key: lpString): Boolean;
-var
-  KeyLen: Integer;
-begin
-  KeyLen := Length(Key);
-  if (FPos < 0) or (FPos >= FLen) or (FPos + KeyLen - 1 >= FLen) then
-    Exit(False);
-
- Result := SameText(Key, Copy(FDoc, FPos + 1, KeyLen));
- if Result then
-   FPos := FPos + KeyLen - 1
-end;
-
-function TLapeTokenizerString.getTokString: lpString;
-begin
-  if (FPos < 0) or (FPos >= FLen) then
-    Result := ''
-  else
-    Result := Copy(FDoc, FTokStart + 1, FPos - FTokStart + 1);
-end;
-
-procedure TLapeTokenizerString.setDoc(const ADoc: lpString);
-begin
-  Reset(True);
-  FDoc := ADoc;
-  FLen := Length(FDoc);
-  FChars := PlpChar(FDoc);
-end;
-
-procedure TLapeTokenizerString.Reset(ClearDoc: Boolean = False);
-begin
   inherited;
-
-  if ClearDoc then
-  begin
-    FDoc := '';
-    FChars := PlpChar(FDoc);
-  end;
 end;
 
-constructor TLapeTokenizerString.Create(ADoc: lpString; AFileName: lpString = '');
+procedure TLapeTokenizer.Reset;
 begin
-  inherited Create(AFileName);
+  while (Length(FSources) > 1) do
+    Pop();
 
-  FDoc := ADoc;
-  FLen := Length(FDoc);
-  FChars := PlpChar(FDoc);
+  FPos := -1;
+  FTokStart := 0;
+  FTok := tk_NULL;
+  FDocPos := NullDocPos;
+  FConditionals.Reset();
+  FLastTok := tk_NULL;
 end;
 
-constructor TLapeTokenizerFile.Create(AFileName: UnicodeString = ''; AEncoding:TEncoding = nil);
+function TLapeTokenizer.InIgnore: Boolean;
+begin
+  Result := (FConditionals.Cur >= 0) and (not FConditionals.Top.Eval);
+end;
+
+procedure TLapeTokenizer.PushConditional(Eval: Boolean);
+var
+  Conditional: TLapeConditional;
+begin
+  Conditional.Eval := Eval;
+  Conditional.Pos := DocPos;
+  FConditionals.Push(Conditional);
+end;
+
+procedure TLapeTokenizer.PopConditional;
+begin
+  if (FConditionals.Cur < 0) then
+    LapeException(lpeLostConditional, DocPos);
+  FConditionals.Pop();
+end;
+
+procedure TLapeTokenizer.SwitchConditional;
+var
+  Conditional: TLapeConditional;
+begin
+  if (FConditionals.Cur < 0) then
+    LapeException(lpeLostConditional, DocPos);
+
+  Conditional := FConditionals.Pop();
+  Conditional.Eval := (not InIgnore()) and (not Conditional.Eval);
+  FConditionals.Push(Conditional);
+end;
+
+procedure TLapeTokenizer.CheckConditionalsClosed;
+begin
+  if (FConditionals.Cur >= 0) then
+    LapeException(lpeConditionalNotClosed, FConditionals.Top.Pos);
+end;
+
+procedure TLapeTokenizer.Push(const ADoc: lpString; const AFileName: lpString = '');
+begin
+  if (Length(FSources) >= 256) then
+    LapeException(lpeTooDeeplyNested, DocPos);
+
+  if (Length(FSources) > 0) then
+    with FSources[High(FSources)] do
+    begin
+      Pos := FPos;
+      TokStart := FTokStart;
+      Tok := FTok;
+      DocPos := FDocPos;
+    end;
+
+  SetLength(FSources, Length(FSources) + 1);
+  FSources[High(FSources)].Doc := ADoc;
+  FSources[High(FSources)].FileName := AFileName;
+  FSources[High(FSources)].IsMacro := False;
+
+  FChars := PlpChar(ADoc);
+  FLen := Length(ADoc);
+  FPos := -1;
+  FTokStart := 0;
+  FTok := tk_NULL;
+  FDocPos := NullDocPos;
+end;
+
+procedure TLapeTokenizer.PushFile(const AFileName: lpString; Encoding: TEncoding = nil);
 var
   StrList: TStringList;
 begin
+  if (Encoding = nil) then
+    Encoding := TEncoding.ANSI;
+
   StrList := TStringList.Create();
   try
-    if AEncoding=nil then
-      StrList.LoadFromFile(string(AFileName), TEncoding.ANSI)
-    else
-      StrList.LoadFromFile(string(AFileName), AEncoding);
-    inherited Create(lpString(StrList.Text), lpString(AFileName));
+    StrList.LoadFromFile(string(AFileName), Encoding);
+    Push(lpString(StrList.Text), AFileName);
   finally
     StrList.Free();
   end;
 end;
 
-constructor TLapeTokenizerFile.Create(AFileName: AnsiString = ''; AEncoding:TEncoding = nil);
+procedure TLapeTokenizer.PushMacro(const AValue: lpString);
 begin
-  Create(UnicodeString(AFileName),AEncoding);
+  Push(AValue);
+  FSources[High(FSources)].IsMacro := True;
+end;
+
+procedure TLapeTokenizer.Pop;
+begin
+  SetLength(FSources, High(FSources));
+
+  if (Length(FSources) > 0) then
+    with FSources[High(FSources)] do
+    begin
+      FChars := PlpChar(Doc);
+      FLen := Length(Doc);
+      FPos := Pos;
+      FTokStart := TokStart;
+      FTok := Tok;
+      FDocPos := DocPos;
+    end
+  else
+  begin
+    FChars := nil;
+    FLen := 0;
+    FPos := -1;
+    FTokStart := 0;
+    FTok := tk_NULL;
+    FDocPos := NullDocPos;
+  end;
+end;
+
+function TLapeTokenizer.Next: EParserToken;
+begin
+  FLastTok := FTok;
+  if (Length(FSources) = 0) then
+    Exit(tk_NULL);
+
+  repeat
+    Result := ReadToken();
+    while (Result = tk_NULL) and (Length(FSources) > 1) do
+    begin
+      Pop();
+      Result := ReadToken();
+    end;
+  until (Result = tk_NULL) or ((not (Result in TokJunk)) and (not InIgnore()));
+end;
+
+function TLapeTokenizer.Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
+begin
+  if NextBefore then
+    Next();
+  Result := FTok;
+  if (Result <> Token) then
+    LapeExceptionFmt(lpeExpectedOther, [TokString, LapeTokenToString(Token)], DocPos);
+  if NextAfter then
+    Next();
+end;
+
+function TLapeTokenizer.Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
+begin
+  if NextBefore then
+    Next();
+  Result := FTok;
+  if (not (Result in Tokens)) then
+    LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Result)], DocPos);
+  if NextAfter then
+    Next();
 end;
 
 procedure LapeBuildKeywordLookup;

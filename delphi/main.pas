@@ -23,7 +23,7 @@ implementation
 {$R *.dfm}
 
 uses
-  lptypes, lpcompiler, lpparser, lpvartypes, lputils, lpinterpreter;
+  lptypes, lpcompiler, lptokenizer, lpvartypes, lputils, lpinterpreter;
 
 procedure _Write(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
@@ -47,7 +47,7 @@ begin
   OutputMemo.Clear();
 
   try
-    Compiler := TLapeCompiler.Create(TLapeTokenizerString.Create(ScriptMemo.Lines.Text));
+    Compiler := TLapeCompiler.Create(ScriptMemo.Lines.Text);
     Compiler.addGlobalMethod('procedure _Write(s: String); override;', @_Write, Self);
     Compiler.addGlobalMethod('procedure _WriteLn; override;', @_WriteLn, Self);
 

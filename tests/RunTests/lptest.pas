@@ -27,7 +27,7 @@ implementation
 
 uses
   {$IFDEF FPC}LCLIntf,{$ELSE}{$IFDEF MSWINDOWS}Windows,{$ENDIF}{$ENDIF} strutils,
-  lpvartypes, lpcompiler, lpparser, lpmessages, lpinterpreter, lputils;
+  lpvartypes, lpcompiler, lptokenizer, lpmessages, lpinterpreter, lputils;
 
 constructor TLapeTester.Create(AFolder: string = '..'; ADebug: Boolean = False);
 begin
@@ -62,7 +62,7 @@ end;
 
 class procedure TLapeTester.TestFile(FileName: string; out Output: lpString; ExpectFile: string = '');
 var
-  Expect: lpString;
+  Expect, Script: lpString;
 begin
   if (ExpectFile = '') then
     Expect := ''
@@ -75,9 +75,16 @@ begin
       Free();
     end;
 
-  with TLapeCompiler.Create(TLapeTokenizerFile.Create(lpString(FileName))) do
+  with TStringList.Create() do
   try
-    Tokenizer.FileName := ExtractFileName(Tokenizer.FileName);
+    LoadFromFile(FileName, TEncoding.ANSI);
+    Script := lpString(Text);
+  finally
+    Free();
+  end;
+
+  with TLapeCompiler.Create(Script, lpString(ExtractFileName(FileName))) do
+  try
     Options := Options - [lcoHints];
     InitializePascalScriptBasics(GetSelf() as TLapeCompiler, [psiTypeAlias]);
 

@@ -1,0 +1,4 @@
+begin
+  { a
+    comment } X := 1;
+end.

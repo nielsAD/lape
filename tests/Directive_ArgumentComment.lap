@@ -1,0 +1,11 @@
+{$assertions on}
+
+{$IF {comment} True}
+const X = 1;
+{$ELSE}
+const X = 2;
+{$ENDIF}
+
+begin
+  Assert(X = 1);
+end.

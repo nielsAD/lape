@@ -1,0 +1,7 @@
+var
+  S: String;
+
+begin
+  S := "a
+b"; Y := 1;
+end.

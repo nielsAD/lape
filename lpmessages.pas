@@ -136,6 +136,7 @@ const
   lpeRuntime = 'Runtime error: "%s"';
   lpeStatementNotAllowed = 'Statement not allowed here';
   lpeStaticMethodExpected = 'Variable expected. "%s" is not a static method';
+  lpeTooDeeplyNested = 'Includes or macros nested too deeply';
   lpeTooMuchParameters = 'Too many parameters found';
   lpeTypeExpected = 'Type expected';
   lpeUnClosedComment = 'Unclosed comment';

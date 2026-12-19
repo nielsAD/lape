@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpparser;
+  lptypes, lpvartypes, lptokenizer;
 
 type
   TLapeTree_Base = class;

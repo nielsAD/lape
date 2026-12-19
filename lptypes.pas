@@ -148,7 +148,7 @@ type
   EOperator = (
     op_Unknown,
 
-    //Same order as lpparser.EParserToken
+    //Same order as lptokenizer.EParserToken
     op_cmp_Equal,
     op_cmp_GreaterThan,
     op_cmp_GreaterThanOrEqual,

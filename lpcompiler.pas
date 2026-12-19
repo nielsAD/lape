@@ -13,7 +13,7 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpparser, lptree;
+  lptypes, lpvartypes, lptokenizer, lptree;
 
 const
   ParserToken_ExpressionEnd = [tk_sym_SemiColon];
@@ -31,7 +31,6 @@ type
   TLapeHandleExternal = function(Sender: TLapeCompiler; Header: TLapeGlobalVar): Boolean of object;
   TLapeFindFile = procedure(Sender: TLapeCompiler; var FileName: lpString) of object;
   TLapeCompilerNotification = {$IFDEF FPC}specialize{$ENDIF} TLapeNotifier<TLapeCompiler>;
-  TLapeTokenizerArray = array of TLapeTokenizerBase;
 
   TLapePreprocessorFunc = function(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean of object;
   TLapePreprocessorFuncs = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapePreprocessorFunc>;
@@ -39,55 +38,31 @@ type
   TLapeDefine = record Name, Value: lpString; end;
   TLapeDefines = {$IFDEF FPC}specialize{$ENDIF} TLapeArrayBuffer<TLapeDefine>;
 
-  TLapeConditional = record
-    Eval: Boolean;
-    Pos: TDocPos;
-  end;
-  TLapeConditionalStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeConditional>;
-
   TLapeVarStates = array of TLapeGlobalVar;
 
-  PCompilerState = ^TCompilerState;
-  TCompilerState = record
-    Tokenizer: Integer;
-    Tokenizers: array of TLapeTokenizerBase;
-    TokStates: array of Pointer;
+  TLapeParseState = record
+    StackInfo: TLapeStackInfo;
+    Tokenizer: TLapeTokenizer;
     Options: ECompilerOptionsSet;
     Options_PackRecords: UInt8;
     Defines: TLapeDefines;
-    Conditionals: TLapeConditionalStack.TTArray;
-  end;
-
-  PTempTokenizerState = ^TTempTokenizerState;
-  TTempTokenizerState = record
-    OldStackInfo: TLapeStackInfo;
-    OldTokenizer: TLapeTokenizerBase;
-    OldTokenizerIndex: Integer;
-    OldState: Pointer;
   end;
 
   TLapeCompiler = class(TLapeCompilerBase)
   private
     __tmp: TDocPos;
-    function hasTokenizer: Boolean; inline;
-    function hasMoreTokenizers: Boolean; inline;
-    function incTokenizerLock(ATokenizer: TLapeTokenizerBase): TLapeTokenizerBase;
-    procedure decTokenizerLock(var ATokenizer: TLapeTokenizerBase; DoFree: Boolean = True);
   protected
     FTypeID: Integer;
 
-    FTokenizers: TLapeTokenizerArray;
-    FTokenizer: Integer;
+    FTokenizer: TLapeTokenizer;
 
     FInternalMethodMap: TLapeInternalMethodMap;
     FTree: TLapeTree_Base;
     FDelayedTree: TLapeTree_DelayedStatementList;
-    FImporting: Pointer;
 
     FIncludes: TStringList;
     FBaseDefines: TLapeDefines;
     FDefines: TLapeDefines;
-    FConditionalStack: TLapeConditionalStack;
 
     FOnHandleDirective: TLapeHandleDirective;
     FOnHandleExternal: TLapeHandleExternal;
@@ -101,15 +76,7 @@ type
     function getDocPos: TDocPos; override;
     procedure Reset; override;
 
-    function getImporting: Boolean; virtual;
-    procedure setImporting(Import: Boolean); virtual;
     procedure setBaseDefines(Defines: TLapeDefines); virtual;
-    function getTokenizer: TLapeTokenizerBase; virtual;
-    procedure setTokenizer(ATokenizer: TLapeTokenizerBase); virtual;
-    procedure pushTokenizer(ATokenizer: TLapeTokenizerBase); virtual;
-    function popTokenizer: TLapeTokenizerBase; virtual;
-    procedure pushConditional(AEval: Boolean; ADocPos: TDocPos); virtual;
-    function popConditional: TDocPos; virtual;
 
     procedure SetUniqueTypeID(Typ: TLapeType); virtual;
 
@@ -159,16 +126,11 @@ type
     function EvalPreprocessorExpr(Expr: String; ADocPos: TDocPos): Boolean; virtual;
     function EvalPreprocessorMacro(Argument: String; ADocPos: TDocPos): Boolean; virtual;
 
-    function HandleDirective(Sender: TLapeTokenizerBase; Directive, Argument: lpString): Boolean; virtual;
-    function InIgnore: Boolean; virtual;
-    function Next: EParserToken; virtual;
-    function Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
-    function Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken; overload; virtual;
+    function HandleDirective(Sender: TLapeTokenizer; Directive, Argument: lpString): Boolean; virtual;
 
     procedure ParseDeclHint(Decl: TLapeDeclaration); virtual;
 
     function ParseIdentifierList(FirstNext: Boolean = False): TStringArray; virtual;
-
     function ParseBlockList(StopAfterBeginEnd: Boolean = True): TLapeTree_StatementList; virtual;
     function ParseMethodHeader(out Name: lpString; addToScope: Boolean = True): TLapeType_Method; virtual;
     function ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString; isExternal: Boolean): TLapeTree_Method; overload; virtual;
@@ -193,31 +155,18 @@ type
     function ParseWhile(ExprEnd: EParserTokenSet = ParserToken_ExpressionEnd): TLapeTree_While; virtual;
     function ParseWith(ExprEnd: EParserTokenSet = ParserToken_ExpressionEnd): TLapeTree_With; virtual;
   public
-    FreeTokenizer: Boolean;
-    FreeTree: Boolean;
-
-    constructor Create(
-      ATokenizer: TLapeTokenizerBase; ManageTokenizer: Boolean = True;
-      AEmitter: TLapeCodeEmitter = nil; ManageEmitter: Boolean = True
-    ); reintroduce; virtual;
+    constructor Create(const Doc: lpString; const FileName: lpString = ''); reintroduce; virtual;
+    constructor CreateFromFile(const FileName: lpString; Encoding: TEncoding = nil); virtual;
     destructor Destroy; override;
+
     procedure Clear; override;
 
-    function getState: Pointer; virtual;
-    procedure setState(const State: Pointer; DoFreeState: Boolean = True); virtual;
-    procedure freeState(const State: Pointer); virtual;
-
-    function getTempTokenizerState(const ATokenizer: TLapeTokenizerBase; ResetState: Boolean = True): Pointer; overload; virtual;
-    function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): Pointer; overload; virtual;
-    procedure resetTokenizerState(const State: Pointer; DoFreeState: Boolean = True); virtual;
-    procedure freeTempTokenizerState(const State: Pointer); virtual;
+    function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): TLapeParseState; virtual;
+    procedure resetTokenizerState(const State: TLapeParseState); virtual;
 
     function getVarStates: TLapeVarStates; virtual;
     procedure setVarStates(VarStates: TLapeVarStates); virtual;
     procedure freeVarStates(VarStates: TLapeVarStates); virtual;
-
-    procedure StartImporting; virtual;
-    procedure EndImporting; virtual;
 
     function addDelayedExpression(Node: TLapeTree_Base; AfterCompilation: Boolean = True; IsGlobal: Boolean = False): TLapeTree_Base; virtual;
     function ParseFile: TLapeTree_Base; virtual;
@@ -281,8 +230,7 @@ type
     property InternalMethodMap: TLapeInternalMethodMap read FInternalMethodMap;
     property Tree: TLapeTree_Base read FTree;
     property DelayedTree: TLapeTree_DelayedStatementList read FDelayedTree;
-    property Importing: Boolean read getImporting write setImporting;
-    property Tokenizer: TLapeTokenizerBase read getTokenizer write setTokenizer;
+    property Tokenizer: TLapeTokenizer read FTokenizer;
     property Defines: TLapeDefines read FDefines write setBaseDefines;
     property OnHandleDirective: TLapeHandleDirective read FOnHandleDirective write FOnHandleDirective;
     property OnHandleExternal: TLapeHandleExternal read FOnHandleExternal write FOnHandleExternal;
@@ -318,167 +266,35 @@ begin
   Result := @__tmp;
 end;
 
-function TLapeCompiler.hasTokenizer: Boolean;
-begin
-  Result := FTokenizer >= 0;
-end;
-
-function TLapeCompiler.hasMoreTokenizers: Boolean;
-begin
-  Result := FTokenizer > 0;
-end;
-
-function TLapeCompiler.incTokenizerLock(ATokenizer: TLapeTokenizerBase): TLapeTokenizerBase;
-begin
-  Result := ATokenizer;
-  if (Result <> nil) then
-    Inc(Result.Tag);
-end;
-
-procedure TLapeCompiler.decTokenizerLock(var ATokenizer: TLapeTokenizerBase; DoFree: Boolean = True);
-begin
-  if (ATokenizer <> nil) then
-  begin
-    Dec(ATokenizer.Tag);
-    if (ATokenizer.Tag < 0) and DoFree then
-      FreeAndNil(ATokenizer);
-  end;
-end;
-
-type
-  __LapeTokenizerBase = class(TLapeTokenizerBase);
-
 function TLapeCompiler.getDocPos: TDocPos;
 begin
-  if hasTokenizer() then
-    Result := Tokenizer.DocPos
-  else
-    Result := NullDocPos;
+  Result := Tokenizer.DocPos;
 end;
 
 procedure TLapeCompiler.Reset;
 begin
   inherited;
-  EndImporting();
 
   FOptions := FBaseOptions;
   FOptions_PackRecords := FBaseOptions_PackRecords;
 
-  FTokenizer := High(FTokenizers);
-  while hasMoreTokenizers() do
-    popTokenizer();
+  Tokenizer.Reset();
 
-  if (FTokenizer = 0) and (FTokenizers[0] <> nil) then
-    FTokenizers[0].Reset();
-
-  if FreeTree and (FTree <> nil) then
-    FTree.Free();
-  FTree := nil;
+  FreeAndNil(FTree);
 
   if (FDelayedTree <> nil) then
     FDelayedTree.Clean();
 
   if (FIncludes <> nil) then
     FIncludes.Clear();
-  if (FConditionalStack <> nil) then
-    FConditionalStack.Reset();
 
   FDefines := FBaseDefines;
-end;
-
-function TLapeCompiler.getImporting: Boolean;
-begin
-  Result := FImporting <> nil;
-end;
-
-procedure TLapeCompiler.setImporting(Import: Boolean);
-begin
-  if Import then
-    StartImporting()
-  else
-    EndImporting();
 end;
 
 procedure TLapeCompiler.setBaseDefines(Defines: TLapeDefines);
 begin
   FBaseDefines := Defines;
   Reset();
-end;
-
-function TLapeCompiler.getTokenizer: TLapeTokenizerBase;
-begin
-  if hasTokenizer() then
-    Result := FTokenizers[FTokenizer]
-  else
-    Result := nil;
-end;
-
-procedure TLapeCompiler.setTokenizer(ATokenizer: TLapeTokenizerBase);
-begin
-  if hasTokenizer() and (FreeTokenizer or hasMoreTokenizers()) and
-    (FTokenizer < Length(FTokenizers)) and (Tokenizer <> ATokenizer)
-  then
-    decTokenizerLock(FTokenizers[FTokenizer]);
-
-  if (not hasTokenizer()) then
-    FTokenizer := 0;
-  if (Length(FTokenizers) <= FTokenizer) then
-    SetLength(FTokenizers, FTokenizer + 1);
-  FTokenizers[FTokenizer] := ATokenizer;
-
-  if (ATokenizer <> nil) then
-  begin
-    ATokenizer.OnHandleDirective := {$IFDEF FPC}@{$ENDIF}HandleDirective;
-    ATokenizer.Reset();
-  end;
-end;
-
-procedure TLapeCompiler.pushTokenizer(ATokenizer: TLapeTokenizerBase);
-begin
-  Inc(FTokenizer);
-  setTokenizer(ATokenizer);
-
-  if (ATokenizer <> nil) then
-    ATokenizer.RelativeFileNames := (lcoRelativeFileNames in FOptions);
-end;
-
-function TLapeCompiler.popTokenizer: TLapeTokenizerBase;
-var
-  LastTok: EParserToken;
-begin
-  Result := Tokenizer;
-  if (Tokenizer <> nil) then
-    LastTok := Tokenizer.LastTok
-  else
-    LastTok := tk_NULL;
-
-  setTokenizer(nil);
-  Dec(FTokenizer);
-
-  if (Tokenizer <> nil) then
-    __LapeTokenizerBase(Tokenizer).FLastTok := LastTok;
-end;
-
-procedure TLapeCompiler.pushConditional(AEval: Boolean; ADocPos: TDocPos);
-var
-  Conditional: TLapeConditional;
-begin
-  Assert(FConditionalStack <> nil);
-  with Conditional do
-  begin
-    Eval := AEval;
-    Pos := ADocPos;
-  end;
-  FConditionalStack.Push(Conditional);
-end;
-
-function TLapeCompiler.popConditional: TDocPos;
-begin
-  Assert(FConditionalStack <> nil);
-  if (FConditionalStack.Count > 0) then
-    Result := FConditionalStack.Pop().Pos
-  else
-    LapeException(lpeLostConditional, Tokenizer.DocPos);
 end;
 
 procedure TLapeCompiler.SetUniqueTypeID(Typ: TLapeType);
@@ -1467,8 +1283,6 @@ procedure TLapeCompiler.InitBaseDefinitions;
     addGlobalVar(OLMethod.NewGlobalVar('ToString'));
   end;
 begin
-  StartImporting();
-
   addBaseDefine('Lape');
   addBaseDefine('Sesquipedalian');
 
@@ -1623,8 +1437,6 @@ begin
     _LapeArraySlice,
     '!addDelayedCore'
   );
-
-  EndImporting();
 end;
 
 procedure TLapeCompiler.InitBaseMath;
@@ -1766,10 +1578,9 @@ begin
   if FileExists(AFileName) then
     Exit(AFileName);
 
-  for i := FTokenizer downto 0 do
-    if (FTokenizers[i] <> nil) then
+  for i := Tokenizer.Count - 1 downto 0 do
     begin
-      Dir := ExtractFilePath(FTokenizers[i].FileName);
+      Dir := ExtractFilePath(Tokenizer.FileNames[i]);
       if FileExists(string(Dir + AFileName)) then
         Exit(Dir + AFileName);
     end;
@@ -1879,7 +1690,7 @@ function TLapeCompiler.EvalPreprocessorExpr(Expr: String; ADocPos: TDocPos): Boo
   end;
 
 var
-  OldState: Pointer;
+  OldState: TLapeParseState;
   ExprBase: TLapeTree_ExprBase;
   Res: TLapeGlobalVar;
   StartPos, EndPos: Integer;
@@ -1945,7 +1756,7 @@ begin
     if (Argument = FPreprocessorMacros.Key[i]) then
     begin
       if FPreprocessorMacros.ItemsI[i](Self, FPreprocessorMacros.Key[i], Param, Value) and (Value <> '') then
-        pushTokenizer(TLapeTokenizerString.Create(Value));
+        Tokenizer.PushMacro(Value);
 
       Result := True;
       Exit;
@@ -1954,7 +1765,7 @@ begin
     for i := 0 to FDefines.Count - 1 do
       if (FDefines[i].Name = Argument) then
       begin
-        pushTokenizer(TLapeTokenizerString.Create(FDefines[i].Value));
+        Tokenizer.PushMacro(FDefines[i].Value);
 
         Result := True;
         Exit;
@@ -1963,7 +1774,7 @@ begin
   LapeExceptionFmt(lpeUnknownDeclaration, [string(Argument)], ADocPos);
 end;
 
-function TLapeCompiler.HandleDirective(Sender: TLapeTokenizerBase; Directive, Argument: lpString): Boolean;
+function TLapeCompiler.HandleDirective(Sender: TLapeTokenizer; Directive, Argument: lpString): Boolean;
 
   function hasDefineOrOption(Name: lpString): Boolean;
   begin
@@ -2011,25 +1822,8 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizerBase; Directive, Ar
     if (Name = 'verbosecompile') then
       Result := (lcoVerboseCompile in FOptions)
     else
-    if (Name = 'relativefilenames') then
-      Result := (lcoRelativeFileNames in FOptions)
-    else
     if (Name = 'methoddeclarationparentheses') then
       Result := (lcoMethodDeclarationParentheses in FOptions);
-  end;
-
-  procedure switchConditional;
-  var
-    Conditional: TLapeConditional;
-  begin
-    if (FConditionalStack.Count <= 0) then
-      LapeException(lpeLostConditional, Sender.DocPos)
-    else
-    begin
-      Conditional := FConditionalStack.Pop();
-      Conditional.Eval := (not InIgnore()) and (not Conditional.Eval);
-      FConditionalStack.Push(Conditional);
-    end;
   end;
 
   procedure setOption(Option: ECompilerOption);
@@ -2105,7 +1899,7 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizerBase; Directive, Ar
       Exit;
 
     FIncludes.Add(string(IncludeFile));
-    pushTokenizer(TLapeTokenizerFile.Create(IncludeFile));
+    Tokenizer.PushFile(IncludeFile);
   end;
 
 begin
@@ -2114,48 +1908,48 @@ begin
   Result := True;
 
   if ({$IFNDEF FPC}@{$ENDIF}FOnHandleDirective <> nil) then
-    if FOnHandleDirective(Self, Directive, Argument, InIgnore()) then
+    if FOnHandleDirective(Self, Directive, Argument, Tokenizer.InIgnore()) then
       Exit;
 
   Directive := LowerCase(Directive);
   Argument := Trim(Argument);
 
-  if InIgnore() then
+  if Tokenizer.InIgnore() then
   begin
     if (Directive = 'else') then
-      switchConditional()
+      Tokenizer.SwitchConditional()
     else
     if (Directive = 'endif') then
-      popConditional()
+      Tokenizer.PopConditional()
     else
     if (Directive = 'ifdef') or (Directive = 'ifndef') or (Directive = 'ifdecl') or (Directive = 'ifndecl') or (Directive = 'ifparam') or (Directive = 'if') then
-      pushConditional(False, Sender.DocPos);
+      Tokenizer.PushConditional(False);
   end else
   begin
     // Conditionals
     if (Directive = 'else') then
-      switchConditional()
+      Tokenizer.SwitchConditional()
     else
     if (Directive = 'endif') then
-      popConditional()
+      Tokenizer.PopConditional()
     else
     if (Directive = 'if') then
-      pushConditional(EvalPreprocessorExpr(Argument, Sender.DocPos), Sender.DocPos)
+      Tokenizer.PushConditional(EvalPreprocessorExpr(Argument, Sender.DocPos))
     else
     if (Directive = 'ifdef') then
-      pushConditional(HasDefineOrOption(Argument), Sender.DocPos)
+      Tokenizer.PushConditional(HasDefineOrOption(Argument))
     else
     if (Directive = 'ifndef') then
-      pushConditional(not HasDefineOrOption(Argument), Sender.DocPos)
+      Tokenizer.PushConditional(not HasDefineOrOption(Argument))
     else
     if (Directive = 'ifdecl') then
-      pushConditional(hasDeclaration(Argument), Sender.DocPos)
+      Tokenizer.PushConditional(hasDeclaration(Argument))
     else
     if (Directive = 'ifndecl') then
-      pushConditional(not hasDeclaration(Argument), Sender.DocPos)
+      Tokenizer.PushConditional(not hasDeclaration(Argument))
     else
     if (Directive = 'ifparam') then
-      pushConditional(getDeclaration(Argument, True) is TLapeParameterVar, Sender.DocPos)
+      Tokenizer.PushConditional(getDeclaration(Argument, True) is TLapeParameterVar)
     else
     if (Directive = 'define') or (Directive = 'undef') then
       handleDefine(Directive, Argument)
@@ -2210,9 +2004,6 @@ begin
     if (Directive = 'verbosecompile') then
       setOption(lcoVerboseCompile)
     else
-    if (Directive = 'relativefilenames') then
-      setOption(lcoRelativeFileNames)
-    else
     if (Directive = 'methoddeclarationparentheses') then
       setOption(lcoMethodDeclarationParentheses)
     else
@@ -2227,72 +2018,29 @@ begin
   end;
 end;
 
-function TLapeCompiler.InIgnore: Boolean;
-begin
-  Result := (FConditionalStack.Cur >= 0) and (not FConditionalStack.Top.Eval);
-end;
-
-function TLapeCompiler.Next: EParserToken;
-var
-  PrevTok: EParserToken;
-begin
-  PrevTok := Tokenizer.Tok;
-  repeat
-    Result := Tokenizer.Next{NoWhiteSpace}();
-    if (Result = tk_NULL) and hasMoreTokenizers() then
-    begin
-      popTokenizer();
-      Result := Tokenizer.Next{NoWhiteSpace}();
-    end;
-  until (Result = tk_NULL) or ((not (Result in TokJunk)) and (not InIgnore()));
-  __LapeTokenizerBase(Tokenizer).FLastTok := PrevTok;
-end;
-
-function TLapeCompiler.Expect(Token: EParserToken; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
-begin
-  if NextBefore then
-    Next();
-  Result := Tokenizer.Tok;
-  if (Result <> Token) then
-    LapeExceptionFmt(lpeExpectedOther, [Tokenizer.TokString, LapeTokenToString(Token)], Tokenizer.DocPos);
-  if NextAfter then
-    Next();
-end;
-
-function TLapeCompiler.Expect(Tokens: EParserTokenSet; NextBefore: Boolean = True; NextAfter: Boolean = False): EParserToken;
-begin
-  if NextBefore then
-    Next();
-  Result := Tokenizer.Tok;
-  if (not (Result in Tokens)) then
-    LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Result)], Tokenizer.DocPos);
-  if NextAfter then
-    Next();
-end;
-
 procedure TLapeCompiler.ParseDeclHint(Decl: TLapeDeclaration);
 begin
   Assert(Tokenizer.Tok in [tk_kw_Deprecated, tk_kw_Experimental, tk_kw_UnImplemented]);
 
   case Tokenizer.Tok of
     tk_kw_Deprecated:
-      if (Next() in [tk_typ_String, tk_typ_HereString]) then
+      if (Tokenizer.Next() in [tk_typ_String, tk_typ_HereString]) then
       begin
         Decl.AddHint(ldhDeprecated, Copy(Tokenizer.TokString, 2, Tokenizer.TokLen - 2));
-        Next();
+        Tokenizer.Next();
       end else
         Decl.AddHint(ldhDeprecated);
 
     tk_kw_Experimental:
       begin
         Decl.AddHint(ldhExperimental);
-        Next();
+        Tokenizer.Next();
       end;
 
     tk_kw_UnImplemented:
       begin
         Decl.AddHint(ldhUnImplemented);
-        Next();
+        Tokenizer.Next();
       end;
   end;
 end;
@@ -2301,12 +2049,12 @@ function TLapeCompiler.ParseIdentifierList(FirstNext: Boolean = False): TStringA
 begin
   Result := nil;
   repeat
-    Expect(tk_Identifier, FirstNext, False);
+    Tokenizer.Expect(tk_Identifier, FirstNext, False);
     FirstNext := True;
 
     SetLength(Result, Length(Result) + 1);
     Result[High(Result)] := Tokenizer.TokString;
-  until (Next() <> tk_sym_Comma);
+  until (Tokenizer.Next() <> tk_sym_Comma);
 end;
 
 function TLapeCompiler.ParseBlockList(StopAfterBeginEnd: Boolean = True): TLapeTree_StatementList;
@@ -2411,7 +2159,7 @@ begin
   ExpectResult := Tokenizer.Tok in [tk_kw_Function, tk_kw_Operator];
 
   try
-    Next();
+    Tokenizer.Next();
     if (Tokenizer.Tok = tk_Identifier) or ((Result.MethodDef = mdOperator) and (Tokenizer.Tok in ParserToken_Operators)) then
     begin
       if Result.MethodDef <> mdOperator then
@@ -2424,9 +2172,9 @@ begin
           LapeExceptionFmt(lpeCannotOverloadOperator, [Tokenizer.TokString], Tokenizer.DocPos);
       end;
 
-      if (Next() = tk_sym_Dot) then
+      if (Tokenizer.Next() = tk_sym_Dot) then
       begin
-        Expect(tk_Identifier, True, False);
+        Tokenizer.Expect(tk_Identifier, True, False);
 
         Typ := getDeclaration(Name);
         Name := Tokenizer.TokString;
@@ -2444,7 +2192,7 @@ begin
         end
         else if (not (Typ is TLapeType_SystemUnit)) then
           LapeException(lpeTypeExpected, [Tokenizer]);
-        Next();
+        Tokenizer.Next();
       end
       else if (Result.MethodDef = mdProperty) then
         LapeException(lpeExpectedProperty, Tokenizer.DocPos);
@@ -2455,12 +2203,12 @@ begin
       repeat
         Param := NullParameter;
 
-        case Next() of
+        case Tokenizer.Next() of
           tk_NULL: Break;
           tk_sym_ParenthesisClose:
             begin
               if (Tokenizer.LastTok <> tk_sym_ParenthesisOpen) then
-                Expect(tk_sym_SemiColon, False, False);
+                Tokenizer.Expect(tk_sym_SemiColon, False, False);
               Break;
             end;
           tk_kw_Const:    Param.ParType := lptConst;
@@ -2470,14 +2218,14 @@ begin
         end;
 
         Identifiers := ParseIdentifierList(Param.ParType <> NullParameter.ParType);
-        Expect([tk_sym_Colon, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
+        Tokenizer.Expect([tk_sym_Colon, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
         if (Tokenizer.Tok = tk_sym_Colon) then
         begin
           Param.VarType := ParseType(nil, True);
           Param.VarType._DocPos := Tokenizer.DocPos;
           if (Param.VarType = nil) then
             LapeException(lpeTypeExpected, Tokenizer.DocPos);
-          Expect([tk_sym_Equals, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
+          Tokenizer.Expect([tk_sym_Equals, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
 
           if (Tokenizer.Tok = tk_sym_Equals) then
           begin
@@ -2491,11 +2239,11 @@ begin
             finally
               Default.Free();
             end;
-            Expect([tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
+            Tokenizer.Expect([tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
           end;
         end
         else if (not (Param.ParType in Lape_RefParams)) then
-          Expect(tk_sym_Colon, False, False);
+          Tokenizer.Expect(tk_sym_Colon, False, False);
 
         for i := 0 to High(Identifiers) do
         begin
@@ -2503,7 +2251,7 @@ begin
           Result.addParam(Param);
         end;
       until (Tokenizer.Tok = tk_sym_ParenthesisClose);
-      Next();
+      Tokenizer.Next();
     end
     else if lcoMethodDeclarationParentheses in FOptions then
       LapeException(lpeMethodDeclarationParenthesesExpected, Tokenizer.DocPos);
@@ -2520,7 +2268,7 @@ begin
 
     if ExpectResult or ((Result.MethodDef = mdProperty) and (Tokenizer.Tok = tk_sym_Colon)) then
     begin
-      Expect(tk_sym_Colon, False, False);
+      Tokenizer.Expect(tk_sym_Colon, False, False);
       Result.Res := ParseType(nil);
       Result.Res._DocPos := Tokenizer.DocPos;
       if (Result.Res = nil) then
@@ -2684,7 +2432,7 @@ begin
   StackInfo.FuncName := GetMethodName(FuncHeader);
 
   try
-    Next();
+    Tokenizer.Next();
     OldDeclaration := getDeclarationNoWith(FuncName, FStackInfo.Owner);
     LocalDecl := (OldDeclaration <> nil) and hasDeclaration(OldDeclaration, FStackInfo.Owner, True, False);
 
@@ -2693,7 +2441,7 @@ begin
 
     if (Tokenizer.Tok = tk_kw_Static) then
     begin
-      Expect(tk_sym_SemiColon, True, True);
+      Tokenizer.Expect(tk_sym_SemiColon, True, True);
       if MethodOfObject(FuncHeader) then
       begin
         RemoveSelfVar();
@@ -2729,7 +2477,7 @@ begin
       if (Tokenizer.Tok = tk_kw_Overload) or ((FuncHeader.MethodDef in [mdOperator, mdProperty]) and (Tokenizer.Tok <> tk_kw_Override)) then
       begin
         if not(FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-          Expect(tk_sym_SemiColon, True, False)
+          Tokenizer.Expect(tk_sym_SemiColon, True, False)
         else if (Tokenizer.Tok = tk_kw_Overload) then
           LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Tokenizer.Tok)], DocPos);
 
@@ -2760,11 +2508,11 @@ begin
         end;
 
         if not(FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-          Next();
+          Tokenizer.Next();
       end
       else if (Tokenizer.Tok = tk_kw_Override) then
       begin
-        Expect(tk_sym_SemiColon, True, False);
+        Tokenizer.Expect(tk_sym_SemiColon, True, False);
 
         if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
         begin
@@ -2829,7 +2577,7 @@ begin
         end;
 
         TLapeType_Method(Result.Method.VarType).setImported(Result.Method, isExternal);
-        Next();
+        Tokenizer.Next();
       end
       else
       begin
@@ -2863,7 +2611,7 @@ begin
           if (not FOnHandleExternal(Self, Result.Method)) then
             LapeException(lpeUnknownParent, Tokenizer.DocPos);
 
-          Expect(tk_sym_SemiColon, False, True);
+          Tokenizer.Expect(tk_sym_SemiColon, False, True);
 
           Result.FreeStackInfo := False;
           FreeAndNil(Result);
@@ -2872,7 +2620,7 @@ begin
 
       if (Tokenizer.Tok = tk_kw_Forward) then
       begin
-        Expect(tk_sym_SemiColon, True, True);
+        Tokenizer.Expect(tk_sym_SemiColon, True, True);
         if (FuncForwards = nil) then
           LapeException(lpeBlockExpected, Tokenizer.DocPos)
         else if FuncForwards.ExistsItem(Result.Method) then
@@ -2888,7 +2636,7 @@ begin
       while (Tokenizer.Tok in ParserToken_Hints) do
       begin
         ParseDeclHint(Result.Method.VarType);
-        Expect(tk_sym_SemiColon, False, True);
+        Tokenizer.Expect(tk_sym_SemiColon, False, True);
       end;
 
       if isExternal then
@@ -2907,7 +2655,7 @@ begin
       Result.Statements := ParseBlockList();
 
       if (Result.Statements = nil) or (not (Result.Statements.Statements[Result.Statements.Statements.Count - 1] is TLapeTree_StatementList)) then
-        Expect(tk_kw_Begin, False, False);
+        Tokenizer.Expect(tk_kw_Begin, False, False);
     except
       Result.FreeStackInfo := False;
       FreeAndNil(Result);
@@ -2955,7 +2703,7 @@ begin
 
   try
     FuncHeader := ParseMethodHeader(FuncName, not isExternal);
-    Expect(tk_sym_SemiColon, False, False);
+    Tokenizer.Expect(tk_sym_SemiColon, False, False);
     Result := ParseMethod(FuncForwards, FuncHeader, FuncName, isExternal);
   finally
     DecStackInfo([lsfFunction], (Result = nil));
@@ -2972,14 +2720,14 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
   begin
     DocPos := Tokenizer.DocPos;
 
-    Expect([tk_sym_BracketOpen, tk_kw_Of], True, False);
+    Tokenizer.Expect([tk_sym_BracketOpen, tk_kw_Of], True, False);
     if (Tokenizer.Tok = tk_sym_BracketOpen) then
     begin
       TypeExpr := ParseTypeExpression();
       try
         Range := EnsureConstantRange(TypeExpr);
-        Expect(tk_sym_BracketClose, False, False);
-        Expect(tk_kw_Of, True, False);
+        Tokenizer.Expect(tk_sym_BracketClose, False, False);
+        Tokenizer.Expect(tk_kw_Of, True, False);
         Result := addManagedType(TLapeType_StaticArray.Create(Range, ParseType(nil, addToStackOwner), Self, '', @DocPos));
       finally
         if (TypeExpr <> nil) then
@@ -3010,10 +2758,10 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
         if Result.HasChild(Identifiers[0]) then
           LapeExceptionFmt(lpeDuplicateDeclaration, [Identifiers[0]], DocPos);
 
-        if Expect([tk_sym_Colon, tk_sym_Equals], False, False) = tk_sym_Colon then
+        if Tokenizer.Expect([tk_sym_Colon, tk_sym_Equals], False, False) = tk_sym_Colon then
           FieldType := ParseType(nil);
 
-        if Expect([tk_sym_SemiColon, tk_sym_Equals], False, False) = tk_sym_Equals then
+        if Tokenizer.Expect([tk_sym_SemiColon, tk_sym_Equals], False, False) = tk_sym_Equals then
         begin
           Expression := EnsureExpression(ParseExpression([tk_sym_SemiColon], True, False)).setExpectedType(FieldType) as TLapeTree_ExprBase;
           if (Expression <> nil) and (not Expression.isConstant()) then
@@ -3032,9 +2780,9 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       end else
       begin
         Identifiers := ParseIdentifierList();
-        Expect(tk_sym_Colon, False, False);
+        Tokenizer.Expect(tk_sym_Colon, False, False);
         FieldType := ParseType(nil, addToStackOwner);
-        Expect(tk_sym_SemiColon, False, False);
+        Tokenizer.Expect(tk_sym_SemiColon, False, False);
 
         for i := 0 to High(Identifiers) do
         begin
@@ -3051,7 +2799,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
             TLapeType_Object(Result).addField(FieldType, Identifiers[i]);
         end;
       end;
-      Expect(tk_sym_SemiColon, False, True);
+      Tokenizer.Expect(tk_sym_SemiColon, False, True);
     until (Tokenizer.Tok in [tk_NULL, tk_kw_End]);
   end;
 
@@ -3062,14 +2810,14 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
   begin
     IsRecord := Tokenizer.Tok = tk_kw_Record;
 
-    Next();
+    Tokenizer.Next();
 
     if (lcoInheritableRecords in FOptions) and (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
     begin
       FieldType := ParseType(nil, addToStackOwner);
       if (not (FieldType is TLapeType_Record)) or (IsRecord <> (FieldType.BaseType = ltRecord)) then
         LapeException(lpeUnknownParent, Tokenizer.DocPos);
-      Expect(tk_sym_ParenthesisClose, False, True);
+      Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
       Result := FieldType.CreateCopy(True) as TLapeType_Record;
       if (Tokenizer.Tok = tk_sym_SemiColon) then
       begin
@@ -3083,7 +2831,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       Result := TLapeType_Union.Create(Self, nil, '', getPDocPos());
 
     ParseFields(IsPacked);
-    Next();
+    Tokenizer.Next();
 
     Result := addManagedType(Result);
   end;
@@ -3092,9 +2840,9 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
   begin
     Result := TLapeType_Object.Create(Self, nil, '', getPDocPos());
     SetUniqueTypeID(Result); // important for Dispose
-    Next();
+    Tokenizer.Next();
     ParseFields(True);
-    Next();
+    Tokenizer.Next();
     Result := addManagedType(Result);
   end;
 
@@ -3102,7 +2850,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
   var
     SetType: TLapeType;
   begin
-    Expect(tk_kw_Of, True, False);
+    Tokenizer.Expect(tk_kw_Of, True, False);
     SetType := EnsureRange(ParseType(nil, addToStackOwner));
     if (not (SetType is TLapeType_SubRange)) then
       LapeException(lpeInvalidRange, Tokenizer.DocPos);
@@ -3124,7 +2872,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
 
     if (Tokenizer.Tok = tk_kw_Strict) then
     begin
-      Expect(tk_Identifier);
+      Tokenizer.Expect(tk_Identifier);
       PointerType := TLapeType(getDeclarationNoWith(Tokenizer.TokString));
       if not (PointerType is TLapeType_Pointer) then
         LapeException(lpeExpectedPointerType, DocPos);
@@ -3134,16 +2882,16 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       else
         Result := addManagedType(PointerType.CreateCopy(True));
 
-      Next();
+      Tokenizer.Next();
       Exit;
     end;
 
-    Expect([tk_kw_Const, tk_Identifier], True, False);
+    Tokenizer.Expect([tk_kw_Const, tk_Identifier], True, False);
 
     if (Tokenizer.Tok = tk_kw_Const) then
     begin
       ConstPointer := True;
-      Expect(tk_Identifier, True, False);
+      Tokenizer.Expect(tk_Identifier, True, False);
     end
     else
       ConstPointer := False;
@@ -3159,7 +2907,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       Result := TLapeType_Pointer.Create(Self, PointerType, ConstPointer, '', @DocPos);
       TypeForwards.Add(Tokenizer.TokString, Result);
     end;
-    Next();
+    Tokenizer.Next();
   end;
 
   procedure ParseEnum;
@@ -3174,7 +2922,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
   begin
     Scoped := (lcoScopedEnums in FOptions) or (Tokenizer.Tok = tk_kw_Enum);
     if Scoped and (Tokenizer.Tok = tk_kw_Enum) then
-      Expect(tk_sym_ParenthesisOpen, True, False);
+      Tokenizer.Expect(tk_sym_ParenthesisOpen, True, False);
 
     Enum := TLapeType_Enum.Create(Self, nil, Scoped, '', getPDocPos());
     if (FStackInfo = nil) or (not addToStackOwner) then
@@ -3188,7 +2936,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       Result := addManagedDecl(Enum) as TLapeType;
 
     repeat
-      Expect(tk_Identifier, True, False);
+      Tokenizer.Expect(tk_Identifier, True, False);
       Name := Tokenizer.TokString;
       if (Scoped and Enum.hasMember(Name)) or ((not Scoped) and hasDeclaration(Name, StackOwner, True)) then
       begin
@@ -3197,7 +2945,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
         LapeExceptionFmt(lpeDuplicateDeclaration, [Name], Tokenizer.DocPos);
       end;
 
-      Expect([tk_sym_Comma, tk_sym_ParenthesisClose, tk_sym_Equals], True, False);
+      Tokenizer.Expect([tk_sym_Comma, tk_sym_ParenthesisClose, tk_sym_Equals], True, False);
       if (Tokenizer.Tok = tk_cmp_Equal) then
       try
         Member := ParseExpression([tk_sym_Comma, tk_sym_ParenthesisClose], True, False);
@@ -3228,7 +2976,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
         TLapeGlobalVar(addLocalDecl(Enum.NewGlobalVar(Val, Name), StackOwner)).isConstant := True;
 
     until (Tokenizer.Tok in [tk_NULL, tk_sym_ParenthesisClose]);
-    Next();
+    Tokenizer.Next();
   end;
 
   procedure ParseMethodType;
@@ -3247,7 +2995,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       else if (Tokenizer.Tok = tk_kw_Private) then
         BaseType := ltScriptMethod;
 
-      Expect([tk_kw_Function, tk_kw_Procedure{, tk_kw_Property, tk_kw_Operator}], True, False);
+      Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure{, tk_kw_Property, tk_kw_Operator}], True, False);
     end;
 
     Result := ParseMethodHeader(Name, False);
@@ -3260,7 +3008,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
 
     if (Tokenizer.Tok = tk_kw_Of) then
     begin
-      Expect(tk_kw_Object, True, True);
+      Tokenizer.Expect(tk_kw_Object, True, True);
       Result := addManagedType(TLapeType_MethodOfObject.Create(Result as TLapeType_Method));
     end;
   end;
@@ -3339,7 +3087,7 @@ begin
   Result := nil;
   try
 
-    Next();
+    Tokenizer.Next();
     TypePos := Tokenizer.DocPos;
     case Tokenizer.Tok of
       tk_kw_Array: ParseArray();
@@ -3348,7 +3096,7 @@ begin
       tk_kw_Set: ParseSet();
       tk_kw_Packed:
         begin
-          Expect(tk_kw_Record, True, False);
+          Tokenizer.Expect(tk_kw_Record, True, False);
           ParseRecord(True);
         end;
       tk_sym_Caret, tk_kw_Strict: ParsePointer();
@@ -3384,13 +3132,13 @@ begin
   TypeForwards := TLapeTypeForwards.Create(nil, dupAccept, False);
   try
 
-    Next();
+    Tokenizer.Next();
     repeat
-      Expect(tk_Identifier, False, False);
+      Tokenizer.Expect(tk_Identifier, False, False);
       Name := Tokenizer.TokString;
       if hasDeclaration(Name, True) then
         LapeExceptionFmt(lpeDuplicateDeclaration, [Name], Tokenizer.DocPos);
-      Expect(tk_sym_Equals, True, False);
+      Tokenizer.Expect(tk_sym_Equals, True, False);
 
       Typ := ParseType(TypeForwards, False);
       if ((Typ.DeclarationList <> nil) or (Typ.Name <> '')) and (not TypeForwards.ExistsItem(Typ)) then
@@ -3398,8 +3146,8 @@ begin
       Typ.Name := Name;
       addLocalDecl(Typ);
 
-      Expect(tk_sym_SemiColon, False, False);
-    until (Next() <> tk_Identifier);
+      Tokenizer.Expect(tk_sym_SemiColon, False, False);
+    until (Tokenizer.Next() <> tk_Identifier);
 
     while (TypeForwards.Count > 0) do
       with __LapeType_Pointer(TypeForwards.ItemsI[0]) do
@@ -3423,7 +3171,7 @@ var
   VarType: TLapeType;
 begin
   Identifiers := ParseIdentifierList(True);
-  Expect(tk_sym_SemiColon, False, True);
+  Tokenizer.Expect(tk_sym_SemiColon, False, True);
 
   VarType := getGlobalType('!label');
   for i := 0 to High(Identifiers) do
@@ -3452,22 +3200,22 @@ begin
     if wasShortCircuit then
       FOptions := FOptions - [lcoShortCircuit];
 
-    Next();
+    Tokenizer.Next();
     repeat
       VarType := nil;
       DefExpr := nil;
       DefConst := nil;
 
       Identifiers := ParseIdentifierList();
-      Expect([tk_sym_Colon, tk_op_Assign, tk_sym_Equals], False, False);
+      Tokenizer.Expect([tk_sym_Colon, tk_op_Assign, tk_sym_Equals], False, False);
 
       if (Tokenizer.Tok = tk_sym_Colon) then
       begin
         VarType := ParseType(nil);
         if isConst then
-          Expect([tk_op_Assign, tk_sym_Equals], False, False)
+          Tokenizer.Expect([tk_op_Assign, tk_sym_Equals], False, False)
         else
-          Expect([tk_op_Assign, tk_sym_Equals] + ValidEnd, False, False);
+          Tokenizer.Expect([tk_op_Assign, tk_sym_Equals] + ValidEnd, False, False);
       end;
 
       if (Tokenizer.Tok = tk_sym_Equals) then
@@ -3477,7 +3225,7 @@ begin
           LapeException(lpeConstantExpected, DefExpr.DocPos);
 
         try
-          Expect(ValidEnd, False, False);
+          Tokenizer.Expect(ValidEnd, False, False);
           DefConst := DefExpr.Evaluate();
         finally
           if (DefExpr <> nil) then
@@ -3490,7 +3238,7 @@ begin
           LapeException(lpeDefaultToMoreThanOne, Tokenizer.DocPos);
 
         DefExpr := ParseExpression();
-        Expect(ValidEnd, False, False);
+        Tokenizer.Expect(ValidEnd, False, False);
       end;
 
       if (VarType = nil) then
@@ -3537,7 +3285,7 @@ begin
 
         Result.addVar(VarDecl);
       end;
-    until (Next() <> tk_Identifier) or OneOnly;
+    until (Tokenizer.Next() <> tk_Identifier) or OneOnly;
 
     if wasShortCircuit then
       FOptions := FOptions + [lcoShortCircuit];
@@ -3659,7 +3407,7 @@ var
     if (_LastNode = _Var) then
       LapeException(lpeOperatorExpected, Tokenizer.DocPos);
 
-    while (Next() in [tk_typ_String, tk_typ_HereString, tk_typ_Char]) do
+    while (Tokenizer.Next() in [tk_typ_String, tk_typ_HereString, tk_typ_Char]) do
     begin
       case Tokenizer.Tok of
         tk_typ_String:
@@ -3693,14 +3441,14 @@ var
   begin
     OpenArr := TLapeTree_OpenArray.Create(Self, getPDocPos());
     try
-      if (Next() <> tk_sym_BracketClose) then
+      if (Tokenizer.Next() <> tk_sym_BracketClose) then
       begin
         OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma], False)));
         while True do
           case Tokenizer.Tok of
             tk_sym_BracketClose: Break;
             tk_sym_Comma: OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma])));
-            else Expect(tk_sym_BracketClose, False, False);
+            else Tokenizer.Expect(tk_sym_BracketClose, False, False);
           end;
       end;
     except
@@ -3760,7 +3508,7 @@ var
 
     if (op = op_Dot) then
     begin
-      if (Next() <> tk_Identifier) then
+      if (Tokenizer.Next() <> tk_Identifier) then
         LapeExceptionFmt(lpeExpected, [LapeTokenToString(tk_Identifier)], Tokenizer.DocPos);
       PushVarStack(TLapeTree_Field.Create(Tokenizer.TokString, Self, getPDocPos()));
     end
@@ -3770,7 +3518,7 @@ var
       if (Tokenizer.Tok = tk_sym_Comma) then
         ParseOperator(op_Index)
       else
-        Expect(tk_sym_BracketClose, False, False);
+        Tokenizer.Expect(tk_sym_BracketClose, False, False);
     end;
   end;
 
@@ -3879,7 +3627,7 @@ var
 
         if IndexableProp then
         begin
-          if (Next() <> tk_sym_BracketClose) then
+          if (Tokenizer.Next() <> tk_sym_BracketClose) then
           begin
             PropInvoke.addParam(EnsureExpression(ParseExpression([tk_sym_BracketClose, tk_sym_Comma], False)));
             while True do
@@ -3890,7 +3638,7 @@ var
                 LapeException(lpeClosingBracketExpected, Tokenizer.DocPos);
               end;
 
-            if (ParserTokenToOperator(Next()) in AssignOperators) then
+            if (ParserTokenToOperator(Tokenizer.Next()) in AssignOperators) then
             begin
               PropInvoke.PropertyType := ptWrite;
               PropInvoke.AssignOp := ParserTokenToOperator(Tokenizer.Tok);
@@ -3924,9 +3672,9 @@ var
       spTypeThenParams:
         begin
           Method.addParam(EnsureExpression(getExpression(Tokenizer.TokString)));
-          if Expect([tk_sym_ParenthesisOpen, tk_sym_SemiColon]) = tk_sym_ParenthesisOpen then
+          if Tokenizer.Expect([tk_sym_ParenthesisOpen, tk_sym_SemiColon]) = tk_sym_ParenthesisOpen then
           begin
-            if (Next() <> tk_sym_ParenthesisClose) then
+            if (Tokenizer.Next() <> tk_sym_ParenthesisClose) then
             begin
               Method.AddParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True)));
               while True do
@@ -3937,13 +3685,13 @@ var
                     LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
                 end;
             end;
-            Expect(tk_sym_ParenthesisClose, False, True);
+            Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
           end;
         end;
 
       spType:
         begin
-          Expect(tk_cmp_LessThan, False, False);
+          Tokenizer.Expect(tk_cmp_LessThan, False, False);
           Method.AddParam(EnsureExpression(ParseExpression([tk_cmp_GreaterThan, tk_sym_Comma], True, True)));
           while True do
             case Tokenizer.Tok of
@@ -3953,7 +3701,7 @@ var
               else
                 LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
             end;
-          Expect(tk_cmp_GreaterThan, False, True);
+          Tokenizer.Expect(tk_cmp_GreaterThan, False, True);
         end;
     end;
   end;
@@ -3976,7 +3724,7 @@ begin
   try
     while True do
     begin
-      if ((DoNext and (Next() in ReturnOn)) or ((not DoNext) and (Tokenizer.Tok in ReturnOn))) and (InExpr <= 0) then
+      if ((DoNext and (Tokenizer.Next() in ReturnOn)) or ((not DoNext) and (Tokenizer.Tok in ReturnOn))) and (InExpr <= 0) then
         Break;
       DoNext := True;
 
@@ -4013,15 +3761,15 @@ begin
             begin
               DoNext := False;
               // cast
-              if (Next() = tk_sym_ParenthesisOpen) then
+              if (Tokenizer.Next() = tk_sym_ParenthesisOpen) then
               begin
                 _LastNode := _Var;
-                Next();
+                Tokenizer.Next();
                 Cast := TLapeTree_Cast.Create(Self, getPDocPos());
                 Cast.CastTo := Expr;
                 Cast.Param := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True));
                 VarStack.Push(Cast);
-                Expect(tk_sym_ParenthesisClose, False, True);
+                Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
               end
               else
                 PushVarStack(Expr);
@@ -4031,7 +3779,7 @@ begin
             begin
               Method := Expr as TLapeTree_Invoke;
               DoNext := False;
-              if (Next() = tk_sym_ParenthesisOpen) then
+              if (Tokenizer.Next() = tk_sym_ParenthesisOpen) then
                 _LastNode := _Var
               else
               begin
@@ -4063,7 +3811,7 @@ begin
                   Method := TLapeTree_Invoke.Create(Expr, Self, getPDocPos());
               end;
 
-              if (Next() <> tk_sym_ParenthesisClose) then
+              if (Tokenizer.Next() <> tk_sym_ParenthesisClose) then
               begin
                 Method.addParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True)));
                 while True do
@@ -4112,7 +3860,7 @@ begin
             VarStack.Push(Method);
             Method := nil;
 
-            Next();
+            Tokenizer.Next();
             Break;
           end;
         {$ENDIF}
@@ -4196,7 +3944,7 @@ begin
     AcceptTokens := AcceptTokens + [tk_kw_Const, tk_kw_Var];
 
   if FirstNext then
-    Next();
+    Tokenizer.Next();
 
   if (Tokenizer.Tok in AcceptTokens) then
     case Tokenizer.Tok of
@@ -4210,7 +3958,7 @@ begin
       tk_kw_While: Result := ParseWhile(ExprEnd);
       tk_kw_With: Result := ParseWith(ExprEnd);
       tk_kw_Try: Result := ParseTry(ExprEnd);
-      else Expect(ExprEnd, False, True);
+      else Tokenizer.Expect(ExprEnd, False, True);
     end
   else if (not (Tokenizer.Tok in ParserToken_BlockEnd)) then
   begin
@@ -4225,7 +3973,7 @@ begin
     {$ENDIF}
 
     try
-      Expect(ExprEnd, False, True);
+      Tokenizer.Expect(ExprEnd, False, True);
     except
       Result.Free();
       raise;
@@ -4241,7 +3989,7 @@ begin
 
   try
 
-    Next();
+    Tokenizer.Next();
     repeat
       Statement := ParseStatement(False);
       // Fix a simple statement of `something=1` when assignment operator is probably wanted.
@@ -4264,8 +4012,8 @@ begin
 
   try
 
-    Expect(tk_kw_End, False, True);
-    Expect(ExprEnd, False, True);
+    Tokenizer.Expect(tk_kw_End, False, True);
+    Tokenizer.Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -4283,7 +4031,7 @@ begin
   Branch := nil;
   try
     Result.Condition := ParseExpression();
-    Expect(tk_kw_Of, False, True);
+    Tokenizer.Expect(tk_kw_Of, False, True);
 
     while (not (Tokenizer.Tok in [tk_Null, tk_kw_Else, tk_kw_End])) do
     begin
@@ -4295,7 +4043,7 @@ begin
       repeat
         Branch.addValue(Expr);
         Expr := nil;
-        Expect([tk_sym_Comma, tk_sym_Colon], False, False);
+        Tokenizer.Expect([tk_sym_Comma, tk_sym_Colon], False, False);
         if (Tokenizer.Tok = tk_sym_Colon) then
           Break
         else
@@ -4307,14 +4055,14 @@ begin
       Branch := nil;
     end;
 
-    Expect([tk_kw_Else, tk_kw_End], False, True);
+    Tokenizer.Expect([tk_kw_Else, tk_kw_End], False, True);
     if (Tokenizer.LastTok = tk_kw_Else) then
     begin
       Result.ElseBody := ParseStatement(False);
-      Expect(tk_kw_End, False, True);
+      Tokenizer.Expect(tk_kw_End, False, True);
     end;
 
-    Expect(ExprEnd, False, True);
+    Tokenizer.Expect(ExprEnd, False, True);
   except
     if (Expr <> nil) then
       Expr.Free();
@@ -4335,7 +4083,7 @@ function TLapeCompiler.ParseFor(ExprEnd: EParserTokenSet = ParserToken_Expressio
       tk_kw_DownTo: Result.LoopType := lptypes.loopDown;
       tk_kw_To    : Result.LoopType := lptypes.loopUp;
     end;
-    Next();
+    Tokenizer.Next();
 
     Result.Counter := counterExpr;
     Result.Limit := EnsureExpression(ParseExpression([], False)).setExpectedType(Result.Counter.resType) as TLapeTree_ExprBase;
@@ -4378,7 +4126,7 @@ begin
   Result := TLapeTree_For.Create(Self, getPDocPos());
 
   try
-    Next();
+    Tokenizer.Next();
     if (lcoLooseSyntax in FOptions) and (Tokenizer.Tok = tk_kw_Var) then
     begin
       // TODO: make ParseExpression work with var/const decls so this can be handled more generally
@@ -4414,11 +4162,11 @@ begin
         LapeException(lpeVariableExpected, DocPos);
     end;
 
-    Expect([tk_kw_With, tk_kw_Do], False, False);
+    Tokenizer.Expect([tk_kw_With, tk_kw_Do], False, False);
     if (Tokenizer.Tok = tk_kw_With) then
     begin
       Result.Step := ParseExpression();
-      Expect(tk_kw_Do, False, False);
+      Tokenizer.Expect(tk_kw_Do, False, False);
     end;
 
     Result.Body := ParseStatement(True, ExprEnd + [tk_kw_Else]);
@@ -4437,7 +4185,7 @@ begin
   try
 
     Result.Condition := ParseExpression();
-    Expect(tk_kw_Then, False, False);
+    Tokenizer.Expect(tk_kw_Then, False, False);
     Result.Body := ParseStatement(True, ExprEnd + [tk_kw_Else]);
     if (Tokenizer.LastTok = tk_kw_Else) then
       Result.ElseBody := ParseStatement(False, ExprEnd);
@@ -4455,9 +4203,9 @@ begin
   try
 
     Result.Body := ParseStatementList();
-    Expect(tk_kw_Until, False, False);
+    Tokenizer.Expect(tk_kw_Until, False, False);
     Result.Condition := ParseExpression();
-    Expect(ExprEnd, False, True);
+    Tokenizer.Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -4472,17 +4220,17 @@ begin
   try
 
     Result.Body := ParseStatementList();
-    Expect([tk_kw_Except, tk_kw_Finally], False, False);
+    Tokenizer.Expect([tk_kw_Except, tk_kw_Finally], False, False);
     if (Tokenizer.Tok = tk_kw_Except) then
     begin
       Result.ExceptBody := ParseStatementList();
-      Expect([tk_kw_Finally, tk_kw_End], False, False);
+      Tokenizer.Expect([tk_kw_Finally, tk_kw_End], False, False);
     end;
     if (Tokenizer.Tok = tk_kw_Finally) then
       Result.FinallyBody := ParseStatementList();
 
-    Expect(tk_kw_End, False, True);
-    Expect(ExprEnd, False, True);
+    Tokenizer.Expect(tk_kw_End, False, True);
+    Tokenizer.Expect(ExprEnd, False, True);
 
   except
     Result.Free();
@@ -4497,7 +4245,7 @@ begin
   try
 
     Result.Condition := ParseExpression();
-    Expect(tk_kw_Do, False, False);
+    Tokenizer.Expect(tk_kw_Do, False, False);
     Result.Body := ParseStatement(True, ExprEnd + [tk_kw_Else]);
     if (Tokenizer.LastTok = tk_kw_Else) then
       Result.ElseBody := ParseStatement(False, ExprEnd);
@@ -4525,7 +4273,7 @@ begin
       end
       else
       begin
-        Expect(tk_kw_Do, False, False);
+        Tokenizer.Expect(tk_kw_Do, False, False);
         Break;
       end;
     until False;
@@ -4539,22 +4287,17 @@ begin
   end;
 end;
 
-constructor TLapeCompiler.Create(
-  ATokenizer: TLapeTokenizerBase; ManageTokenizer: Boolean = True;
-  AEmitter: TLapeCodeEmitter = nil; ManageEmitter: Boolean = True);
+constructor TLapeCompiler.Create(const Doc: lpString; const FileName: lpString = '');
 begin
-  inherited Create(AEmitter, ManageEmitter);
+  inherited Create();
 
-  FTokenizer := -1;
-  FImporting := nil;
+  FTokenizer := TLapeTokenizer.Create({$IFDEF FPC}@{$ENDIF}HandleDirective);
+  FTokenizer.Push(Doc, FileName);
   FDelayedTree := TLapeTree_DelayedStatementList.Create(Self);
-  FreeTokenizer := ManageTokenizer;
-  FreeTree := True;
 
   FIncludes := TStringList.Create();
   FIncludes.Duplicates := dupIgnore;
   FIncludes.CaseSensitive := {$IF DEFINED(Unix) and not DEFINED(DARWIN)}True{$ELSE}False{$ENDIF}; // As the file system is
-  FConditionalStack := TLapeConditionalStack.Create(0);
 
   FOnHandleDirective := nil;
   FOnHandleExternal := nil;
@@ -4654,7 +4397,6 @@ begin
 
   FInternalMethodMap['PType'] := TLapeTree_InternalMethod_PType;
 
-  setTokenizer(ATokenizer);
   Reset();
 
   LapeCreateArrayHelpers(Self);
@@ -4662,19 +4404,24 @@ begin
   InitBaseDefinitions();
 end;
 
+constructor TLapeCompiler.CreateFromFile(const FileName: lpString; Encoding: TEncoding = nil);
+begin
+  Create('');
+  Tokenizer.Pop();
+  Tokenizer.PushFile(FileName, Encoding);
+end;
+
 destructor TLapeCompiler.Destroy;
 begin
-  EndImporting();
-  setTokenizer(nil);
-  if FreeTree and (FDelayedTree <> nil) then
-    FreeAndNil(FDelayedTree);
+  FreeAndNil(FDelayedTree);
   FreeAndNil(FPreprocessorFuncs);
   FreeAndNil(FPreprocessorMacros);
   FreeAndNil(FIncludes);
-  FreeAndNil(FConditionalStack);
   FreeAndNil(FAfterParsing);
   FreeAndNil(FInternalMethodMap);
   inherited;
+  // Freed last, as the inherited destructor resets the compiler
+  FreeAndNil(FTokenizer);
 end;
 
 procedure TLapeCompiler.Clear;
@@ -4683,104 +4430,22 @@ begin
   FTypeID := TypeID_User;
 end;
 
-function TLapeCompiler.getState: Pointer;
-var
-  i: Integer;
+function TLapeCompiler.getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): TLapeParseState;
 begin
-  New(PCompilerState(Result));
-  with PCompilerState(Result)^ do
+  with Result do
   begin
+    StackInfo := FStackInfo;
     Tokenizer := FTokenizer;
-
-    SetLength(Tokenizers, Length(FTokenizers));
-    SetLength(TokStates, Length(FTokenizers));
-    for i := 0 to High(FTokenizers) do
-    begin
-      Tokenizers[i] := incTokenizerLock(FTokenizers[i]);
-      if (Tokenizers[i] <> nil) then
-        TokStates[i] := Tokenizers[i].getState()
-      else
-        TokStates[i] := nil;
-    end;
-
     Options := FOptions;
     Options_PackRecords := FOptions_PackRecords;
     Defines := FDefines;
-    Conditionals := FConditionalStack.ExportToArray();
-  end;
-end;
-
-procedure TLapeCompiler.setState(const State: Pointer; DoFreeState: Boolean = True);
-var
-  i: Integer;
-begin
-  with PCompilerState(State)^ do
-  begin
-    Assert(Length(FTokenizers) >= Length(Tokenizers));
-    Assert(Length(Tokenizers) = Length(TokStates));
-    FTokenizer := Tokenizer;
-
-    for i := 0 to High(Tokenizers) do
-    begin
-      if (TokStates[i] <> nil) then
-        Tokenizers[i].setState(TokStates[i], False);
-      if (FTokenizers[i] <> Tokenizers[i]) then
-      begin
-        decTokenizerLock(FTokenizers[i]);
-        FTokenizers[i] := incTokenizerLock(Tokenizers[i]);
-      end;
-    end;
-
-    FOptions := Options;
-    FOptions_PackRecords := Options_PackRecords;
-    FDefines := Defines;
-    FConditionalStack.ImportFromArray(Conditionals);
-  end;
-  if DoFreeState then
-    freeState(State);
-end;
-
-procedure TLapeCompiler.freeState(const State: Pointer);
-var
-  i: Integer;
-begin
-  with PCompilerState(State)^ do
-    for i := 0 to High(Tokenizers) do
-    begin
-      if (TokStates[i] <> nil) then
-        Tokenizers[i].freeState(TokStates[i]);
-      decTokenizerLock(Tokenizers[i]);
-    end;
-
-  Dispose(PCompilerState(State));
-end;
-
-function TLapeCompiler.getTempTokenizerState(const ATokenizer: TLapeTokenizerBase; ResetState: Boolean = True): Pointer;
-begin
-  if (not hasTokenizer()) then
-    SetLength(FTokenizers, 1);
-
-  if Importing and (FTokenizers[0] = nil) then
-    Result := nil
-  else
-  begin
-    New(PTempTokenizerState(Result));
-    with PTempTokenizerState(Result)^ do
-    begin
-      OldStackInfo := FStackInfo;
-      OldTokenizerIndex := FTokenizer;
-      OldTokenizer := FTokenizers[0];
-      OldState := getState();
-    end;
   end;
 
-  FTokenizer := 0;
-  FTokenizers[0] := nil;
-  Tokenizer := ATokenizer;
+  FTokenizer := TLapeTokenizer.Create({$IFDEF FPC}@{$ENDIF}HandleDirective);
+  FTokenizer.Push(AStr, AFileName);
 
   if ResetState then
   begin
-    FConditionalStack.Reset();
     FStackInfo := nil;
     FOptions := FBaseOptions;
     FOptions_PackRecords := FBaseOptions_PackRecords;
@@ -4791,41 +4456,18 @@ begin
     FStackInfo := EmptyStackInfo;
 end;
 
-function TLapeCompiler.getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): Pointer;
+procedure TLapeCompiler.resetTokenizerState(const State: TLapeParseState);
 begin
-  Result := getTempTokenizerState(TLapeTokenizerString.Create(AStr, AFileName), ResetState);
-end;
+  FTokenizer.Free();
 
-procedure TLapeCompiler.resetTokenizerState(const State: Pointer; DoFreeState: Boolean = True);
-begin
-  if (State <> nil) then
-    with PTempTokenizerState(State)^ do
-    begin
-      Swap(Pointer(FTokenizers[0]), Pointer(OldTokenizer));
-      FTokenizer := OldTokenizerIndex;
-      FStackInfo := OldStackInfo;
-      setState(OldState, False);
-    end;
-  if DoFreeState then
-    freeTempTokenizerState(State);
-end;
-
-procedure TLapeCompiler.freeTempTokenizerState(const State: Pointer);
-begin
-  if (State = nil) then
+  with State do
   begin
-    if Importing and (FTokenizers[0] <> nil) then
-      decTokenizerLock(FTokenizers[0]);
-    Exit;
+    FTokenizer := Tokenizer;
+    FStackInfo := StackInfo;
+    FOptions := Options;
+    FOptions_PackRecords := Options_PackRecords;
+    FDefines := Defines;
   end;
-
-  with PTempTokenizerState(State)^ do
-  begin
-    if (OldTokenizer <> nil) then
-      decTokenizerLock(OldTokenizer);
-    freeState(OldState);
-  end;
-  Dispose(PTempTokenizerState(State));
 end;
 
 function TLapeCompiler.getVarStates: TLapeVarStates;
@@ -4891,21 +4533,6 @@ begin
       FreeAndNil(VarStates[i]);
 end;
 
-procedure TLapeCompiler.StartImporting;
-begin
-  if (not Importing) then
-    FImporting := getTempTokenizerState(nil);
-end;
-
-procedure TLapeCompiler.EndImporting;
-begin
-  if Importing then
-  begin
-    resetTokenizerState(FImporting);
-    FImporting := nil;
-  end;
-end;
-
 function TLapeCompiler.addDelayedExpression(Node: TLapeTree_Base; AfterCompilation: Boolean = True; IsGlobal: Boolean = False): TLapeTree_Base;
 begin
   Result := Node;
@@ -4917,15 +4544,15 @@ end;
 function TLapeCompiler.ParseFile: TLapeTree_Base;
 begin
   Result := nil;
-  Assert(Tokenizer <> nil);
+  Assert(Tokenizer.Count > 0);
 
   try
     FDefines := FBaseDefines;
 
-    if (Next() = tk_kw_Program) then
+    if (Tokenizer.Next() = tk_kw_Program) then
     begin
-      Expect(tk_Identifier, True, True);
-      Expect(tk_sym_SemiColon, False, True);
+      Tokenizer.Expect(tk_Identifier, True, True);
+      Tokenizer.Expect(tk_sym_SemiColon, False, True);
       Result := ParseBlockList(False);
     end
     else
@@ -4993,10 +4620,9 @@ end;
 
 procedure TLapeCompiler.CheckAfterCompile;
 begin
-  Assert(Tokenizer <> nil);
+  Assert(Tokenizer.Count > 0);
 
-  if (FConditionalStack.Cur >= 0) then
-    LapeException(lpeConditionalNotClosed, popConditional());
+  Tokenizer.CheckConditionalsClosed();
 end;
 
 procedure TLapeCompiler.VarToDefault(AVar: TResVar; var Offset: Integer; Pos: PDocPos = nil);
@@ -5268,7 +4894,7 @@ end;
 
 function TLapeCompiler.addGlobalVar(Typ: lpString; Value: lpString; AName: lpString): TLapeGlobalVar;
 var
-  OldState: Pointer;
+  OldState: TLapeParseState;
 begin
   Typ := AName + ': ' + Typ;
   if (Value <> '') then
@@ -5286,7 +4912,7 @@ end;
 
 function TLapeCompiler.addGlobalVar(Typ: lpString; Value: Pointer; AName: lpString): TLapeGlobalVar;
 var
-  OldState: Pointer;
+  OldState: TLapeParseState;
   VarType: TLapeType;
 begin
   OldState := getTempTokenizerState(Typ + ';', '!addGlobalVar::' + AName);
@@ -5378,7 +5004,7 @@ end;
 
 function TLapeCompiler.addGlobalType(Str: lpString; AName: lpString): TLapeType;
 var
-  OldState: Pointer;
+  OldState: TLapeParseState;
 begin
   Result := nil;
   OldState := getTempTokenizerState(AName + ' = ' + Str + ';', '!addGlobalType::' + AName);
@@ -5395,7 +5021,7 @@ end;
 function TLapeCompiler.addGlobalFunc(AHeader: lpString; Value: Pointer): TLapeGlobalVar;
 var
   Method: TLapeTree_Method;
-  OldState: Pointer;
+  OldState: TLapeParseState;
   p: TDocPos;
 begin
   Result := nil;
@@ -5403,7 +5029,7 @@ begin
 
   try
     try
-      Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
+      Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
       Method := ParseMethod(nil, True);
       CheckAfterCompile();
 
@@ -5443,7 +5069,7 @@ end;
 // called into it.
 function TLapeCompiler.addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString): TLapeTree_Method;
 var
-  OldState: Pointer;
+  OldState: TLapeParseState;
 begin
   OldState := getTempTokenizerState(Body, '!addGlobalFuncBdy::' + AName);
 
@@ -5504,14 +5130,10 @@ end;
 function TLapeCompiler.addDelayedCode(ACode: lpString; AFileName: lpString = ''; AfterCompilation: Boolean = True; IsGlobal: Boolean = True): TLapeTree_Base;
 var
   Index: Integer;
-  OldState: Pointer;
+  OldState: TLapeParseState;
 begin
   if (AFileName = '') then
-  begin
-    AFileName := '!addDelayedCode';
-    if hasTokenizer() and (not Importing) then
-      AFileName := AFileName + '::' + Tokenizer.FileName;
-  end;
+    AFileName := '!addDelayedCode::' + Tokenizer.FileName;
 
   Index := FDelayedTree.Statements.Count;
   OldState := getTempTokenizerState(ACode, AFileName);

@@ -130,8 +130,8 @@ https://github.com/nielsAD/lape"/>
         <UnitName Value="lpinterpreter_handlers"/>
       </Item23>
       <Item24>
-        <Filename Value="..\lpparser.pas"/>
-        <UnitName Value="lpparser"/>
+        <Filename Value="..\lptokenizer.pas"/>
+        <UnitName Value="lptokenizer"/>
       </Item24>
       <Item25>
         <Filename Value="..\lptree.pas"/>

@@ -161,7 +161,7 @@ function _ParseMethodHeader(Compiler: TLapeCompiler; Header: lpString): TLapeTyp
 implementation
 
 uses
-  lpmessages, lpparser, lpeval, lpvartypes_record, lpffi;
+  lpmessages, lptokenizer, lpeval, lpvartypes_record, lpffi;
 
 type
   TFFIBaseTypes = set of ELapeBaseType;
@@ -313,14 +313,14 @@ function _ParseMethodHeader(Compiler: TLapeCompiler; Header: lpString): TLapeTyp
 var
   c: __LapeCompiler absolute Compiler;
   s: lpString;
-  OldState: Pointer;
+  OldState: TLapeParseState;
 begin
   Assert(Compiler <> nil);
   Assert(Header <> '');
 
   OldState := c.getTempTokenizerState(Header + ';', 'ffi');
   try
-    c.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
+    c.Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
     Result := c.ParseMethodHeader(s, False);
 
     if (Result = nil) then

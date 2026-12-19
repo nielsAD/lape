@@ -35,7 +35,7 @@ Lape is:
 
 ```pascal
 uses
-  Classes, Sysutils, lpparser, lpcompiler, lpinterpreter;   
+  Classes, Sysutils, lptokenizer, lpcompiler, lpinterpreter;   
 
 const
   MyScript = 'function DiceRoll: Int32;'           + LineEnding +
@@ -52,7 +52,7 @@ var
 begin
   Randomize();
 
-  Compiler := TLapeCompiler.Create(TLapeTokenizerString.Create(MyScript));
+  Compiler := TLapeCompiler.Create(MyScript);
   try
     if Compiler.Compile() then
       RunCode(Compiler.Emitter);

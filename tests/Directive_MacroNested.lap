@@ -1,0 +1,12 @@
+{$assertions on}
+
+{$define inner:=3}
+{$define outer:={$macro inner}}
+
+const
+  X = {$macro outer} + 1;
+
+begin
+  Assert(X = 4);
+  Assert({$macro outer} * 2 = 6);
+end.

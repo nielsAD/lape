@@ -1,0 +1,1 @@
+Operator "Plus" not compatible with types "Int64" and "AnsiChar" at line 7, column 8 in file "Directive_MacroError.lap"

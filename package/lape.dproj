@@ -110,7 +110,7 @@
 			<DCCReference Include="..\lpmessages.pas"/>
 			<DCCReference Include="..\lpinterpreter.pas"/>
 			<DCCReference Include="..\lpinterpreter_handlers.pas"/>
-			<DCCReference Include="..\lpparser.pas"/>
+			<DCCReference Include="..\lptokenizer.pas"/>
 			<DCCReference Include="..\lptree.pas"/>
 			<DCCReference Include="..\lptypes.pas"/>
 			<DCCReference Include="..\lputils.pas"/>

@@ -1,0 +1,9 @@
+{$assertions on}
+
+var
+  X: Int32 := 1;
+
+begin
+  (*) X := 2; *)
+  Assert(X = 1);
+end.
