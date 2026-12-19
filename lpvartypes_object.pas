@@ -42,7 +42,7 @@ type
     function HasChild(AName: lpString): Boolean; override;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
     function EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
 
     procedure addArrayHelpers; override;
@@ -204,7 +204,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Object.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
+function TLapeType_Object.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   Field: TObjectField;
 begin
@@ -219,8 +219,8 @@ begin
 
     Left.VarType := FCompiler.getBaseType(ltPointer);
 
-    Result := Left.VarType.Eval(op_Plus, Dest, Left, _ResVar.New(FCompiler.getConstant(Field.Offset)), Flags, Offset, Pos);
-    Result := Result.VarType.Eval(op_Deref, Dest, Result, NullResVar, [], Offset, Pos);
+    Result := Left.VarType.Eval(op_Plus, Dest, Left, _ResVar.New(FCompiler.getConstant(Field.Offset)), Flags, Pos);
+    Result := Result.VarType.Eval(op_Deref, Dest, Result, NullResVar, [], Pos);
     Result.CopyFlags(Left);
     Result.VarType := Field.FieldType;
 

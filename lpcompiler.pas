@@ -171,8 +171,8 @@ type
     function Compile: Boolean; virtual;
     procedure CheckAfterCompile; virtual;
 
-    procedure VarToDefault(AVar: TResVar; var Offset: Integer; const Pos: TDocPos); override;
-    procedure FinalizeVar(AVar: TResVar; var Offset: Integer; const Pos: TDocPos); override;
+    procedure VarToDefault(AVar: TResVar; const Pos: TDocPos); override;
+    procedure FinalizeVar(AVar: TResVar; const Pos: TDocPos); override;
 
     function getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; override;
     function hasDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; override;
@@ -4584,8 +4584,6 @@ function TLapeCompiler.Compile: Boolean;
     end;
   end;
 
-var
-  Offset: Integer;
 begin
   Result := False;
   try
@@ -4607,8 +4605,7 @@ begin
     DecStackInfo([lsfGlobal, lsfEmit], True);
     FDelayedTree.Compile(True, ldfMethods);
 
-    Offset := -1;
-    FEmitter._op(ocNone, SizeOf(TOC_None), Offset, NullDocPos);
+    FEmitter._op(ocNone, SizeOf(TOC_None), NullDocPos);
     Result := True;
   except
     Reset();
@@ -4623,20 +4620,20 @@ begin
   Tokenizer.CheckConditionalsClosed();
 end;
 
-procedure TLapeCompiler.VarToDefault(AVar: TResVar; var Offset: Integer; const Pos: TDocPos);
+procedure TLapeCompiler.VarToDefault(AVar: TResVar; const Pos: TDocPos);
 begin
   Assert(AVar.Writeable);
   if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and AVar.HasType() then
     with TLapeTree_InternalMethod_Default.Create(Self, Pos) do
     try
       addParam(TLapeTree_ResVar.Create(AVar, Self, Pos));
-      Compile(Offset);
+      Compile();
     finally
       Free();
     end;
 end;
 
-procedure TLapeCompiler.FinalizeVar(AVar: TResVar; var Offset: Integer; const Pos: TDocPos);
+procedure TLapeCompiler.FinalizeVar(AVar: TResVar; const Pos: TDocPos);
 var
   wasConstant: Boolean;
 begin
@@ -4650,7 +4647,7 @@ begin
 
       FunctionOnly := True;
       addParam(TLapeTree_ResVar.Create(AVar, Self, Pos));
-      Compile(Offset);
+      Compile();
     finally
       if wasConstant then
         AVar.Writeable := False;

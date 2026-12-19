@@ -16,78 +16,78 @@ uses
 type
   TLapeTree_InternalMethod_Sort = class(TLapeTree_InternalMethod)
   public
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Sorted = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Reverse = class(TLapeTree_InternalMethod)
   public
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Reversed = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Unique = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayMedian = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayMode = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayMin = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayMax = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArraySum = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayMean = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayVariance = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayStdev = class(TLapeTree_InternalMethod)
   public
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArrayDifference = class(TLapeTree_InternalMethod)
@@ -97,7 +97,7 @@ type
     constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
 
     function resType: TLapeType; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_ArraySymDifference = class(TLapeTree_InternalMethod_ArrayDifference)
@@ -118,7 +118,7 @@ uses
 // sort(arr)
 // sort(arr, comparefunc)
 // sort(arr, weights, lowtohigh)
-function TLapeTree_InternalMethod_Sort.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Sort.Compile: TResVar;
 var
   ArrayVar: TResVar;
   ArrayElementType: TLapeType;
@@ -133,7 +133,7 @@ var
     try
       addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
 
-      Compile(Offset);
+      Compile();
     finally
       Free();
     end;
@@ -143,7 +143,7 @@ var
   var
     CompareVar: TResVar;
   begin
-    CompareVar := FParams[1].Compile(Offset);
+    CompareVar := FParams[1].Compile();
     if (not (CompareVar.VarType is TLapeType_Method)) then
       LapeException(lpeInvalidCompareMethod, DocPos);
 
@@ -163,7 +163,7 @@ var
       addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
       addParam(TLapeTree_ResVar.Create(CompareVar, Self));
 
-      Compile(Offset);
+      Compile();
     finally
       Free();
     end;
@@ -179,7 +179,7 @@ var
       ArrayPtr := ArrayVar;
       ArrayPtr.VarType := FCompiler.getBaseType(ltPointer);
     end else
-      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, Result, ArrayVar, NullResVar, [], Offset, DocPos); // ltStaticArray
+      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, Result, ArrayVar, NullResVar, [], DocPos); // ltStaticArray
 
     Len := TLapeTree_InternalMethod_Length.Create(Self);
     Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
@@ -195,7 +195,7 @@ var
       addParam(Weights.FoldConstants() as TLapeTree_ExprBase);
       addParam(Self.Params[1]);
 
-      Compile(Offset);
+      Compile();
     finally
       Free();
     end;
@@ -207,7 +207,7 @@ begin
   if (not (FParams.Count in [1, 2, 3])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
-  ArrayVar := FParams[0].Compile(Offset);
+  ArrayVar := FParams[0].Compile();
   if (not (ArrayVar.VarType is TLapeType_DynArray)) then
     LapeException(lpeExpectedArray, DocPos);
   ArrayElementType := TLapeType_DynArray(ArrayVar.VarType).PType;
@@ -243,7 +243,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_Sorted.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Sorted.Compile: TResVar;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -255,7 +255,7 @@ begin
   try
     addParam(Self.FParams[0]);
 
-    Result := Compile(Offset);
+    Result := Compile();
     Result.isConstant := False;
   finally
     Free();
@@ -267,7 +267,7 @@ begin
     while (Self.FParams.Count > 0) do
       addParam(Self.FParams[0]);
 
-    Compile(Offset);
+    Compile();
   finally
     Free();
   end;
@@ -275,7 +275,7 @@ begin
   Result.isConstant := True;
 end;
 
-function TLapeTree_InternalMethod_Reverse.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Reverse.Compile: TResVar;
 var
   ArrayVar, ArrayPointer: TResVar;
   ArrayHigh: TLapeTree_InternalMethod_High;
@@ -287,7 +287,7 @@ begin
 
   if (Params.Count <> 1) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
-  if (not FParams[0].CompileToTempVar(Offset, ArrayVar)) then
+  if (not FParams[0].CompileToTempVar(ArrayVar)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
   ArrayWasConstant := ArrayVar.isConstant;
@@ -305,7 +305,7 @@ begin
             TLapeTree_Operator(Left).Left := TLapeTree_ResVar.Create(ArrayVar, Self);
             TLapeTree_Operator(Left).Right := TLapeTree_GlobalVar.Create(ArrayVar.VarType.VarLo(), Self);
 
-            ArrayPointer := Compile(Offset);
+            ArrayPointer := Compile();
           finally
 
             Free();
@@ -340,7 +340,7 @@ begin
           addParam(TLapeTree_Integer.Create(TLapeType_StaticArray(ArrayVar.VarType).Range.Hi - TLapeType_StaticArray(ArrayVar.VarType).Range.Lo, Self));
       end;
 
-      Compile(Offset);
+      Compile();
     finally
 
       Free();
@@ -374,7 +374,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_Reversed.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Reversed.Compile: TResVar;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -385,7 +385,7 @@ begin
   try
     addParam(Self.FParams[0]);
 
-    Result := Compile(Offset);
+    Result := Compile();
   finally
     Free();
   end;
@@ -394,7 +394,7 @@ begin
   try
     addParam(TLapeTree_ResVar.Create(Result, Self));
 
-    Compile(Offset);
+    Compile();
   finally
     Free();
   end;
@@ -425,7 +425,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_Unique.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Unique.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -464,7 +464,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayMedian.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayMedian.Compile: TResVar;
 var
   ArrayType: TLapeType;
 begin
@@ -497,7 +497,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayMode.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayMode.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -536,7 +536,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayMin.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayMin.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -572,7 +572,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayMax.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayMax.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -617,7 +617,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArraySum.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArraySum.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -659,7 +659,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayMean.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayMean.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin
@@ -701,7 +701,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayVariance.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayVariance.Compile: TResVar;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -722,7 +722,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayStdev.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayStdev.Compile: TResVar;
 begin
   Result := NullResVar;
   Dest := NullResVar;
@@ -754,7 +754,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_ArrayDifference.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_ArrayDifference.Compile: TResVar;
 var
   ArrayElementType: TLapeType;
 begin

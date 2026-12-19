@@ -38,7 +38,7 @@ type
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function CanEvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): Boolean; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
     property Header: TLapeType_Method read FHeader;
     property ABI: TFFIABI read FABI;
@@ -49,9 +49,9 @@ type
     constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar; override;
+    function Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
-    procedure Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean; const Pos: TDocPos); override;
+    procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
   end;
 
   TLapeTree_InternalMethod_Native = class(TLapeTree_InternalMethod)
@@ -63,7 +63,7 @@ type
     function isConstant: Boolean; override;
     function resType: TLapeType; override;
     function Evaluate: TLapeGlobalVar; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Natify = class(TLapeTree_InternalMethod_Native)
@@ -72,7 +72,7 @@ type
   public
     constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Evaluate: TLapeGlobalVar; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   TLapeTree_InternalMethod_Lapify = class(TLapeTree_InternalMethod)
@@ -82,7 +82,7 @@ type
     constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function resType: TLapeType; override;
     function Evaluate: TLapeGlobalVar; override;
-    function Compile(var Offset: Integer): TResVar; override;
+    function Compile: TResVar; override;
   end;
 
   FFIInit = (fsiNative, fsiNatify, fsiLapify, fsiDynLibs, fsiExternal);
@@ -542,7 +542,7 @@ begin
   end;
 end;
 
-function TLapeType_NativeMethod.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
+function TLapeType_NativeMethod.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 var
   m: TLapeGlobalVar;
 begin
@@ -553,7 +553,7 @@ begin
     Left.VarType := FHeader;
     Right.VarType := FHeader;
     try
-      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Offset, Pos);
+      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Pos);
     finally
       Left.VarType := Self;
       Right.VarType := Self;
@@ -578,7 +578,7 @@ begin
           try
             addParam(TLapeTree_ResVar.Create(Right, FCompiler, Pos));
 
-            Right := Compile(Offset);
+            Right := Compile();
           finally
             Free();
           end;
@@ -588,7 +588,7 @@ begin
           addParam(TLapeTree_ResVar.Create(Right, FCompiler, Pos));
           addParam(TLapeTree_GlobalVar.Create(FCompiler['ffi_' + ABIToStr(FABI)], FCompiler, Pos));
 
-          Right := Compile(Offset);
+          Right := Compile();
         finally
           Free();
         end;
@@ -599,7 +599,7 @@ begin
     end;
 
     try
-      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Offset, Pos);
+      Result := FHeader.Eval(op, Dest, Left, Right, Flags, Pos);
     except
       Result := inherited;
     end;
@@ -623,13 +623,13 @@ begin
   LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), '!ClosureDisposer']);
 end;
 
-function TLapeType_ClosureDisposer.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; var Offset: Integer; const Pos: TDocPos): TResVar;
+function TLapeType_ClosureDisposer.Eval(Op: EOperator; var Dest: TResVar; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
 begin
   Result := NullResVar;
   LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), '!ClosureDisposer']);
 end;
 
-procedure TLapeType_ClosureDisposer.Finalize(AVar: TResVar; var Offset: Integer; UseCompiler: Boolean; const Pos: TDocPos);
+procedure TLapeType_ClosureDisposer.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
 begin
   Assert(AVar.VarType = Self);
   if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) then
@@ -639,7 +639,7 @@ begin
   with TLapeTree_Invoke.Create('!closuredisposer', FCompiler, Pos) do
   try
     addParam(TLapeTree_ResVar.Create(AVar, FCompiler, Pos));
-    Compile(Offset);
+    Compile();
   finally
     Free();
   end
@@ -734,7 +734,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeTree_InternalMethod_Native.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Native.Compile: TResVar;
 begin
   Result := _ResVar.New(Evaluate());
 end;
@@ -754,7 +754,7 @@ begin
   LapeException(lpeCannotEvalConst, DocPos);
 end;
 
-function TLapeTree_InternalMethod_Natify.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Natify.Compile: TResVar;
 var
   Method: TLapeType_NativeMethod;
   Closure: TExportClosure;
@@ -785,7 +785,7 @@ begin
   else
     Natify := '!ffi_natify';
 
-  Param := Self.Params[0].Compile(Offset);
+  Param := Self.Params[0].Compile();
 
   if (Method.Header.BaseType <> ltScriptMethod) then
     with TLapeTree_If.Create(Self) do
@@ -798,7 +798,7 @@ begin
       with ElseBody as TLapeTree_Invoke do
         addParam(TLapeTree_String.Create(FormatLocation(lpeScriptMethodExpected, Self.DocPos), Self));
 
-      Compile(Offset);
+      Compile();
     finally
       Free();
     end;
@@ -808,7 +808,7 @@ begin
     addParam(TLapeTree_ResVar.Create(Param, Self));
     addParam(TLapeTree_GlobalVar.Create(FClosures, Self));
     addParam(TLapeTree_Integer.Create(Index, Self));
-    Result := Compile(Offset);
+    Result := Compile();
     Result.VarType := Method;
   finally
     Free();
@@ -851,7 +851,7 @@ begin
   LapeException(lpeCannotEvalConst, DocPos);
 end;
 
-function TLapeTree_InternalMethod_Lapify.Compile(var Offset: Integer): TResVar;
+function TLapeTree_InternalMethod_Lapify.Compile: TResVar;
 var
   Method: TLapeType_NativeMethod;
   Closure: TImportClosure;
@@ -880,10 +880,10 @@ begin
 
   with TLapeTree_Invoke.Create(Lapify, Self) do
   try
-    addParam(TLapeTree_ResVar.Create(Self.Params[0].Compile(Offset), Self));
+    addParam(TLapeTree_ResVar.Create(Self.Params[0].Compile(), Self));
     addParam(TLapeTree_GlobalVar.Create(FClosures, Self));
     addParam(TLapeTree_Integer.Create(Index, Self));
-    Result := Compile(Offset);
+    Result := Compile();
     Result.VarType := Self.resType();
   finally
     Free();
