@@ -40,6 +40,8 @@ type
     FCodeNameCount: Integer;
     FCodeDocPos: array of TCodeDocPos;
     FCodeDocPosCount: Integer;
+
+    procedure EnsureCodeGrowth(Len: Integer); virtual;
   public
     constructor Create; override;
     destructor Destroy; override;
@@ -51,8 +53,6 @@ type
     procedure addCodeName(CodePos: TCodePos; Name: lpString); virtual;
     // Give the instructions from CodePos the script position Pos. Positions are added in code order.
     procedure addCodeDocPos(CodePos: Integer; const Pos: TDocPos); virtual;
-
-    procedure EnsureCodeGrowth(Len: Integer); virtual;
 
     // The script position of the instruction that starts at CodePos (nil before any code). It points into the table,
     // so it's valid until code is next emitted or deleted.
@@ -224,7 +224,10 @@ begin
   FCodeNameCount := 0;
   FCodeDocPos := nil;
   FCodeDocPosCount := 0;
-  EnsureCodeGrowth(0);
+
+  if (Length(FCode) = 0) then
+    SetLength(FCode, 65536);
+  FCodePtr := @FCode[0];
 end;
 
 procedure TLapeCodeEmitterBase.addCodeName(CodePos: TCodePos; Name: lpString);
@@ -242,11 +245,7 @@ procedure TLapeCodeEmitterBase.EnsureCodeGrowth(Len: Integer);
 begin
   if (FCodeCur + Len >= Length(FCode)) then
   begin
-    if (Length(FCode) = 0) then
-      SetLength(FCode, 32768)
-    else
-      SetLength(FCode, Length(FCode) * 2);
-
+    SetLength(FCode, Length(FCode) * 2);
     FCodePtr := @FCode[0];
   end;
 end;

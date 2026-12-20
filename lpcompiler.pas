@@ -40,7 +40,7 @@ type
   TLapeVarStates = array of TLapeGlobalVar;
 
   TLapeParseState = record
-    StackInfo: TLapeStackInfo;
+    Scope: TLapeScope;
     Tokenizer: TLapeTokenizer;
     Options: ECompilerOptionsSet;
     Options_PackRecords: UInt8;
@@ -130,7 +130,7 @@ type
     function ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString; isExternal: Boolean): TLapeTree_Method; overload; virtual;
     function ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString): TLapeTree_Method; overload; virtual;
     function ParseMethod(FuncForwards: TLapeFuncForwards; isExternal: Boolean = False): TLapeTree_Method; overload; virtual;
-    function ParseType(TypeForwards: TLapeTypeForwards; addToStackOwner: Boolean = False): TLapeType; virtual;
+    function ParseType(TypeForwards: TLapeTypeForwards; addToOuterScope: Boolean = False): TLapeType; virtual;
     procedure ParseTypeBlock; virtual;
     procedure ParseLabelBlock; virtual;
     function ParseVarBlock(OneOnly: Boolean = False; ValidEnd: EParserTokenSet = [tk_sym_SemiColon]): TLapeTree_VarList; virtual;
@@ -171,12 +171,12 @@ type
 
     procedure FinalizeVar(AVar: TResVar; const Pos: TDocPos); override;
 
-    function getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; override;
-    function hasDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; override;
-    function hasDeclaration(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; override;
-    function getDeclarationNoWith(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False): TLapeDeclaration; overload; virtual;
+    function getDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; override;
+    function hasDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; override;
+    function hasDeclaration(ADecl: TLapeDeclaration; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; override;
+    function getDeclarationNoWith(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False): TLapeDeclaration; overload; virtual;
     function getDeclarationNoWith(AName: lpString; LocalOnly: Boolean = False): TLapeDeclaration; overload; virtual;
-    function getExpression(AName: lpString; AStackInfo: TLapeStackInfo; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase; overload; virtual;
+    function getExpression(AName: lpString; AScope: TLapeScope; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase; overload; virtual;
     function getExpression(AName: lpString; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase; overload; virtual;
 
     function hasInclude(FileName: lpString): Boolean; virtual;
@@ -187,7 +187,7 @@ type
     procedure addPreprocessorFunc(Name: lpString; Func: TLapePreprocessorFunc); virtual;
     procedure addPreprocessorMacro(Name: lpString; Func: TLapePreprocessorFunc); virtual;
 
-    function addLocalDecl(Decl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration; override;
+    function addLocalDecl(Decl: TLapeDeclaration; AScope: TLapeScope): TLapeDeclaration; override;
     function addLocalVar(AVar: TLapeType; Name: lpString = ''): TLapeVar; virtual;
 
     function addGlobalVar(AVar: TLapeGlobalVar; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
@@ -341,29 +341,29 @@ begin
     Exit;
 
   AType := TLapeType_MethodOfObject(AObjectType);
-  IncStackInfo([]);
+  PushScope();
 
   try
     Result := addManagedDecl(AType.NewGlobalVar(TCodePos(0))) as TLapeGlobalVar;
     Result.VarType.Name := '_Objectify';
 
-    Method := TLapeTree_Method.Create(Result, FStackInfo, Self, TDocPos.CreateInternal('_Objectify'));
+    Method := TLapeTree_Method.Create(Result, FScope, Self, TDocPos.CreateInternal('_Objectify'));
     Method.Statements := TLapeTree_StatementList.Create(Method);
 
     // Self (the Data half of the method) is the callback itself, so it is @Self.
     Callback := TLapeTree_Cast.Create(Method);
     Callback.CastTo := TLapeTree_VarType.Create(addManagedType(TLapeType_Method.Create(AType)), Method);
     Callback.Param := TLapeTree_Operator.Create(op_Addr, Method);
-    TLapeTree_Operator(Callback.Param).Left := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addSelfVar(lptConstRef, getGlobalType('ConstPointer'))), Method);
+    TLapeTree_Operator(Callback.Param).Left := TLapeTree_ResVar.Create(_ResVar.New(FScope.addSelfVar(lptConstRef, getGlobalType('ConstPointer'))), Method);
 
     Invoke := TLapeTree_Invoke.Create(Callback, Method);
     for i := 0 to AType.Params.Count - 1 do
-      Invoke.addParam(TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(AType.Params[i].ParType, AType.Params[i].VarType)), Method));
+      Invoke.addParam(TLapeTree_ResVar.Create(_ResVar.New(FScope.addVar(AType.Params[i].ParType, AType.Params[i].VarType)), Method));
 
     if (AType.Res <> nil) then
     begin
       Assignment := TLapeTree_Operator.Create(op_Assign, Method);
-      Assignment.Left := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(lptOut, AType.Res)), Method);
+      Assignment.Left := TLapeTree_ResVar.Create(_ResVar.New(FScope.addVar(lptOut, AType.Res)), Method);
       Assignment.Right := Invoke;
 
       Method.Statements.addStatement(Assignment);
@@ -372,7 +372,7 @@ begin
 
     addDelayedNode(Method);
   finally
-    DecStackInfo([lsfFunction], Method = nil);
+    PopScope(Method = nil);
   end;
 end;
 
@@ -390,18 +390,18 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptVar], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
 
-  IncStackInfo([]);
+  PushScope();
   try
     Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_Dispose';
     Sender.addMethod(Result);
 
-    Method := TLapeTree_Method.Create(Result, FStackInfo, Self, TDocPos.CreateInternal('_Dispose'));
+    Method := TLapeTree_Method.Create(Result, FScope, Self, TDocPos.CreateInternal('_Dispose'));
     Method.Statements := TLapeTree_StatementList.Create(Method);
-    Method.Statements.addStatement(TLapeTree_FinalizeVar.Create(FStackInfo.addVar(lptVar, AParams[0], '!AVar'), Method));
+    Method.Statements.addStatement(TLapeTree_FinalizeVar.Create(FScope.addVar(lptVar, AParams[0], '!AVar'), Method));
     addDelayedNode(Method);
   finally
-    DecStackInfo([lsfFunction], Method = nil);
+    PopScope(Method = nil);
   end;
 end;
 
@@ -424,16 +424,16 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptConstRef], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
 
-  IncStackInfo([]);
+  PushScope();
   try
     Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_DisposeObject';
     Sender.addMethod(Result);
 
-    ParamVar := _ResVar.New(FStackInfo.addVar(lptConstRef, AParams[0], '!AVar'));
+    ParamVar := _ResVar.New(FScope.addVar(lptConstRef, AParams[0], '!AVar'));
     ParamVar.Writeable := True;
 
-    Method := TLapeTree_Method.Create(Result, FStackInfo, Self, TDocPos.CreateInternal('_DisposeObject'));
+    Method := TLapeTree_Method.Create(Result, FScope, Self, TDocPos.CreateInternal('_DisposeObject'));
     Method.Statements := TLapeTree_StatementList.Create(Method);
     Fields := Method.Statements;
 
@@ -470,7 +470,7 @@ begin
 
     addDelayedNode(Method);
   finally
-    DecStackInfo([lsfFunction], Method = nil);
+    PopScope(Method = nil);
   end;
 end;
 
@@ -489,22 +489,22 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptConstRef, lptOut], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
 
-  IncStackInfo([]);
+  PushScope();
   try
     Result := Header.NewGlobalVar(TCodePos(0));
     Result.VarType.Name := '_Assign';
     Sender.addMethod(Result);
 
-    Method := TLapeTree_Method.Create(Result, FStackInfo, Self, TDocPos.CreateInternal('_Assign'));
+    Method := TLapeTree_Method.Create(Result, FScope, Self, TDocPos.CreateInternal('_Assign'));
     Method.Statements := TLapeTree_StatementList.Create(Method);
 
     Assignment := TLapeTree_Operator.Create(op_Assign, Method);
-    Assignment.Right := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(lptConstRef, AParams[0], '!Src')), Method);
-    Assignment.Left  := TLapeTree_ResVar.Create(_ResVar.New(FStackInfo.addVar(lptOut, AParams[1], '!Dst')), Method);
+    Assignment.Right := TLapeTree_ResVar.Create(_ResVar.New(FScope.addVar(lptConstRef, AParams[0], '!Src')), Method);
+    Assignment.Left  := TLapeTree_ResVar.Create(_ResVar.New(FScope.addVar(lptOut, AParams[1], '!Dst')), Method);
     Method.Statements.addStatement(Assignment);
     addDelayedNode(Method);
   finally
-    DecStackInfo([lsfFunction], Method = nil);
+    PopScope(Method = nil);
   end;
 end;
 
@@ -1634,7 +1634,7 @@ begin
     Value := 'UInt64(' + UIntToStr(TThread.GetTickCount64()) + ')'
   else
   if (Name = 'FUNC') then
-    Value := #39 + FStackInfo.FuncName + #39
+    Value := #39 + FScope.FuncName + #39
   else
   if (Name = 'INCLUDEDFILE') then
   begin
@@ -2114,13 +2114,13 @@ function TLapeCompiler.ParseMethodHeader(out Name: lpString; addToScope: Boolean
     LocalVar: TLapeLocalVar;
   begin
     if addToScope then
-      if (FStackInfo = nil) then
+      if (FScope = nil) then
         LapeException(lpeImpossible, Tokenizer.DocPos)
       else if LapeSameString(Name, AVar) or hasDeclaration(AVar, True) then
         LapeExceptionFmt(lpeDuplicateDeclaration, [AVar], Tokenizer.DocPos)
       else
       begin
-        LocalVar := FStackInfo.addVar(ParType, VarType, AVar);
+        LocalVar := FScope.addVar(ParType, VarType, AVar);
         if (lcoHints in FOptions) then
           LocalVar.Used := duFalse;
       end;
@@ -2174,7 +2174,7 @@ begin
         if (Typ is TLapeType) then
         begin
           if addToScope then
-            FStackInfo.addSelfVar(Lape_SelfParam, TLapeType(Typ));
+            FScope.addSelfVar(Lape_SelfParam, TLapeType(Typ));
           methodDef := Result.MethodDef;
           Result.Free();
           Result := TLapeType_MethodOfType.Create(Self, TLapeType(Typ), nil, nil, '');
@@ -2288,12 +2288,12 @@ var
   begin
     if (not isExternal) then
     begin
-      Assert(FStackInfo.Vars[0].Name = 'Self');
-      FStackInfo.Delete(FStackInfo.Vars[0], True);
+      Assert(FScope.Vars[0].Name = 'Self');
+      FScope.Delete(FScope.Vars[0], True);
 
       // Add reference to the to reference static methods or class variables
       if (FuncHeader is TLapeType_MethodOfType) and TLapeType_MethodOfType(FuncHeader).ObjectType.CanHaveChild() then
-        FStackInfo.addDeclaration(
+        FScope.addDeclaration(
           addManagedDecl(TLapeType_Type.Create(TLapeType_MethodOfType(FuncHeader).ObjectType, Self, 'Self'))
         );
     end;
@@ -2303,8 +2303,8 @@ var
   begin
     if (not isExternal) then
     begin
-      FStackInfo.addSelfVar(Param, VarType);
-      FStackInfo.LocalVars.MoveItem(FStackInfo.LocalVars.Count - 1, 0);
+      FScope.addSelfVar(Param, VarType);
+      FScope.Vars.MoveItem(FScope.Vars.Count - 1, 0);
     end;
   end;
 
@@ -2321,18 +2321,18 @@ var
       end;
   end;
 
-  procedure InheritLocalVars(AMethod: TLapeType_Method; AStackInfo: TLapeStackInfo; Count: Integer; addToScope: Boolean);
+  procedure InheritLocalVars(AMethod: TLapeType_Method; AScope: TLapeScope; Count: Integer; addToScope: Boolean);
   var
     i: Integer;
     Param: TLapeParameter;
     SVar: TLapeLocalVar;
   begin
-    if (AMethod = nil) or (AStackInfo = nil) or (AStackInfo.VarCount < Count) then
+    if (AMethod = nil) or (AScope = nil) or (AScope.Vars.Count < Count) then
       Exit;
 
     for i := 0 to Count - 1 do
     begin
-      SVar := AStackInfo[i];
+      SVar := AScope.Vars[i];
       if (SVar is TLapeTempVar) or (SVar.Name = '') then
         Continue;
 
@@ -2350,19 +2350,19 @@ var
 
       if addToScope then
       begin
-        FStackInfo.inheritVar(SVar);
-        FStackInfo.LocalVars.MoveItem(FStackInfo.LocalVars.Count - 1, i);
+        FScope.inheritVar(SVar);
+        FScope.Vars.MoveItem(FScope.Vars.Count - 1, i);
       end;
     end;
   end;
 
-  function InheritMethodStack(AMethod: TLapeType_Method; AStackInfo: TLapeStackInfo): TLapeType_Method;
+  function InheritMethodStack(AMethod: TLapeType_Method; AScope: TLapeScope): TLapeType_Method;
   begin
-    if (AMethod = nil) or (AStackInfo = nil) or (AStackInfo.VarCount < 1) then
+    if (AMethod = nil) or (AScope = nil) or (AScope.Vars.Count < 1) then
       Exit(AMethod);
 
     AMethod := TLapeType_Method.Create(AMethod);
-    InheritLocalVars(AMethod, AStackInfo, AStackInfo.VarCount, True);
+    InheritLocalVars(AMethod, AScope, AScope.Vars.Count, True);
     Result := TLapeType_Method(addManagedType(AMethod));
   end;
 
@@ -2372,33 +2372,33 @@ var
     Param: TLapeParameter;
     NewMethod: TLapeType_Method;
   begin
-    if (AMethod = nil) or (FStackInfo = nil) or (AMethod.ParamSize <= 0) then
+    if (AMethod = nil) or (FScope = nil) or (AMethod.ParamSize <= 0) then
       Exit;
 
     NewMethod := TLapeType_Method.Create(AMethod);
 
     if MethodOfObject(AMethod) then
-      InheritLocalVars(NewMethod, FStackInfo, 1, False);
+      InheritLocalVars(NewMethod, FScope, 1, False);
 
     for i := 0 to NewMethod.Params.Count - 1 do
     begin
       Param := NewMethod.Params[i];
-      Param.Default := FStackInfo[i];
+      Param.Default := FScope.Vars[i];
       NewMethod.Params[i] := Param;
     end;
 
     AVar.VarType := addManagedType(NewMethod);
   end;
 
-  function SetStackOwner(AStackInfo: TLapeStackInfo): TLapeStackInfo;
+  function SetOuterScope(AScope: TLapeScope): TLapeScope;
   begin
-    Result := FStackInfo.Owner;
-    if (AStackInfo = nil) then
-      FStackInfo.Owner := Result.Owner
+    Result := FScope.Outer;
+    if (AScope = nil) then
+      FScope.Outer := Result.Outer
     else
     begin
-      AStackInfo.Owner := FStackInfo.Owner;
-      FStackInfo.Owner := AStackInfo;
+      AScope.Outer := FScope.Outer;
+      FScope.Outer := AScope;
     end;
   end;
 
@@ -2409,23 +2409,23 @@ begin
 
   if (FuncHeader = nil) or (FuncName = '') then
     LapeException(lpeBlockExpected, Tokenizer.DocPos)
-  else if (FuncHeader is TLapeType_MethodOfType) and (not hasDeclaration(TLapeType_MethodOfType(FuncHeader).ObjectType, FStackInfo.Owner, True, False)) then
+  else if (FuncHeader is TLapeType_MethodOfType) and (not hasDeclaration(TLapeType_MethodOfType(FuncHeader).ObjectType, FScope.Outer, True, False)) then
     LapeException(lpeParentOutOfScope, Tokenizer.DocPos);
 
   if (FuncHeader is TLapeType_MethodOfType) then
   begin
-    SetStackOwner(TLapeTypeScope.Create(Self, TLapeType_MethodOfType(FuncHeader).ObjectType));
+    SetOuterScope(TLapeTypeScope.Create(Self, TLapeType_MethodOfType(FuncHeader).ObjectType));
     ResetStack := True;
   end
   else
     ResetStack := False;
 
-  StackInfo.FuncName := GetMethodName(FuncHeader);
+  Scope.FuncName := GetMethodName(FuncHeader);
 
   try
     Tokenizer.Next();
-    OldDeclaration := getDeclarationNoWith(FuncName, FStackInfo.Owner);
-    LocalDecl := (OldDeclaration <> nil) and hasDeclaration(OldDeclaration, FStackInfo.Owner, True, False);
+    OldDeclaration := getDeclarationNoWith(FuncName, FScope.Outer);
+    LocalDecl := (OldDeclaration <> nil) and hasDeclaration(OldDeclaration, FScope.Outer, True, False);
 
     if (OldDeclaration <> nil) and (FuncHeader is TLapeType_MethodOfType) and (not LocalDecl) and (not TLapeType_MethodOfType(FuncHeader).ObjectType.HasSubDeclaration(OldDeclaration, bTrue)) then
       OldDeclaration := nil;
@@ -2440,24 +2440,24 @@ begin
       end;
     end
     else if (not isExternal) and (not MethodOfObject(FuncHeader)) then
-      FuncHeader := InheritMethodStack(FuncHeader, FStackInfo.Owner);
+      FuncHeader := InheritMethodStack(FuncHeader, FScope.Outer);
 
     if isExternal then
-      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(nil, ''), FStackInfo.Owner)), FStackInfo, Self, Pos)
+      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(nil, ''), FScope.Outer)), FScope, Self, Pos)
     else
     begin
-      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(TCodePos(0), ''), FStackInfo.Owner)), FStackInfo, Self, Pos);
+      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(TCodePos(0), ''), FScope.Outer)), FScope, Self, Pos);
 
       if (FuncHeader is TLapeType_MethodOfType) then
       begin
-        Result.SelfVar := _ResVar.New(FStackInfo.Vars[0]);
+        Result.SelfVar := _ResVar.New(FScope.Vars[0]);
 
         if (not (lcoExplicitSelf in FOptions)) then
         begin
           SelfWith.WithType := TLapeType_MethodOfType(FuncHeader).ObjectType;
           SelfWith.WithVar := @Result.SelfVar;
 
-          FStackInfo.Owner.addWith(SelfWith);
+          FScope.Outer.addWith(SelfWith);
         end;
       end;
     end;
@@ -2473,7 +2473,7 @@ begin
           LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Tokenizer.Tok)], DocPos);
 
         if (OldDeclaration = nil) or (not LocalDecl) or ((OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_Method)) then
-          with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FStackInfo.Owner)) do
+          with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FScope.Outer)) do
           begin
             if (OldDeclaration <> nil) then
             begin
@@ -2483,7 +2483,7 @@ begin
             end;
 
             MethodDef := FuncHeader.MethodDef;
-            OldDeclaration := addLocalDecl(NewGlobalVar(), FStackInfo.Owner);
+            OldDeclaration := addLocalDecl(NewGlobalVar(), FScope.Outer);
             OldDeclaration.DocPos := Pos;
             OldDeclaration.Name := FuncName;
           end
@@ -2509,10 +2509,10 @@ begin
         if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
         begin
           if (not LocalDecl) then
-            with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FStackInfo.Owner)) do
+            with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FScope.Outer)) do
             begin
               addMethod(OldDeclaration as TLapeGlobalVar);
-              OldDeclaration := addLocalDecl(NewGlobalVar(), FStackInfo.Owner);
+              OldDeclaration := addLocalDecl(NewGlobalVar(), FScope.Outer);
               OldDeclaration.DocPos := Pos;
               OldDeclaration.Name := FuncName;
             end;
@@ -2527,7 +2527,7 @@ begin
           LapeException(lpeUnknownParent, Tokenizer.DocPos);
         if (not TLapeType_Method(TLapeGlobalVar(OldDeclaration).VarType).EqualParams(FuncHeader, False)) then
           LapeException(lpeNoForwardMatch, Tokenizer.DocPos);
-        if hasDeclaration('inherited', FStackInfo, True) then
+        if hasDeclaration('inherited', FScope, True) then
           LapeExceptionFmt(lpeDuplicateDeclaration, ['inherited'], Tokenizer.DocPos);
 
         if (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_MethodOfObject) and
@@ -2552,7 +2552,7 @@ begin
           Result.Method.Name := 'inherited';
           Result.Method.DeclarationList := nil;
           InheritMethodDefaults(Result.Method, Result.Method.VarType as TLapeType_Method);
-          addLocalDecl(Result.Method, FStackInfo);
+          addLocalDecl(Result.Method, FScope);
 
           Result.Method := OldDeclaration as TLapeGlobalVar;
         end
@@ -2574,7 +2574,7 @@ begin
       end
       else
       begin
-        OldDeclaration := getDeclarationNoWith(FuncName, FStackInfo.Owner, True);
+        OldDeclaration := getDeclarationNoWith(FuncName, FScope.Outer, True);
         if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
         begin
           OldDeclaration := TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).getMethod(FuncHeader);
@@ -2606,7 +2606,7 @@ begin
 
           Tokenizer.Expect(tk_sym_SemiColon, False, True);
 
-          Result.FreeStackInfo := False;
+          Result.FreeScope := False;
           FreeAndNil(Result);
           Exit;
         end;
@@ -2621,7 +2621,7 @@ begin
         else
           FuncForwards.Add(Result.Method);
 
-        Result.FreeStackInfo := False;
+        Result.FreeScope := False;
         FreeAndNil(Result);
         Exit;
       end;
@@ -2640,7 +2640,7 @@ begin
 
       if (lcoExplicitSelf in FOptions) and ResetStack then
       begin
-        SetStackOwner(nil).Free();
+        SetOuterScope(nil).Free();
 
         ResetStack := False;
       end;
@@ -2650,14 +2650,14 @@ begin
       if (Result.Statements = nil) or (not (Result.Statements.Statements[Result.Statements.Statements.Count - 1] is TLapeTree_StatementList)) then
         Tokenizer.Expect(tk_kw_Begin, False, False);
     except
-      Result.FreeStackInfo := False;
+      Result.FreeScope := False;
       FreeAndNil(Result);
       raise;
     end;
 
   finally
     if ResetStack then
-      SetStackOwner(nil).Free();
+      SetOuterScope(nil).Free();
   end;
 end;
 
@@ -2666,23 +2666,23 @@ var
   i: Integer;
 begin
   Result := nil;
-  IncStackInfo([]);
+  PushScope();
 
   try
     if (FuncHeader <> nil) then
     begin
       if (FuncHeader is TLapeType_MethodOfType) then
-        FStackInfo.addSelfVar(TLapeType_MethodOfType(FuncHeader).SelfParam, TLapeType_MethodOfType(FuncHeader).ObjectType)
+        FScope.addSelfVar(TLapeType_MethodOfType(FuncHeader).SelfParam, TLapeType_MethodOfType(FuncHeader).ObjectType)
       else if (FuncHeader is TLapeType_MethodOfObject) then
-        FStackInfo.addSelfVar(lptConstRef, getGlobalType('ConstPointer'));
+        FScope.addSelfVar(lptConstRef, getGlobalType('ConstPointer'));
       for i := 0 to FuncHeader.Params.Count - 1 do
-        FStackInfo.addVar(FuncHeader.Params[i].ParType, FuncHeader.Params[i].VarType, lpString('Param'+IntToStr(i)));
+        FScope.addVar(FuncHeader.Params[i].ParType, FuncHeader.Params[i].VarType, lpString('Param'+IntToStr(i)));
       if (FuncHeader.Res <> nil) then
-        FStackInfo.addVar(lptOut, FuncHeader.Res, 'Result');
+        FScope.addVar(lptOut, FuncHeader.Res, 'Result');
     end;
     Result := ParseMethod(FuncForwards, FuncHeader, FuncName, False);
   finally
-    DecStackInfo([lsfFunction], (Result = nil));
+    PopScope(Result = nil);
   end;
 end;
 
@@ -2692,18 +2692,18 @@ var
   FuncName: lpString;
 begin
   Result := nil;
-  IncStackInfo([]);
+  PushScope();
 
   try
     FuncHeader := ParseMethodHeader(FuncName, not isExternal);
     Tokenizer.Expect(tk_sym_SemiColon, False, False);
     Result := ParseMethod(FuncForwards, FuncHeader, FuncName, isExternal);
   finally
-    DecStackInfo([lsfFunction], (Result = nil));
+    PopScope(Result = nil);
   end;
 end;
 
-function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwner: Boolean = False): TLapeType;
+function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScope: Boolean = False): TLapeType;
 
   procedure ParseArray;
   var
@@ -2721,14 +2721,14 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
         Range := EnsureConstantRange(TypeExpr);
         Tokenizer.Expect(tk_sym_BracketClose, False, False);
         Tokenizer.Expect(tk_kw_Of, True, False);
-        Result := addManagedType(TLapeType_StaticArray.Create(Range, ParseType(nil, addToStackOwner), Self));
+        Result := addManagedType(TLapeType_StaticArray.Create(Range, ParseType(nil, addToOuterScope), Self));
       finally
         if (TypeExpr <> nil) then
           TypeExpr.Free();
       end;
     end
     else
-      Result := addManagedType(TLapeType_DynArray.Create(ParseType(nil, addToStackOwner), Self));
+      Result := addManagedType(TLapeType_DynArray.Create(ParseType(nil, addToOuterScope), Self));
   end;
 
   procedure ParseFields(IsPacked: Boolean);
@@ -2774,7 +2774,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       begin
         Identifiers := ParseIdentifierList();
         Tokenizer.Expect(tk_sym_Colon, False, False);
-        FieldType := ParseType(nil, addToStackOwner);
+        FieldType := ParseType(nil, addToOuterScope);
         Tokenizer.Expect(tk_sym_SemiColon, False, False);
 
         for i := 0 to High(Identifiers) do
@@ -2807,7 +2807,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
 
     if (lcoInheritableRecords in FOptions) and (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
     begin
-      FieldType := ParseType(nil, addToStackOwner);
+      FieldType := ParseType(nil, addToOuterScope);
       if (not (FieldType is TLapeType_Record)) or (IsRecord <> (FieldType.BaseType = ltRecord)) then
         LapeException(lpeUnknownParent, Tokenizer.DocPos);
       Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
@@ -2844,7 +2844,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
     SetType: TLapeType;
   begin
     Tokenizer.Expect(tk_kw_Of, True, False);
-    SetType := EnsureRange(ParseType(nil, addToStackOwner));
+    SetType := EnsureRange(ParseType(nil, addToOuterScope));
     if (not (SetType is TLapeType_SubRange)) then
       LapeException(lpeInvalidRange, Tokenizer.DocPos);
 
@@ -2910,7 +2910,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
     Name: lpString;
     Member: TLapeTree_ExprBase;
     Default: TLapeGlobalVar;
-    StackOwner: TLapeStackInfo;
+    OuterScope: TLapeScope;
     Val: Int64;
     Scoped: Boolean;
   begin
@@ -2919,10 +2919,10 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
       Tokenizer.Expect(tk_sym_ParenthesisOpen, True, False);
 
     Enum := TLapeType_Enum.Create(Self, nil, Scoped);
-    if (FStackInfo = nil) or (not addToStackOwner) then
-      StackOwner := FStackInfo
+    if (FScope = nil) or (not addToOuterScope) then
+      OuterScope := FScope
     else
-      StackOwner := FStackInfo.Owner;
+      OuterScope := FScope.Outer;
 
     if Scoped then
       Result := addManagedType(Enum)
@@ -2932,7 +2932,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
     repeat
       Tokenizer.Expect(tk_Identifier, True, False);
       Name := Tokenizer.TokString;
-      if (Scoped and Enum.hasMember(Name)) or ((not Scoped) and hasDeclaration(Name, StackOwner, True)) then
+      if (Scoped and Enum.hasMember(Name)) or ((not Scoped) and hasDeclaration(Name, OuterScope, True)) then
       begin
         Result := nil; // Do not free type, because enum members rely on it
 
@@ -2967,7 +2967,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToStackOwne
         Val := Enum.addMember(Name);
 
       if (not Scoped) then
-        TLapeGlobalVar(addLocalDecl(Enum.NewGlobalVar(Val, Name), StackOwner)).isConstant := True;
+        TLapeGlobalVar(addLocalDecl(Enum.NewGlobalVar(Val, Name), OuterScope)).isConstant := True;
 
     until (Tokenizer.Tok in [tk_NULL, tk_sym_ParenthesisClose]);
     Tokenizer.Next();
@@ -4264,7 +4264,7 @@ begin
     repeat
       if (Tokenizer.Tok in [tk_kw_With, tk_sym_Comma]) then
       begin
-        FStackInfo.addWith(Result.addWith(ParseExpression([tk_sym_Comma])));
+        FScope.addWith(Result.addWith(ParseExpression([tk_sym_Comma])));
         Inc(Count);
       end
       else
@@ -4275,7 +4275,7 @@ begin
     until False;
 
     Result.Body := ParseStatement(True, ExprEnd);
-    FStackInfo.delWith(Count);
+    FScope.delWith(Count);
 
   except
     Result.Free();
@@ -4432,7 +4432,7 @@ function TLapeCompiler.getTempTokenizerState(const AStr: lpString; const AFileNa
 begin
   with Result do
   begin
-    StackInfo := FStackInfo;
+    Scope := FScope;
     Tokenizer := FTokenizer;
     Options := FOptions;
     Options_PackRecords := FOptions_PackRecords;
@@ -4447,18 +4447,18 @@ begin
   FDefines := FBaseDefines;
 
   // ensure it has a stack
-  FStackInfo := TLapeGlobalStack.Create(Self);
+  FScope := TLapeGlobalScope.Create(Self);
 end;
 
 procedure TLapeCompiler.resetTokenizerState(const State: TLapeParseState);
 begin
   FTokenizer.Free();
-  FStackInfo.Free();
+  FScope.Free();
 
   with State do
   begin
     FTokenizer := Tokenizer;
-    FStackInfo := StackInfo;
+    FScope := Scope;
     FOptions := Options;
     FOptions_PackRecords := Options_PackRecords;
     FDefines := Defines;
@@ -4576,18 +4576,20 @@ end;
 function TLapeCompiler.Compile: Boolean;
 var
   Node: TLapeTree_Base;
-  i: Integer;
+  FramePos, i: Integer;
 begin
   Result := False;
   try
     Reset();
 
-    IncStackInfo(TLapeGlobalStack.Create(Self), [lsfEmit], NullDocPos);
+    PushScope(TLapeGlobalScope.Create(Self));
+    FramePos := FScope.EmitStart(NullDocPos);
     Node := ParseFile();
     addNode(Node);
     for i := 0 to High(FNodes) do
       FNodes[i].Compile();
-    DecStackInfo([lsfEmit], True);
+    FScope.EmitEnd(FramePos, NullDocPos);
+    PopScope(True);
 
     // Compiling one can add more (a generated method)
     i := 0;
@@ -4634,32 +4636,32 @@ begin
     end;
 end;
 
-function TLapeCompiler.getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
+function TLapeCompiler.getDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
 begin
   Result := inherited;
-  if (Result = nil) and LocalOnly and (AStackInfo <> nil) and (AStackInfo.Owner = nil) then
+  if (Result = nil) and LocalOnly and (AScope <> nil) and (AScope.Outer = nil) then
     Result := inherited getDeclaration(AName, nil, Localonly, CheckWith);
 end;
 
-function TLapeCompiler.hasDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
+function TLapeCompiler.hasDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 begin
   Result := inherited;
-  if (not Result) and LocalOnly and (AStackInfo <> nil) and (AStackInfo.Owner = nil) then
+  if (not Result) and LocalOnly and (AScope <> nil) and (AScope.Outer = nil) then
     Result := inherited hasDeclaration(AName, nil, Localonly, CheckWith);
-  if (not Result) and ((AStackInfo = nil) or (not LocalOnly)) then
+  if (not Result) and ((AScope = nil) or (not LocalOnly)) then
     Result := FInternalMethodMap[AName] <> nil;
 end;
 
-function TLapeCompiler.hasDeclaration(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
+function TLapeCompiler.hasDeclaration(ADecl: TLapeDeclaration; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 begin
   Result := inherited;
-  if (not Result) and LocalOnly and (AStackInfo <> nil) and (AStackInfo.Owner = nil) then
+  if (not Result) and LocalOnly and (AScope <> nil) and (AScope.Outer = nil) then
     Result := inherited hasDeclaration(ADecl, nil, Localonly, CheckWith);
 end;
 
-function TLapeCompiler.getDeclarationNoWith(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False): TLapeDeclaration;
+function TLapeCompiler.getDeclarationNoWith(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False): TLapeDeclaration;
 begin
-  Result := getDeclaration(AName, AStackInfo, LocalOnly);
+  Result := getDeclaration(AName, AScope, LocalOnly);
   if (Result is TLapeWithDeclaration) then
     with TLapeWithDeclaration(Result), TLapeTree_Operator.Create(op_Dot, Self, NullDocPos) do
     try
@@ -4678,17 +4680,17 @@ end;
 
 function TLapeCompiler.getDeclarationNoWith(AName: lpString; LocalOnly: Boolean = False): TLapeDeclaration;
 begin
-  Result := getDeclarationNoWith(AName, FStackInfo, LocalOnly);
+  Result := getDeclarationNoWith(AName, FScope, LocalOnly);
 end;
 
-function TLapeCompiler.getExpression(AName: lpString; AStackInfo: TLapeStackInfo; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase;
+function TLapeCompiler.getExpression(AName: lpString; AScope: TLapeScope; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase;
 var
   Decl: TLapeDeclaration;
 begin
   Result := nil;
 
   try
-    Decl := getDeclaration(AName, AStackInfo, LocalOnly);
+    Decl := getDeclaration(AName, AScope, LocalOnly);
   except
     on E: lpException do
       LapeException(lpString(E.Message), Pos)
@@ -4724,7 +4726,7 @@ end;
 
 function TLapeCompiler.getExpression(AName: lpString; const Pos: TDocPos; LocalOnly: Boolean = False): TLapeTree_ExprBase;
 begin
-  Result := getExpression(AName, FStackInfo, Pos, LocalOnly);
+  Result := getExpression(AName, FScope, Pos, LocalOnly);
 end;
 
 function TLapeCompiler.hasBaseDefine(AName: lpString): Boolean;
@@ -4801,26 +4803,26 @@ begin
   Result := FIncludes.IndexOf(FileName) > -1;
 end;
 
-function TLapeCompiler.addLocalDecl(Decl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration;
+function TLapeCompiler.addLocalDecl(Decl: TLapeDeclaration; AScope: TLapeScope): TLapeDeclaration;
 begin
   if (Decl = nil) then
     Exit(nil);
 
   if (Decl.Name <> '') then
   begin
-    if hasDeclaration(Decl.Name, AStackInfo, True) then
+    if hasDeclaration(Decl.Name, AScope, True) then
       LapeExceptionFmt(lpeDuplicateDeclaration, [Decl.Name]);
 
     if (lcoDuplicateLocalNameHints in Options) and
-       (FStackInfo <> nil) and hasDeclaration(Decl.Name, FStackInfo, False, False) then
+       (FScope <> nil) and hasDeclaration(Decl.Name, FScope, False, False) then
       Hint(lphDuplicateLocalName, [Decl.Name], DocPos);
   end;
 
   Result := Decl;
-  if (AStackInfo = nil) or (AStackInfo.Owner = nil) then
+  if (AScope = nil) or (AScope.Outer = nil) then
     FGlobalDeclarations.Add(Decl)
   else
-    AStackInfo.addDeclaration(addManagedDecl(Decl));
+    AScope.addDeclaration(addManagedDecl(Decl));
 end;
 
 function TLapeCompiler.addLocalVar(AVar: TLapeType; Name: lpString = ''): TLapeVar;
@@ -4837,11 +4839,11 @@ begin
       LapeExceptionFmt(lpeDuplicateDeclaration, [Name]);
 
     if (lcoDuplicateLocalNameHints in Options) and
-       (FStackInfo <> nil) and hasDeclaration(Name, FStackInfo, False, False) then
+       (FScope <> nil) and hasDeclaration(Name, FScope, False, False) then
       Hint(lphDuplicateLocalName, [Name], DocPos);
   end;
 
-  if (FStackInfo = nil) or (FStackInfo.Owner = nil) then
+  if (FScope = nil) or (FScope.Outer = nil) then
     Result := addGlobalVar(AVar.NewGlobalVarP(nil, ''), Name)
   else
     Result := addStackVar(AVar, Name);
@@ -5178,7 +5180,7 @@ begin
     Result := FCompiler[FieldName];
     if (Result = nil) and (FCompiler is TLapeCompiler) then
     begin
-      Decl := TLapeCompiler(FCompiler).getExpression(FieldName, TLapeStackInfo(nil), TLapeCompiler(FCompiler).Tokenizer.DocPos);
+      Decl := TLapeCompiler(FCompiler).getExpression(FieldName, TLapeScope(nil), TLapeCompiler(FCompiler).Tokenizer.DocPos);
       if (Decl <> nil) then
         Result := TLapeTreeType.Create(Decl).NewGlobalVarP(nil, '');
     end;

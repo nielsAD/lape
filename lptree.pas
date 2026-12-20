@@ -388,7 +388,7 @@ type
 
   TLapeTree_Method = class(TLapeTree_Base, ILapeTree_CanExit)
   protected
-    FStackInfo: TLapeStackInfo;
+    FScope: TLapeScope;
     FStatements: TLapeTree_StatementList;
     FExitStatements: TLapeFlowStatementList;
 
@@ -397,9 +397,9 @@ type
   public
     Method: TLapeGlobalVar;
     SelfVar: TResVar;
-    FreeStackInfo: Boolean;
+    FreeScope: Boolean;
 
-    constructor Create(AMethod: TLapeGlobalVar; AStackInfo: TLapeStackInfo; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; virtual;
+    constructor Create(AMethod: TLapeGlobalVar; AScope: TLapeScope; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; virtual;
     destructor Destroy; override;
 
     function Compile: TResVar; override;
@@ -407,7 +407,7 @@ type
     function canExit: Boolean; virtual;
     procedure addExitStatement(const Pos: TDocPos); virtual;
 
-    property StackInfo: TLapeStackInfo read FStackInfo;
+    property Scope: TLapeScope read FScope;
     property Statements: TLapeTree_StatementList read FStatements write setStatements;
   end;
 
@@ -2228,7 +2228,7 @@ var
           LapeExceptionFmt(lpeNoDefaultForParam, [i + 1 - Header.ImplicitParams], [FParams[i], Self]);
 
         Param.Default.Used := duTrue;
-        ParamVars[i] := _ResVar.New(Param.Default).InScope(FCompiler.StackInfo, Self.DocPos);
+        ParamVars[i] := _ResVar.New(Param.Default).InScope(FCompiler.Scope, Self.DocPos);
         Continue;
       end;
 
@@ -3127,7 +3127,7 @@ function TLapeTree_WithVar.Compile: TResVar;
 begin
   if (FWithDeclRec.WithVar = nil) or (FWithDeclRec.WithVar^.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     LapeException(lpeInvalidWithReference, DocPos);
-  Result := FWithDeclRec.WithVar^.InScope(FCompiler.StackInfo, DocPos);
+  Result := FWithDeclRec.WithVar^.InScope(FCompiler.Scope, DocPos);
 end;
 
 constructor TLapeTree_VarType.Create(AVarType: TLapeType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -3343,32 +3343,32 @@ begin
     FStatements := nil;
 end;
 
-constructor TLapeTree_Method.Create(AMethod: TLapeGlobalVar; AStackInfo: TLapeStackInfo; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
+constructor TLapeTree_Method.Create(AMethod: TLapeGlobalVar; AScope: TLapeScope; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   Assert(AMethod <> nil);
   Assert(AMethod.VarType is TLapeType_Method);
-  Assert(AStackInfo <> nil);
+  Assert(AScope <> nil);
   inherited Create(ACompiler, ADocPos);
 
-  FreeStackInfo := True;
+  FreeScope := True;
   Method := AMethod;
   SelfVar := NullResVar;
-  FStackInfo := AStackInfo;
+  FScope := AScope;
   FExitStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
 end;
 
 destructor TLapeTree_Method.Destroy;
 begin
   setStatements(nil);
-  if FreeStackInfo then
-    FStackInfo.Free();
+  if FreeScope then
+    FScope.Free();
   FExitStatements.Free();
   inherited;
 end;
 
 function TLapeTree_Method.Compile: TResVar;
 var
-  i: Integer;
+  FramePos, i: Integer;
 begin
   Assert(Method <> nil);
 
@@ -3381,13 +3381,15 @@ begin
   PCodePos(Method.Ptr)^ := FCompiler.Emitter.CodeLen;
   FCompiler.Emitter.addCodeName(PCodePos(Method.Ptr)^, GetMethodName(Method.VarType));
 
-  FCompiler.IncStackInfo(FStackInfo, [lsfEmit], DocPos);
+  FCompiler.PushScope(FScope);
   try
+    FramePos := FScope.EmitStart(DocPos);
     FStatements.Compile();
     for i := 0 to FExitStatements.Count - 1 do
       FCompiler.Emitter.PatchJmp(FExitStatements[i].CodeOffset, FCompiler.Emitter.CodeLen);
+    FScope.EmitEnd(FramePos, DocPos);
   finally
-    FCompiler.DecStackInfo([lsfFunction, lsfEmit], False, DocPos);
+    FCompiler.PopScope();
   end;
 end;
 
@@ -3545,7 +3547,7 @@ var
 begin
   Result := NullResVar;
 
-  if (FCompiler.StackInfo = nil) then
+  if (FCompiler.Scope = nil) then
     LapeException(lpeStatementNotAllowed, DocPos);
 
   for i := 0 to FWithList.Count - 1 do

@@ -37,11 +37,6 @@ type
   ECompilerOptionsSet = set of ECompilerOption;
   PCompilerOptionsSet = ^ECompilerOptionsSet;
 
-  EStackFlags = (
-    lsfEmit,
-    lsfFunction
-  );
-  EStackFlagsSet = set of EStackFlags;
 
 const
   Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoRangeCheck, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
@@ -51,7 +46,7 @@ type
   TLapeType = class;
   TLapeVar = class;
   TLapeLocalVar = class;
-  TLapeStackInfo = class;
+  TLapeScope = class;
   TLapeGlobalVar = class;
   TLapeType_OverloadedMethod = class;
   TLapeCompilerBase = class;
@@ -81,7 +76,7 @@ type
     class function New(AVar: TLapeVar): TResVar; static;
     function HasType: Boolean;
 
-    function InScope(AStack: TLapeStackInfo; const Pos: TDocPos): TResVar;
+    function InScope(AScope: TLapeScope; const Pos: TDocPos): TResVar;
 
     procedure IncOffset(Offset: Integer);
     procedure DecOffset(Offset: Integer);
@@ -486,29 +481,26 @@ type
 
   // The declarations of one scope, in the order they were added. A scope does not own them.
   // Parent is searched after the scope.
-  TLapeStackInfo = class(TLapeBaseClass)
+  TLapeScope = class(TLapeBaseClass)
   protected
     FCompiler: TLapeCompilerBase;
     FDecls: TLapeDeclArray;
     FDeclCount: Integer;
-    FLocalVars: TLapeLocalVarList;
+    FVars: TLapeLocalVarList;
     FWithStack: TLapeWithDeclarationList;
 
     function Find(const Name: lpString): TLapeDeclaration;
     function IndexOf(Decl: TLapeDeclaration): Integer;
 
-    function getVar(Index: Integer): TLapeLocalVar; virtual;
-    function getVarCount: Integer; virtual;
     function getParamsSize: SizeInt; virtual;
     function getLocalsSize: SizeInt; virtual;
   public
     Parent: TLapeDeclarationList;
-    Owner: TLapeStackInfo;
-    CodePos: Integer;
+    Outer: TLapeScope;
 
     FuncName: String;
 
-    constructor Create(ACompiler: TLapeCompilerBase; AOwner: TLapeStackInfo = nil); reintroduce; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AOuter: TLapeScope = nil); reintroduce; virtual;
     destructor Destroy; override;
 
     function getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration; virtual;
@@ -532,28 +524,27 @@ type
     procedure FinalizeVars(const Pos: TDocPos); virtual;
     procedure Hints; virtual;
 
+    function EmitStart(const Pos: TDocPos): Integer;
+    procedure EmitEnd(FramePos: Integer; const Pos: TDocPos);
+
     property Compiler: TLapeCompilerBase read FCompiler;
-    property LocalVars: TLapeLocalVarList read FLocalVars;
+    property Vars: TLapeLocalVarList read FVars;
     property WithStack: TLapeWithDeclarationList read FWithStack;
-    property Vars[Index: Integer]: TLapeLocalVar read getVar; default;
-    property VarCount: Integer read getVarCount;
-    // A call's frame holds the params, then the locals: ParamsSize + LocalsSize.
     property ParamsSize: SizeInt read getParamsSize;
     property LocalsSize: SizeInt read getLocalsSize;
   end;
 
-  TLapeTypeScope = class(TLapeStackInfo)
+  TLapeTypeScope = class(TLapeScope)
   protected
     FType: TLapeManagingDeclaration;
   public
-    constructor Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOuter: TLapeScope = nil); reintroduce; overload; virtual;
 
     procedure addDeclaration(Decl: TLapeDeclaration); override;
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; override;
-    property ObjectType: TLapeManagingDeclaration read FType;
   end;
 
-  TLapeGlobalStack = class(TLapeStackInfo)
+  TLapeGlobalScope = class(TLapeScope)
   public
     procedure FinalizeVars(const Pos: TDocPos); override;
     procedure Hints; override;
@@ -577,7 +568,7 @@ type
   TLapeCompilerBase = class(TLapeBaseDeclClass)
   protected
     FEmitter: TLapeCodeEmitter;
-    FStackInfo: TLapeStackInfo;
+    FScope: TLapeScope;
     FBaseTypes: TLapeBaseTypes;
 
     FGlobalDeclarations: TLapeDeclarationList;
@@ -606,14 +597,12 @@ type
     procedure VarToDefault(AVar: TResVar; const Pos: TDocPos);
     procedure FinalizeVar(AVar: TResVar; const Pos: TDocPos); virtual;
 
-    function IncStackInfo(AStackInfo: TLapeStackInfo; Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo; overload; virtual;
-    function IncStackInfo(Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo; overload; virtual;
-    function IncStackInfo(Flags: EStackFlagsSet): TLapeStackInfo; overload; virtual;
-    function DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean; const Pos: TDocPos): TLapeStackInfo; overload; virtual;
-    function DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean = False): TLapeStackInfo; overload; virtual;
+    function PushScope(AScope: TLapeScope): TLapeScope; overload; virtual;
+    function PushScope: TLapeScope; overload; virtual;
+    function PopScope(DoFree: Boolean = False): TLapeScope; virtual;
 
     function getBaseType(BaseType: ELapeBaseType): TLapeType; virtual;
-    function addLocalDecl(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration; overload; virtual;
+    function addLocalDecl(ADecl: TLapeDeclaration; AScope: TLapeScope): TLapeDeclaration; overload; virtual;
     function addLocalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; overload; virtual;
     function addGlobalDecl(ADecl: TLapeDeclaration): TLapeDeclaration; virtual;
     function addManagedDecl(ADecl: TLapeDeclaration): TLapeDeclaration; virtual;
@@ -634,16 +623,16 @@ type
     function getGlobalVar(AName: lpString): TLapeGlobalVar; virtual;
     function getGlobalType(AName: lpString): TLapeType; virtual;
 
-    function getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; overload; virtual;
+    function getDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; overload; virtual;
     function getDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; overload; virtual;
-    function hasDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
+    function hasDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
     function hasDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
-    function hasDeclaration(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
+    function hasDeclaration(ADecl: TLapeDeclaration; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
     function hasDeclaration(ADecl: TLapeDeclaration; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean; overload; virtual;
 
     procedure Hint(Msg: lpString; Args: array of const; ADocPos: TDocPos);
 
-    property StackInfo: TLapeStackInfo read FStackInfo;
+    property Scope: TLapeScope read FScope;
     property BaseTypes: TLapeBaseTypes read FBaseTypes;
 
     property GlobalDeclarations: TLapeDeclarationList read FGlobalDeclarations;
@@ -941,12 +930,12 @@ begin
   Result := VarType <> nil;
 end;
 
-function TResVar.InScope(AStack: TLapeStackInfo; const Pos: TDocPos): TResVar;
+function TResVar.InScope(AScope: TLapeScope; const Pos: TDocPos): TResVar;
 begin
   Result := Self;
-  if (VarPos.MemPos in [mpVar, mpPVar]) and (AStack <> nil) and (VarPos.LocalVar.Stack <> AStack.LocalVars) then
+  if (VarPos.MemPos in [mpVar, mpPVar]) and (AScope <> nil) and (VarPos.LocalVar.Stack <> AScope.Vars) then
   begin
-    Result.VarPos.LocalVar := AStack.getInheritedVar(VarPos.LocalVar);
+    Result.VarPos.LocalVar := AScope.getInheritedVar(VarPos.LocalVar);
     Result.VarPos.MemPos := mpPVar;
     if (Result.VarPos.LocalVar = nil) then
       if (not Pos.isEmpty()) then
@@ -3273,7 +3262,7 @@ begin
   FWithDeclRec := AWithDeclRec;
 end;
 
-function TLapeStackInfo.Find(const Name: lpString): TLapeDeclaration;
+function TLapeScope.Find(const Name: lpString): TLapeDeclaration;
 var
   Hash: UInt32;
   i: Integer;
@@ -3289,7 +3278,7 @@ begin
   Result := nil;
 end;
 
-function TLapeStackInfo.IndexOf(Decl: TLapeDeclaration): Integer;
+function TLapeScope.IndexOf(Decl: TLapeDeclaration): Integer;
 begin
   if (FDeclCount > 0) then
     Result := _IndexPointer(FDecls[0], FDeclCount, Decl)
@@ -3297,60 +3286,49 @@ begin
     Result := -1;
 end;
 
-function TLapeStackInfo.getVar(Index: Integer): TLapeLocalVar;
-begin
-  Result := FLocalVars[Index];
-end;
-
-function TLapeStackInfo.getVarCount: Integer;
-begin
-  Result := FLocalVars.Count;
-end;
-
-function TLapeStackInfo.getParamsSize: SizeInt;
+function TLapeScope.getParamsSize: SizeInt;
 var
   i: Integer;
 begin
   Result := 0;
-  for i := 0 to FLocalVars.Count - 1 do
-    if (FLocalVars[i] is TLapeParameterVar) then
-      Result := Result + FLocalVars[i].Size;
+  for i := 0 to FVars.Count - 1 do
+    if (FVars[i] is TLapeParameterVar) then
+      Result := Result + FVars[i].Size;
 end;
 
-function TLapeStackInfo.getLocalsSize: SizeInt;
+function TLapeScope.getLocalsSize: SizeInt;
 var
   i: Integer;
 begin
   Result := 0;
-  for i := 0 to FLocalVars.Count - 1 do
-    if (not (FLocalVars[i] is TLapeParameterVar)) then
-      Result := Result + FLocalVars[i].Size;
+  for i := 0 to FVars.Count - 1 do
+    if (not (FVars[i] is TLapeParameterVar)) then
+      Result := Result + FVars[i].Size;
 end;
 
-constructor TLapeStackInfo.Create(ACompiler: TLapeCompilerBase; AOwner: TLapeStackInfo = nil);
+constructor TLapeScope.Create(ACompiler: TLapeCompilerBase; AOuter: TLapeScope = nil);
 begin
   inherited Create();
 
   FCompiler := ACompiler;
-  Owner := AOwner;
-  FLocalVars := TLapeLocalVarList.Create(nil, dupAccept, False);
+  Outer := AOuter;
+  FVars := TLapeLocalVarList.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
-  CodePos := -1;
 end;
 
-destructor TLapeStackInfo.Destroy;
+destructor TLapeScope.Destroy;
 var
   i: Integer;
 begin
-  for i := FLocalVars.Count - 1 downto 0 do
-    FLocalVars[i].Free();
-  FLocalVars.Free();
+  for i := FVars.Count - 1 downto 0 do
+    FVars[i].Free();
+  FVars.Free();
   FWithStack.Free();
 
   inherited;
 end;
 
-function TLapeStackInfo.getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration;
+function TLapeScope.getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration;
 var
   i: Integer;
 begin
@@ -3367,7 +3345,7 @@ begin
       Parent.Get(Name, Result, bTrue);
 end;
 
-function TLapeStackInfo.hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
+function TLapeScope.hasDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
 var
   i: Integer;
   Decl: TLapeDeclaration;
@@ -3385,7 +3363,7 @@ begin
       Result := Parent.Get(Name, Decl, bTrue);
 end;
 
-function TLapeStackInfo.hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
+function TLapeScope.hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean;
 var
   i: Integer;
 begin
@@ -3404,14 +3382,14 @@ end;
 
 // A new temporary of VarType. Temporaries are never reused: each lives until its frame ends, so nothing needs to say
 // when one is free.
-function TLapeStackInfo.getTempVar(VarType: TLapeType): TLapeTempVar;
+function TLapeScope.getTempVar(VarType: TLapeType): TLapeTempVar;
 begin
   if (VarType = nil) then
     Exit(nil);
   Result := addVar(VarType) as TLapeTempVar;
 end;
 
-procedure TLapeStackInfo.addDeclaration(Decl: TLapeDeclaration);
+procedure TLapeScope.addDeclaration(Decl: TLapeDeclaration);
 begin
   if (Decl <> nil) then
   begin
@@ -3425,7 +3403,7 @@ begin
   end;
 end;
 
-procedure TLapeStackInfo.Delete(Decl: TLapeDeclaration; DoFree: Boolean);
+procedure TLapeScope.Delete(Decl: TLapeDeclaration; DoFree: Boolean);
 var
   i: Integer;
 begin
@@ -3441,18 +3419,18 @@ begin
     Decl.Free();
 end;
 
-function TLapeStackInfo.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
+function TLapeScope.addVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
   if (LocalVar = nil) then
     Exit(nil);
   Assert(LocalVar.Size > 0);
 
-  LocalVar.Stack := FLocalVars;
+  LocalVar.Stack := FVars;
   Result := LocalVar;
   addDeclaration(LocalVar);
 end;
 
-function TLapeStackInfo.addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar;
+function TLapeScope.addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar;
 begin
   if (Name = '') then
     Result := addVar(TLapeTempVar.Create(VarType, nil, Name))
@@ -3460,47 +3438,47 @@ begin
     Result := addVar(TLapeLocalVar.Create(VarType, nil, Name));
 end;
 
-function TLapeStackInfo.addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString): TLapeLocalVar;
+function TLapeScope.addVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString): TLapeLocalVar;
 begin
   Result := addVar(TLapeParameterVar.Create(ParType, VarType, nil, Name));
   if (VarType <> nil) then
     Result.DocPos := VarType.DocPos;
 end;
 
-function TLapeStackInfo.addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar;
+function TLapeScope.addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar;
 begin
   Result := addVar(ParType, VarType, 'Self');
 end;
 
-function TLapeStackInfo.inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
+function TLapeScope.inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 begin
   Assert(LocalVar <> nil);
-  Assert(LocalVar.Stack <> LocalVars);
+  Assert(LocalVar.Stack <> Vars);
   Result := addVar(TLapeInheritedVar.Create(LocalVar, nil));
 end;
 
-function TLapeStackInfo.getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
+function TLapeScope.getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar;
 var
   i: Integer;
 begin
   if (LocalVar = nil) then
     Exit(nil)
-  else if (LocalVar.Stack = LocalVars) then
+  else if (LocalVar.Stack = Vars) then
     Exit(LocalVar);
 
-  for i := 0 to FLocalVars.Count - 1 do
-    if (FLocalVars[i] is TLapeInheritedVar) and (TLapeInheritedVar(FLocalVars[i]).Parent = LocalVar) then
-      Exit(FLocalVars[i]);
+  for i := 0 to FVars.Count - 1 do
+    if (FVars[i] is TLapeInheritedVar) and (TLapeInheritedVar(FVars[i]).Parent = LocalVar) then
+      Exit(FVars[i]);
 
   Result := nil;
 end;
 
-function TLapeStackInfo.addWith(AWith: TLapeWithDeclRec): Integer;
+function TLapeScope.addWith(AWith: TLapeWithDeclRec): Integer;
 begin
   Result := FWithStack.Add(AWith);
 end;
 
-procedure TLapeStackInfo.delWith(ACount: Integer);
+procedure TLapeScope.delWith(ACount: Integer);
 var
   i: Integer;
 begin
@@ -3508,46 +3486,70 @@ begin
     FWithStack.Delete(i);
 end;
 
-procedure TLapeStackInfo.FinalizeVars(const Pos: TDocPos);
+procedure TLapeScope.FinalizeVars(const Pos: TDocPos);
 var
   i: Integer;
 begin
   i := 0;
-  while (i < VarCount) do // finalizing can add a temporary
+  while (i < FVars.Count) do // finalizing can add a temporary
   begin
-    if Vars[i].NeedFinalization then
-      FCompiler.FinalizeVar(_ResVar.New(Vars[i]), Pos);
+    if FVars[i].NeedFinalization then
+      FCompiler.FinalizeVar(_ResVar.New(FVars[i]), Pos);
     Inc(i);
   end;
 end;
 
-procedure TLapeStackInfo.Hints;
+function TLapeScope.EmitStart(const Pos: TDocPos): Integer;
+begin
+  // Both are patched in EmitEnd, once the frame's size and what needs finalizing are known.
+  Result := FCompiler.Emitter._Frame(0, Pos);
+  FCompiler.Emitter._EnterTry(0, 0, 0, Pos);
+end;
+
+procedure TLapeScope.EmitEnd(FramePos: Integer; const Pos: TDocPos);
+var
+  TryPos, JmpFinally, JmpEnd: Integer;
+begin
+  TryPos := FramePos + SizeOf(TOC_Frame);
+  JmpFinally := FCompiler.Emitter.CodeLen - TryPos;
+  FinalizeVars(Pos);
+  JmpEnd := FCompiler.Emitter.CodeLen - TryPos;
+
+  FCompiler.Emitter._Return(Pos);
+  FCompiler.Emitter.PatchTry(TryPos, 0, JmpFinally, JmpEnd);
+
+  // Only now is the frame's size known: finalizing a param can need a temporary.
+  FCompiler.Emitter.PatchFrameSize(FramePos, LocalsSize);
+  Hints();
+end;
+
+procedure TLapeScope.Hints;
 var
   i: Integer;
 begin
-  for i := 0 to VarCount - 1 do
+  for i := 0 to FVars.Count - 1 do
   begin
-    if (Vars[i].Used <> duFalse) or (Vars[i].Name = '') or (Vars[i].Name[1] = '!') then
+    if (FVars[i].Used <> duFalse) or (FVars[i].Name = '') or (FVars[i].Name[1] = '!') then
       Continue;
 
-    if (Vars[i] is TLapeParameterVar) then
+    if (FVars[i] is TLapeParameterVar) then
     begin
-      if (TLapeParameterVar(Vars[i]).ParType = lptOut) then
-        FCompiler.Hint(lphParamterNotSet, [Vars[i].Name], Vars[i].DocPos)
+      if (TLapeParameterVar(FVars[i]).ParType = lptOut) then
+        FCompiler.Hint(lphParamterNotSet, [FVars[i].Name], FVars[i].DocPos)
       else
-      if (Vars[i].Name = 'Result') then
-        FCompiler.Hint(lphResultNotSet, [], Vars[i].DocPos)
+      if (FVars[i].Name = 'Result') then
+        FCompiler.Hint(lphResultNotSet, [], FVars[i].DocPos)
       else
-        FCompiler.Hint(lphParameterNotUsed, [Vars[i].Name], Vars[i].DocPos);
+        FCompiler.Hint(lphParameterNotUsed, [FVars[i].Name], FVars[i].DocPos);
     end else
-      FCompiler.Hint(lphVariableNotUsed, [Vars[i].Name], Vars[i].DocPos);
+      FCompiler.Hint(lphVariableNotUsed, [FVars[i].Name], FVars[i].DocPos);
   end;
 end;
 
-constructor TLapeTypeScope.Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
+constructor TLapeTypeScope.Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOuter: TLapeScope = nil);
 begin
   Assert(AList <> nil);
-  inherited Create(ACompiler, AOwner);
+  inherited Create(ACompiler, AOuter);
 
   Parent := AList.ManagedDeclarations;
   FType := AList;
@@ -3564,7 +3566,7 @@ begin
   LapeException(lpeImpossible);
 end;
 
-procedure TLapeGlobalStack.FinalizeVars(const Pos: TDocPos);
+procedure TLapeGlobalScope.FinalizeVars(const Pos: TDocPos);
 var
   GlobalVars: TLapeDeclArray;
   i: Integer;
@@ -3579,7 +3581,7 @@ begin
       FCompiler.FinalizeVar(_ResVar.New(TLapeGlobalVar(GlobalVars[i])), Pos);
 end;
 
-procedure TLapeGlobalStack.Hints;
+procedure TLapeGlobalScope.Hints;
 var
   Decls: TLapeDeclArray;
   Decl: TLapeGlobalVar;
@@ -3833,7 +3835,7 @@ begin
   if (FEmitter <> nil) then
     FEmitter.Reset();
 
-  while (DecStackInfo([], (FStackInfo <> nil) and (FStackInfo.Owner = nil)) <> nil) do ;
+  while (PopScope((FScope <> nil) and (FScope.Outer = nil)) <> nil) do ;
 end;
 
 constructor TLapeCompilerBase.Create;
@@ -3846,7 +3848,7 @@ begin
   Options_PackRecords := Lape_PackRecordsDef;
 
   FOnHint := nil;
-  FStackInfo := nil;
+  FScope := nil;
 
   FEmitter := TLapeCodeEmitter.Create();
 
@@ -3954,70 +3956,31 @@ begin
 end;
 
 
-function TLapeCompilerBase.IncStackInfo(AStackInfo: TLapeStackInfo; Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo;
+function TLapeCompilerBase.PushScope(AScope: TLapeScope): TLapeScope;
 begin
-  if (AStackInfo <> nil) then
-  begin
-    if (AStackInfo <> FStackInfo) then
-      AStackInfo.Owner := FStackInfo;
+  if (AScope <> nil) and (AScope <> FScope) then
+    AScope.Outer := FScope;
 
-    // Both are patched with the size at the end (DecStackInfo).
-    if (lsfEmit in Flags) then
-    begin
-      Emitter._Frame(0, Pos);
-      AStackInfo.CodePos := Emitter._EnterTry(0, 0, 0, Pos);
-    end;
-  end;
-
-  FStackInfo := AStackInfo;
-  Result := FStackInfo;
+  FScope := AScope;
+  Result := FScope;
 end;
 
-function TLapeCompilerBase.IncStackInfo(Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo;
+function TLapeCompilerBase.PushScope: TLapeScope;
 begin
-  Result := IncStackInfo(TLapeStackInfo.Create(Self, FStackInfo), Flags, Pos);
+  Result := PushScope(TLapeScope.Create(Self, FScope));
 end;
 
-function TLapeCompilerBase.IncStackInfo(Flags: EStackFlagsSet): TLapeStackInfo;
+function TLapeCompilerBase.PopScope(DoFree: Boolean = False): TLapeScope;
 begin
-  Result := IncStackInfo(Flags, NullDocPos);
-end;
-
-function TLapeCompilerBase.DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean; const Pos: TDocPos): TLapeStackInfo;
-var
-  CodePos, JmpFinally, JmpEnd: Integer;
-begin
-  if (FStackInfo = nil) then
+  if (FScope = nil) then
     Result := nil
   else
   begin
-    Result := FStackInfo.Owner;
-
-    if (lsfEmit in Flags) then
-    begin
-      CodePos := FStackInfo.CodePos;
-      JmpFinally := Emitter.CodeLen - CodePos;
-
-      FStackInfo.FinalizeVars(Pos);
-
-      JmpEnd := Emitter.CodeLen - CodePos;
-      Emitter._Return(Pos);
-      Emitter.PatchTry(CodePos, 0, JmpFinally, JmpEnd);
-
-      // Only now is the frame's size known: finalizing a param can need a temporary.
-      Emitter.PatchFrameSize(CodePos - SizeOf(TOC_Frame), FStackInfo.LocalsSize);
-      FStackInfo.Hints();
-    end;
-
+    Result := FScope.Outer;
     if DoFree then
-      FStackInfo.Free();
-    FStackInfo := Result;
+      FScope.Free();
+    FScope := Result;
   end;
-end;
-
-function TLapeCompilerBase.DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean = False): TLapeStackInfo;
-begin
-  Result := DecStackInfo(Flags, DoFree, NullDocPos);
 end;
 
 function TLapeCompilerBase.getBaseType(BaseType: ELapeBaseType): TLapeType;
@@ -4025,19 +3988,19 @@ begin
   Result := FBaseTypes[BaseType];
 end;
 
-function TLapeCompilerBase.addLocalDecl(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo): TLapeDeclaration;
+function TLapeCompilerBase.addLocalDecl(ADecl: TLapeDeclaration; AScope: TLapeScope): TLapeDeclaration;
 begin
   Result := ADecl;
   if (ADecl <> nil) then
-    if (AStackInfo = nil) then
+    if (AScope = nil) then
       FGlobalDeclarations.Add(ADecl)
     else
-      AStackInfo.addDeclaration(ADecl);
+      AScope.addDeclaration(ADecl);
 end;
 
 function TLapeCompilerBase.addLocalDecl(ADecl: TLapeDeclaration): TLapeDeclaration;
 begin
-  Result := addLocalDecl(ADecl, FStackInfo);
+  Result := addLocalDecl(ADecl, FScope);
 end;
 
 function TLapeCompilerBase.addGlobalDecl(ADecl: TLapeDeclaration): TLapeDeclaration;
@@ -4064,8 +4027,8 @@ end;
 
 function TLapeCompilerBase.addStackVar(VarType: TLapeType; Name: lpString): TLapeLocalVar;
 begin
-  Assert(FStackInfo <> nil);
-  Result := FStackInfo.addVar(VarType, Name);
+  Assert(FScope <> nil);
+  Result := FScope.addVar(VarType, Name);
   Assert(not (Result is TLapeTempVar));
 end;
 
@@ -4127,7 +4090,7 @@ end;
 
 function TLapeCompilerBase.getTempVar(VarType: TLapeType): TLapeTempVar;
 begin
-  Result := FStackInfo.getTempVar(VarType);
+  Result := FScope.getTempVar(VarType);
 end;
 
 
@@ -4191,11 +4154,11 @@ begin
     Result := TLapeType(Decl);
 end;
 
-function TLapeCompilerBase.getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
+function TLapeCompilerBase.getDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
 var
-  Stack: TLapeStackInfo;
+  Stack: TLapeScope;
 begin
-  Stack := AStackInfo;
+  Stack := AScope;
   while (Stack <> nil) do
   begin
     if LocalOnly then
@@ -4203,16 +4166,16 @@ begin
     else
       Result := Stack.getDeclaration(AName, bTrue, CheckWith);
 
-    if (Result is TLapeLocalVar) and (TLapeLocalVar(Result).Stack <> AStackInfo.LocalVars) then
+    if (Result is TLapeLocalVar) and (TLapeLocalVar(Result).Stack <> AScope.Vars) then
     begin
-      Result := AStackInfo.getInheritedVar(TLapeLocalVar(Result));
+      Result := AScope.getInheritedVar(TLapeLocalVar(Result));
       if (Result = nil) then
         LapeExceptionFmt(lpeDeclarationOutOfScope, [AName]);
     end;
 
     if (Result <> nil) or LocalOnly then
       Exit;
-    Stack := Stack.Owner;
+    Stack := Stack.Outer;
   end;
 
   if (not FGlobalDeclarations.Get(AName, Result, bTrue)) then
@@ -4221,19 +4184,19 @@ end;
 
 function TLapeCompilerBase.getDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration;
 begin
-  Result := getDeclaration(AName, FStackInfo, LocalOnly, CheckWith);
+  Result := getDeclaration(AName, FScope, LocalOnly, CheckWith);
 end;
 
-function TLapeCompilerBase.hasDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
+function TLapeCompilerBase.hasDeclaration(AName: lpString; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 var
   Decl: TLapeDeclaration;
 begin
-  if (AStackInfo <> nil) then
+  if (AScope <> nil) then
   begin
     if LocalOnly then
-      Result := AStackInfo.hasDeclaration(AName, bUnknown, CheckWith)
+      Result := AScope.hasDeclaration(AName, bUnknown, CheckWith)
     else
-      Result := AStackInfo.hasDeclaration(AName, bTrue, CheckWith);
+      Result := AScope.hasDeclaration(AName, bTrue, CheckWith);
 
     if Result or LocalOnly then
       Exit;
@@ -4244,17 +4207,17 @@ end;
 
 function TLapeCompilerBase.hasDeclaration(AName: lpString; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 begin
-  Result := hasDeclaration(AName, FStackInfo, LocalOnly, CheckWith);
+  Result := hasDeclaration(AName, FScope, LocalOnly, CheckWith);
 end;
 
-function TLapeCompilerBase.hasDeclaration(ADecl: TLapeDeclaration; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
+function TLapeCompilerBase.hasDeclaration(ADecl: TLapeDeclaration; AScope: TLapeScope; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 begin
-  if (AStackInfo <> nil) then
+  if (AScope <> nil) then
   begin
     if LocalOnly then
-      Result := AStackInfo.hasDeclaration(ADecl, bUnknown, CheckWith)
+      Result := AScope.hasDeclaration(ADecl, bUnknown, CheckWith)
     else
-      Result := AStackInfo.hasDeclaration(ADecl, bTrue, CheckWith);
+      Result := AScope.hasDeclaration(ADecl, bTrue, CheckWith);
     if Result or LocalOnly then
       Exit;
   end;
@@ -4264,7 +4227,7 @@ end;
 
 function TLapeCompilerBase.hasDeclaration(ADecl: TLapeDeclaration; LocalOnly: Boolean = False; CheckWith: Boolean = True): Boolean;
 begin
-  Result := hasDeclaration(ADecl, FStackInfo, LocalOnly, CheckWith);
+  Result := hasDeclaration(ADecl, FScope, LocalOnly, CheckWith);
 end;
 
 procedure TLapeCompilerBase.Hint(Msg: lpString; Args: array of const; ADocPos: TDocPos);
