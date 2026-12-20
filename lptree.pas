@@ -3401,25 +3401,6 @@ begin
   finally
     FCompiler.DecStackInfo([lsfFunction, lsfEmit], False, DocPos);
   end;
-
-  with FStackInfo do
-    for i := 0 to VarCount - 1 do
-    begin
-      if (Vars[i].Used <> duFalse) or (Vars[i].Name = '') or (Vars[i].Name[1] = '!') then
-        Continue;
-
-      if (Vars[i] is TLapeParameterVar) then
-      begin
-        if (TLapeParameterVar(Vars[i]).ParType = lptOut) then
-          FCompiler.Hint(lphParamterNotSet, [Vars[i].Name], Vars[i].DocPos)
-        else
-        if (Vars[i].Name = 'Result') then
-          FCompiler.Hint(lphResultNotSet, [], Vars[i].DocPos)
-        else
-          FCompiler.Hint(lphParameterNotUsed, [Vars[i].Name], Vars[i].DocPos);
-      end else
-        FCompiler.Hint(lphVariableNotUsed, [Vars[i].Name], Vars[i].DocPos);
-    end;
 end;
 
 function TLapeTree_method.canExit: Boolean;

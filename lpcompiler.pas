@@ -155,7 +155,7 @@ type
 
     procedure Clear; override;
 
-    function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): TLapeParseState; virtual;
+    function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''): TLapeParseState; virtual;
     procedure resetTokenizerState(const State: TLapeParseState); virtual;
 
     function getVarStates: TLapeVarStates; virtual;
@@ -2367,7 +2367,7 @@ var
     Param: TLapeParameter;
     NewMethod: TLapeType_Method;
   begin
-    if (AMethod = nil) or (FStackInfo = nil) or (AMethod.ParamSize <= 0) or (FStackInfo.TotalParamSize <> AMethod.ParamSize) then
+    if (AMethod = nil) or (FStackInfo = nil) or (AMethod.ParamSize <= 0) then
       Exit;
 
     NewMethod := TLapeType_Method.Create(AMethod);
@@ -2409,7 +2409,7 @@ begin
 
   if (FuncHeader is TLapeType_MethodOfType) then
   begin
-    SetStackOwner(TLapeTypeScope.Create(TLapeType_MethodOfType(FuncHeader).ObjectType));
+    SetStackOwner(TLapeTypeScope.Create(Self, TLapeType_MethodOfType(FuncHeader).ObjectType));
     ResetStack := True;
   end
   else
@@ -4423,7 +4423,7 @@ begin
   FTypeID := TypeID_User;
 end;
 
-function TLapeCompiler.getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''; ResetState: Boolean = True): TLapeParseState;
+function TLapeCompiler.getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''): TLapeParseState;
 begin
   with Result do
   begin
@@ -4437,21 +4437,18 @@ begin
   FTokenizer := TLapeTokenizer.Create({$IFDEF FPC}@{$ENDIF}HandleDirective);
   FTokenizer.Push(AStr, AFileName);
 
-  if ResetState then
-  begin
-    FStackInfo := nil;
-    FOptions := FBaseOptions;
-    FOptions_PackRecords := FBaseOptions_PackRecords;
-    FDefines := FBaseDefines;
-  end;
+  FOptions := FBaseOptions;
+  FOptions_PackRecords := FBaseOptions_PackRecords;
+  FDefines := FBaseDefines;
 
-  if (FStackInfo = nil) then
-    FStackInfo := EmptyStackInfo;
+  // ensure it has a stack
+  FStackInfo := TLapeGlobalStack.Create(Self);
 end;
 
 procedure TLapeCompiler.resetTokenizerState(const State: TLapeParseState);
 begin
   FTokenizer.Free();
+  FStackInfo.Free();
 
   with State do
   begin
@@ -4572,25 +4569,6 @@ begin
 end;
 
 function TLapeCompiler.Compile: Boolean;
-
-  procedure GlobalHints;
-  var
-    Decls: TLapeDeclArray;
-    Decl: TLapeGlobalVar;
-    i: Integer;
-  begin
-    Decls := GlobalDeclarations.GetByClass(TLapeGlobalVar, bFalse);
-    for i := 0 to High(Decls) do
-    begin
-      Decl := TLapeGlobalVar(Decls[i]);
-      if (Decl.Used <> duFalse) or (Decl.Name = '') or (Decl.Name[1] = '!') or
-         (not Decl.Writeable) or Decl.DocPos.isEmpty() then
-        Continue;
-
-      Hint(lphVariableNotUsed, [Decl.Name], Decl.DocPos);
-    end;
-  end;
-
 var
   Node: TLapeTree_Base;
   i: Integer;
@@ -4599,13 +4577,12 @@ begin
   try
     Reset();
 
-    IncStackInfo([lsfEmit]);
+    IncStackInfo(TLapeGlobalStack.Create(Self), [lsfEmit], NullDocPos);
     Node := ParseFile();
-    GlobalHints();
     addNode(Node);
     for i := 0 to High(FNodes) do
       FNodes[i].Compile();
-    DecStackInfo([lsfGlobal, lsfEmit], True);
+    DecStackInfo([lsfEmit], True);
 
     // Compiling one can add more (a generated method)
     i := 0;

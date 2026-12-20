@@ -39,8 +39,7 @@ type
 
   EStackFlags = (
     lsfEmit,
-    lsfFunction,
-    lsfGlobal
+    lsfFunction
   );
   EStackFlagsSet = set of EStackFlags;
 
@@ -485,6 +484,7 @@ type
   // Parent is searched after the scope.
   TLapeStackInfo = class(TLapeBaseClass)
   protected
+    FCompiler: TLapeCompilerBase;
     FDecls: TLapeDeclArray;
     FDeclCount: Integer;
     FLocalVars: TLapeLocalVarList;
@@ -495,8 +495,8 @@ type
 
     function getVar(Index: Integer): TLapeLocalVar; virtual;
     function getVarCount: Integer; virtual;
-    function getTotalParamSize: SizeInt; virtual;
-    function getTotalNoParamSize: SizeInt; virtual;
+    function getParamsSize: SizeInt; virtual;
+    function getLocalsSize: SizeInt; virtual;
   public
     Parent: TLapeDeclarationList;
     Owner: TLapeStackInfo;
@@ -504,7 +504,7 @@ type
 
     FuncName: String;
 
-    constructor Create(AOwner: TLapeStackInfo = nil); reintroduce; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AOwner: TLapeStackInfo = nil); reintroduce; virtual;
     destructor Destroy; override;
 
     function getDeclaration(Name: lpString; CheckParent: TInitBool; CheckWith: Boolean): TLapeDeclaration; virtual;
@@ -525,28 +525,34 @@ type
     function addWith(AWith: TLapeWithDeclRec): Integer; virtual;
     procedure delWith(ACount: Integer); virtual;
 
+    procedure FinalizeVars(const Pos: TDocPos); virtual;
+    procedure Hints; virtual;
+
+    property Compiler: TLapeCompilerBase read FCompiler;
     property LocalVars: TLapeLocalVarList read FLocalVars;
     property WithStack: TLapeWithDeclarationList read FWithStack;
     property Vars[Index: Integer]: TLapeLocalVar read getVar; default;
     property VarCount: Integer read getVarCount;
-    property TotalParamSize: SizeInt read getTotalParamSize;
-    property TotalNoParamSize: SizeInt read getTotalNoParamSize;
+    // A call's frame holds the params, then the locals: ParamsSize + LocalsSize.
+    property ParamsSize: SizeInt read getParamsSize;
+    property LocalsSize: SizeInt read getLocalsSize;
   end;
 
   TLapeTypeScope = class(TLapeStackInfo)
   protected
     FType: TLapeManagingDeclaration;
   public
-    constructor Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
+    constructor Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil); reintroduce; overload; virtual;
 
     procedure addDeclaration(Decl: TLapeDeclaration); override;
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; override;
     property ObjectType: TLapeManagingDeclaration read FType;
   end;
 
-  TLapeEmptyStack = class(TLapeStackInfo)
+  TLapeGlobalStack = class(TLapeStackInfo)
   public
-    procedure addDeclaration(Decl: TLapeDeclaration); override;
+    procedure FinalizeVars(const Pos: TDocPos); override;
+    procedure Hints; override;
   end;
 
   TLapeCodeEmitter = class(TLapeCodeEmitterBase)
@@ -679,7 +685,6 @@ const
 
 var
   LapeReservedLocals: lpString = '|System|';
-  EmptyStackInfo: TLapeEmptyStack = nil;
   _ResVar: TResVar;
 
 implementation
@@ -3288,7 +3293,7 @@ begin
   Result := FLocalVars.Count;
 end;
 
-function TLapeStackInfo.getTotalParamSize: SizeInt;
+function TLapeStackInfo.getParamsSize: SizeInt;
 var
   i: Integer;
 begin
@@ -3298,7 +3303,7 @@ begin
       Result := Result + FLocalVars[i].Size;
 end;
 
-function TLapeStackInfo.getTotalNoParamSize: SizeInt;
+function TLapeStackInfo.getLocalsSize: SizeInt;
 var
   i: Integer;
 begin
@@ -3308,10 +3313,11 @@ begin
       Result := Result + FLocalVars[i].Size;
 end;
 
-constructor TLapeStackInfo.Create(AOwner: TLapeStackInfo = nil);
+constructor TLapeStackInfo.Create(ACompiler: TLapeCompilerBase; AOwner: TLapeStackInfo = nil);
 begin
   inherited Create();
 
+  FCompiler := ACompiler;
   Owner := AOwner;
   FLocalVars := TLapeLocalVarList.Create(nil, dupAccept, False);
   FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
@@ -3488,10 +3494,46 @@ begin
     FWithStack.Delete(i);
 end;
 
-constructor TLapeTypeScope.Create(AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
+procedure TLapeStackInfo.FinalizeVars(const Pos: TDocPos);
+var
+  i: Integer;
+begin
+  i := 0;
+  while (i < VarCount) do // finalizing can add a temporary
+  begin
+    if Vars[i].NeedFinalization then
+      FCompiler.FinalizeVar(_ResVar.New(Vars[i]), Pos);
+    Inc(i);
+  end;
+end;
+
+procedure TLapeStackInfo.Hints;
+var
+  i: Integer;
+begin
+  for i := 0 to VarCount - 1 do
+  begin
+    if (Vars[i].Used <> duFalse) or (Vars[i].Name = '') or (Vars[i].Name[1] = '!') then
+      Continue;
+
+    if (Vars[i] is TLapeParameterVar) then
+    begin
+      if (TLapeParameterVar(Vars[i]).ParType = lptOut) then
+        FCompiler.Hint(lphParamterNotSet, [Vars[i].Name], Vars[i].DocPos)
+      else
+      if (Vars[i].Name = 'Result') then
+        FCompiler.Hint(lphResultNotSet, [], Vars[i].DocPos)
+      else
+        FCompiler.Hint(lphParameterNotUsed, [Vars[i].Name], Vars[i].DocPos);
+    end else
+      FCompiler.Hint(lphVariableNotUsed, [Vars[i].Name], Vars[i].DocPos);
+  end;
+end;
+
+constructor TLapeTypeScope.Create(ACompiler: TLapeCompilerBase; AList: TLapeManagingDeclaration; AOwner: TLapeStackInfo = nil);
 begin
   Assert(AList <> nil);
-  inherited Create(AOwner);
+  inherited Create(ACompiler, AOwner);
 
   Parent := AList.ManagedDeclarations;
   FType := AList;
@@ -3508,9 +3550,38 @@ begin
   LapeException(lpeImpossible);
 end;
 
-procedure TLapeEmptyStack.addDeclaration(Decl: TLapeDeclaration);
+procedure TLapeGlobalStack.FinalizeVars(const Pos: TDocPos);
+var
+  GlobalVars: TLapeDeclArray;
+  i: Integer;
 begin
-  LapeException(lpeImpossible);
+  inherited;
+
+  // need to ensure object destructors are destroyed.
+  // FinalizeVar on everything would clear things that might want to have value persisted.
+  GlobalVars := FCompiler.GlobalDeclarations.GetByClass(TLapeGlobalVar, bFalse);
+  for i := 0 to High(GlobalVars) do
+    if GlobalVars[i].HasDocPos and (not TLapeGlobalVar(GlobalVars[i]).isConstant) and hasObject(TLapeGlobalVar(GlobalVars[i]).VarType) then
+      FCompiler.FinalizeVar(_ResVar.New(TLapeGlobalVar(GlobalVars[i])), Pos);
+end;
+
+procedure TLapeGlobalStack.Hints;
+var
+  Decls: TLapeDeclArray;
+  Decl: TLapeGlobalVar;
+  i: Integer;
+begin
+  inherited;
+
+  Decls := FCompiler.GlobalDeclarations.GetByClass(TLapeGlobalVar, bFalse);
+  for i := 0 to High(Decls) do
+  begin
+    Decl := TLapeGlobalVar(Decls[i]);
+    if (Decl.Used <> duFalse) or (not Decl.Writeable) or (not Decl.HasDocPos) then
+      Continue;
+
+    FCompiler.Hint(lphVariableNotUsed, [Decl.Name], Decl.DocPos);
+  end;
 end;
 
 function TLapeCodeEmitter._CallScript(ACodePos: TResVar; AParamSize: TParamSize; AArgs: TFrameOffset; const Pos: TDocPos): Integer;
@@ -3869,7 +3940,7 @@ end;
 
 function TLapeCompilerBase.IncStackInfo(AStackInfo: TLapeStackInfo; Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo;
 begin
-  if (AStackInfo <> nil) and (AStackInfo <> EmptyStackInfo) then
+  if (AStackInfo <> nil) then
   begin
     if (AStackInfo <> FStackInfo) then
       AStackInfo.Owner := FStackInfo;
@@ -3888,7 +3959,7 @@ end;
 
 function TLapeCompilerBase.IncStackInfo(Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo;
 begin
-  Result := IncStackInfo(TLapeStackInfo.Create(FStackInfo), Flags, Pos);
+  Result := IncStackInfo(TLapeStackInfo.Create(Self, FStackInfo), Flags, Pos);
 end;
 
 function TLapeCompilerBase.IncStackInfo(Flags: EStackFlagsSet): TLapeStackInfo;
@@ -3899,35 +3970,8 @@ end;
 function TLapeCompilerBase.DecStackInfo(Flags: EStackFlagsSet; DoFree: Boolean; const Pos: TDocPos): TLapeStackInfo;
 var
   CodePos, JmpFinally, JmpEnd: Integer;
-  FrameSize: SizeInt;
-
-  procedure FinalizeVars;
-  var
-    GlobalVars: TLapeDeclArray;
-    i: Integer;
-  begin
-    i := 0;
-    while (i < FStackInfo.VarCount) do
-    begin
-      if FStackInfo.Vars[i].NeedFinalization then
-        FinalizeVar(_ResVar.New(FStackInfo.Vars[i]), Pos);
-      Inc(i);
-    end;
-
-    if (lsfGlobal in Flags) then
-    begin
-      // need to ensure object destructors are destroyed.
-      // FinalizeVar will set array lengths to 0 to the arrays wont persist post script execution
-      // this could be improved eventually for the array to not be cleared
-      GlobalVars := FGlobalDeclarations.GetByClass(TLapeGlobalVar, bFalse);
-      for i := 0 to High(GlobalVars) do
-        if GlobalVars[i].HasDocPos and (not TLapeGlobalVar(GlobalVars[i]).isConstant) and hasObject(TLapeGlobalVar(GlobalVars[i]).VarType) then
-          FinalizeVar(_ResVar.New(TLapeGlobalVar(GlobalVars[i])), Pos);
-    end;
-  end;
-
 begin
-  if (FStackInfo = nil) or (FStackInfo = EmptyStackInfo) then
+  if (FStackInfo = nil) then
     Result := nil
   else
   begin
@@ -3938,17 +3982,15 @@ begin
       CodePos := FStackInfo.CodePos;
       JmpFinally := Emitter.CodeLen - CodePos;
 
-      FinalizeVars();
+      FStackInfo.FinalizeVars(Pos);
 
       JmpEnd := Emitter.CodeLen - CodePos;
       Emitter._Return(Pos);
       Emitter.PatchTry(CodePos, 0, JmpFinally, JmpEnd);
 
       // Only now is the frame's size known: finalizing a param can need a temporary.
-      FrameSize := FStackInfo.TotalNoParamSize;
-      if (FrameSize < 0) then
-        FrameSize := 0;
-      Emitter.PatchFrameSize(CodePos - SizeOf(TOC_Frame), FrameSize);
+      Emitter.PatchFrameSize(CodePos - SizeOf(TOC_Frame), FStackInfo.LocalsSize);
+      FStackInfo.Hints();
     end;
 
     if DoFree then
@@ -4220,7 +4262,4 @@ end;
 
 initialization
   LapeReservedLocals := LapeLowerCase(LapeReservedLocals);
-  EmptyStackInfo := TLapeEmptyStack.Create();
-finalization
-  EmptyStackInfo.Free();
 end.
