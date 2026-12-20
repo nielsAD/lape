@@ -1420,7 +1420,7 @@ begin
     _LapeToString_Array +
     _LapeSwap +
     _LapeSetLength +
-    _LapeObjectSetLength +
+    _LapeObjectNew +
     _LapeCopy +
     _LapeDelete +
     _LapeInsert +

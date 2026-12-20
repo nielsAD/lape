@@ -316,94 +316,52 @@ var
     '  end;'                                                                             + LineEnding +
     'end;';
 
-  _LapeObjectSetLength: lpString =
-    'procedure _ObjectSetLength(var p: Pointer; NewLen: SizeInt;'                        + LineEnding +
-    '  ObjectDispose: private procedure(constref p: Pointer));'                          + LineEnding +
+  _LapeObjectNew: lpString =
+    'procedure _ObjectRelease(var p: Pointer;'                                           + LineEnding +
+    '  Dispose: private procedure(constref p: Pointer));'                          + LineEnding +
     'const'                                                                              + LineEnding +
     '  HeaderSize = SizeOf(PtrInt) + SizeOf(SizeInt);'                                   + LineEnding +
     'var'                                                                                + LineEnding +
-    '  i, OldLen, NewSize: SizeInt;'                                                     + LineEnding +
-    '  NewP: Pointer;'                                                                   + LineEnding +
-    '  DoFree: Boolean;'                                                                + LineEnding +
+    '  Header: Pointer;'                                                                 + LineEnding +
     'begin'                                                                              + LineEnding +
-    '  NewSize := NewLen;'                                                               + LineEnding +
-    '  DoFree := NewSize <= 0;'                                                          + LineEnding +
-    '  Inc(NewSize, HeaderSize);'                                                        + LineEnding +
-    ''                                                                                   + LineEnding +
     '  if (p = nil) then'                                                                + LineEnding +
-    '  begin'                                                                            + LineEnding +
-    '    if DoFree then'                                                                 + LineEnding +
-    '      Exit;'                                                                        + LineEnding +
-    '    p := AllocMem(NewSize);'                                                        + LineEnding +
+    '    Exit;'                                                                          + LineEnding +
+    '  Header := p;'                                                                     + LineEnding +
+    '  Dec(Header, HeaderSize);'                                                         + LineEnding +
     ''                                                                                   + LineEnding +
     {$IFDEF FPC}
-    '    PtrInt(p^) := 1;'                                                               + LineEnding +
+    '  if (_AtomicDec(PtrInt(Header^)) > 0) then'                                        + LineEnding +
     {$ELSE}
-    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
+    '  if (_AtomicDec(Int32(Header[SizeOf(Pointer) - SizeOf(Int32)]^)) > 0) then'        + LineEnding +
     {$ENDIF}
-    '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
-    '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
-    '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
+    '  begin'                                                                            + LineEnding +
+    '    p := nil;'                                                                      + LineEnding +
     '    Exit;'                                                                          + LineEnding +
     '  end;'                                                                             + LineEnding +
     ''                                                                                   + LineEnding +
-    '  Dec(p, SizeOf(SizeInt));'                                                         + LineEnding +
-    '  OldLen := p^' {$IFDEF FPC}+'+1'{$ENDIF}+';'                                       + LineEnding +
-    '  Dec(p, SizeOf(PtrInt));'                                                          + LineEnding +
-    ''                                                                                   + LineEnding +
-    {$IFDEF FPC}
-    '  if (PtrInt(p^) <= 1) then'                                                        + LineEnding +
-    {$ELSE}
-    '  if (Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) <= 1) then'                        + LineEnding +
-    {$ENDIF}
-    '  begin'                                                                            + LineEnding +
-    '    if DoFree then'                                                                 + LineEnding +
-    '    begin'                                                                          + LineEnding +
-    '      Inc(p, HeaderSize);'                                                          + LineEnding +
-    '      try'                                                                          + LineEnding +
-    '        ObjectDispose(p);'                                                          + LineEnding +
-    '      finally'                                                                      + LineEnding +
-    '        Dec(p, HeaderSize);'                                                        + LineEnding +
-    '        FreeMem(p);'                                                                + LineEnding +
-    '        p := nil;'                                                                  + LineEnding +
-    '      end;'                                                                         + LineEnding +
-    '      Exit;'                                                                        + LineEnding +
-    '    end;'                                                                           + LineEnding +
-    '    ReallocMem(p, NewSize);'                                                        + LineEnding +
-    {$IFDEF FPC}
-    '    PtrInt(p^) := 1;'                                                               + LineEnding +
-    {$ELSE}
-    '    Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                               + LineEnding +
-    {$ENDIF}
-    '    Inc(p, SizeOf(PtrInt));'                                                        + LineEnding +
-    '    SizeInt(p^) := NewLen' {$IFDEF FPC}+'-1'{$ENDIF}+';'                            + LineEnding +
-    '    Inc(p, SizeOf(SizeInt));'                                                       + LineEnding +
-    ''                                                                                   + LineEnding +
-    '    if (NewLen > OldLen) then'                                                      + LineEnding +
-    '      FillMem(p[OldLen]^, (NewLen - OldLen));'                                      + LineEnding +
-    '  end'                                                                              + LineEnding +
-    '  else'                                                                             + LineEnding +
-    '  begin'                                                                            + LineEnding +
-    '    NewP := nil;'                                                                   + LineEnding +
-    '    _ObjectSetLength(NewP, NewLen, ObjectDispose);'                                 + LineEnding +
-    ''                                                                                   + LineEnding +
-    {$IFDEF FPC}
-    '    if (_AtomicDec(PtrInt(p^)) <= 0) then'                                          + LineEnding +
-    {$ELSE}
-    '    if (_AtomicDec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^)) <= 0) then'          + LineEnding +
-    {$ENDIF}
-    '    begin'                                                                          + LineEnding +
-    '      Inc(p, HeaderSize);'                                                          + LineEnding +
-    '      try'                                                                          + LineEnding +
-    '        ObjectDispose(p);'                                                          + LineEnding +
-    '      finally'                                                                      + LineEnding +
-    '        Dec(p, HeaderSize);'                                                        + LineEnding +
-    '        FreeMem(p);'                                                                + LineEnding +
-    '      end;'                                                                         + LineEnding +
-    '    end;'                                                                           + LineEnding +
-    ''                                                                                   + LineEnding +
-    '    p := NewP;'                                                                     + LineEnding +
+    '  try'                                                                              + LineEnding +
+    '    Dispose(p);'                                                              + LineEnding +
+    '  finally'                                                                          + LineEnding +
+    '    FreeMem(Header);'                                                               + LineEnding +
+    '    p := nil;'                                                                      + LineEnding +
     '  end;'                                                                             + LineEnding +
+    'end;'                                                                               + LineEnding +
+    ''                                                                                   + LineEnding +
+    'procedure _ObjectNew(var p: Pointer; Size: SizeInt;'                                + LineEnding +
+    '  Dispose: private procedure(constref p: Pointer));'                          + LineEnding +
+    'const'                                                                              + LineEnding +
+    '  HeaderSize = SizeOf(PtrInt) + SizeOf(SizeInt);'                                   + LineEnding +
+    'begin'                                                                              + LineEnding +
+    '  _ObjectRelease(p, Dispose);'                                                + LineEnding +
+    '  p := AllocMem(HeaderSize + Size);'                                                + LineEnding +
+    {$IFDEF FPC}
+    '  PtrInt(p^) := 1;'                                                                 + LineEnding +
+    {$ELSE}
+    '  Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^) := 1;'                                 + LineEnding +
+    {$ENDIF}
+    '  Inc(p, SizeOf(PtrInt));'                                                          + LineEnding +
+    '  SizeInt(p^) := Size' {$IFDEF FPC}+'-1'{$ENDIF}+';'                                + LineEnding +
+    '  Inc(p, SizeOf(SizeInt));'                                                         + LineEnding +
     'end;';
 
   _LapeCopy: lpString =

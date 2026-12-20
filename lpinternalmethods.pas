@@ -985,23 +985,18 @@ function TLapeTree_InternalMethod_New.Compile: TResVar;
 
     Result := _ResVar.New(FCompiler.getTempVar(ObjType));
     Result.Writeable := True;
+    Result.VarType := FCompiler.getBaseType(ltPointer);
 
-    with TLapeTree_InternalMethod_SetLength.Create(Self) do
-    try
-      addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(0, Self));
-      Compile();
-    finally
-      Free();
-    end;
-    with TLapeTree_InternalMethod_SetLength.Create(Self) do
+    with TLapeTree_Invoke.Create('_ObjectNew', Self) do
     try
       addParam(TLapeTree_ResVar.Create(Result, Self));
       addParam(TLapeTree_Integer.Create(ObjType.FieldRecord.Size, Self));
+      addParam(TLapeTree_ResVar.Create(GetMagicMethodOrNil(FCompiler, '_DisposeObject', [ObjType]), Self));
       Compile();
     finally
       Free();
     end;
+    Result.VarType := ObjType;
 
     Expr := TLapeTree_Operator.Create(op_Dot, Self);
     Expr.Left := TLapeTree_VarType.Create(resType(), Self);
@@ -1211,29 +1206,6 @@ begin
     LapeException(lpeCannotEvalRunTime, DocPos)
   else if (not Result.Writeable) then
     LapeException(lpeVariableExpected, DocPos);
-
-  if (Result.VarType is TLapeType_Object) then
-  begin
-    with TLapeTree_InternalMethod_SetLength.Create(Self) do
-    try
-      addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(0, Self));
-      Compile();
-    finally
-      Free();
-    end;
-
-    with TLapeTree_InternalMethod_SetLength.Create(Self) do
-    try
-      addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(TLapeType_Object(Result.VarType).FieldRecord.Size, Self));
-      Compile();
-    finally
-      Free();
-    end;
-
-    Exit;
-  end;
 
   with TLapeTree_Operator.Create(op_Assign, Self) do
   try
@@ -1682,13 +1654,16 @@ begin
   if (ArrayType = nil) or (not Len.HasType()) or (not (Len.VarType.BaseType in LapeIntegerTypes)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
+  // An object only takes SetLength(Obj, 0), which releases it: New makes one.
   if (Param.VarType is TLapeType_Object) then
   begin
+    if (FParams.Count > 2) or (not Len.isConstant) or (Len.VarPos.MemPos <> mpGlobal) or (Len.VarPos.GlobalVar.AsInteger <> 0) then
+      LapeException(lpeInvalidEvaluation, DocPos);
+
     Param.VarType := FCompiler.getBaseType(ltPointer);
-    with TLapeTree_Invoke.Create('_ObjectSetLength', Self) do
+    with TLapeTree_Invoke.Create('_ObjectRelease', Self) do
     try
       addParam(TLapeTree_ResVar.Create(Param, Self.FParams[0]));
-      addParam(TLapeTree_ResVar.Create(Len, Self.FParams[1]));
       addParam(TLapeTree_ResVar.Create(GetMagicMethodOrNil(FCompiler, '_DisposeObject', [tmpType]), Self));
 
       Result := Compile();
