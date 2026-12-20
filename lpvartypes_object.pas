@@ -11,27 +11,17 @@ interface
 
 uses
   Classes, SysUtils,
-  lptypes, lpvartypes, lpvartypes_array;
+  lptypes, lpvartypes, lpvartypes_array, lpvartypes_record;
 
 type
-  TObjectField = record
-    Offset: Word;
-    FieldType: TLapeType;
-  end;
-  TObjectFieldMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TObjectField>;
-
   TLapeType_Object = class(TLapeType_DynArray)
   protected
-    FFieldMap: TObjectFieldMap;
-    FTotalFieldSize: Integer;
+    FRecord: TLapeType_Record;
 
     function getAsString: lpString; override;
   public
-    FreeFieldMap: Boolean;
-
-    constructor Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap = nil; AName: lpString = ''); reintroduce;
+    constructor Create(ACompiler: TLapeCompilerBase; ARecord: TLapeType_Record = nil; AName: lpString = ''); reintroduce;
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
-    destructor Destroy; override;
 
     procedure ClearCache; override;
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
@@ -47,8 +37,7 @@ type
 
     procedure addArrayHelpers; override;
 
-    property FieldMap: TObjectFieldMap read FFieldMap;
-    property TotalFieldSize: Integer read FTotalFieldSize;
+    property FieldRecord: TLapeType_Record read FRecord;
   end;
 
   function hasObject(Typ: TLapeType): Boolean;
@@ -56,7 +45,7 @@ type
 implementation
 
 uses
-  lpmessages, lpvartypes_record;
+  lpmessages;
 
 function hasObject(Typ: TLapeType): Boolean;
 
@@ -89,31 +78,21 @@ begin
   if (FAsString = '') then
   begin
     FAsString := 'object ';
-    for i := 0 to FFieldMap.Count - 1 do
-      FAsString := FAsString + '[' + lpString(IntToStr(FFieldMap.ItemsI[i].Offset)) + ']' + FFieldMap.Key[i] + ': ' + FFieldMap.ItemsI[i].FieldType.AsString + '; ';
+    with FRecord do
+      for i := 0 to FieldMap.Count - 1 do
+        FAsString := FAsString + '[' + lpString(IntToStr(FieldMap.ItemsI[i].Offset)) + ']' + FieldMap.Key[i] + ': ' + FieldMap.ItemsI[i].FieldType.AsString + '; ';
     FAsString := FAsString + 'end';
   end;
   Result := inherited;
 end;
 
-constructor TLapeType_Object.Create(ACompiler: TLapeCompilerBase; AFieldMap: TObjectFieldMap; AName: lpString);
-const
-  InvalidRec: TObjectField = (Offset: Word(-1); FieldType: nil);
+constructor TLapeType_Object.Create(ACompiler: TLapeCompilerBase; ARecord: TLapeType_Record; AName: lpString);
 begin
   inherited Create(ACompiler.getBaseType(ltUInt8), ACompiler, AName);
 
-  FreeFieldMap := (AFieldMap = nil);
-  if (AFieldMap = nil) then
-    AFieldMap := TObjectFieldMap.Create(InvalidRec, dupError, False);
-  FFieldMap := AFieldMap;
-end;
-
-destructor TLapeType_Object.Destroy;
-begin
-  if FreeFieldMap then
-    FreeAndNil(FFieldMap);
-
-  inherited Destroy();
+  if (ARecord = nil) then
+    ARecord := TLapeType_Record(ACompiler.addManagedType(TLapeType_Record.Create(ACompiler, nil)));
+  FRecord := ARecord;
 end;
 
 procedure TLapeType_Object.ClearCache;
@@ -131,13 +110,13 @@ begin
     '    Exit("nil");' +
     '  Result := '#39'{'#39;
 
-  for i := 0 to FFieldMap.Count - 1 do
-    with FFieldMap.ItemsI[i] do
+  for i := 0 to FRecord.FieldMap.Count - 1 do
+    with FRecord.FieldMap.ItemsI[i] do
     begin
       if (i > 0) then
         Result := Result + ' + ' + #39', '#39;
       if (ToStr <> nil) and (ToStr.getMethod(getTypeArray([FieldType])) <> nil) then
-        Result := Result + ' + '#39 + FFieldMap.Key[i] + ' = '#39' + System.ToString(Param0.' + FFieldMap.Key[i] + ')';
+        Result := Result + ' + '#39 + FRecord.FieldMap.Key[i] + ' = '#39' + System.ToString(Param0.' + FRecord.FieldMap.Key[i] + ')';
     end;
 
   Result := Result + ' + '#39'}'#39'; end;';
@@ -148,32 +127,21 @@ type
   TLapeClassType = class of TLapeType_Object;
 begin
   if DeepCopy then
-  begin
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Name);
-    TLapeType_Object(Result).FFieldMap.ImportFromArrays(FFieldMap.ExportToArrays());
-  end
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, TLapeType_Record(FCompiler.addManagedType(FRecord.CreateCopy(True))), Name)
   else
-    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FFieldMap, Name);
+    Result := TLapeClassType(Self.ClassType).Create(FCompiler, FRecord, Name);
 
   with TLapeType_Object(Result) do
   begin
     inheritManagedDecls(Self, not DeepCopy);
     TypeID := Self.TypeID;
-    FTotalFieldSize := Self.FTotalFieldSize;
     CopyHints(Self);
   end;
 end;
 
 procedure TLapeType_Object.addField(FieldType: TLapeType; AName: lpString);
-var
-  Field: TObjectField;
 begin
-  Field.Offset := FTotalFieldSize;
-  Field.FieldType := FieldType;
-
-  FFieldMap[AName] := Field;
-
-  Inc(FTotalFieldSize, FieldType.Size);
+  FRecord.addField(FieldType, AName);
 end;
 
 procedure TLapeType_Object.addConstField(FieldType: TLapeType; FieldValue: TLapeGlobalVar; AName: lpString);
@@ -193,44 +161,35 @@ end;
 
 function TLapeType_Object.HasChild(AName: lpString): Boolean;
 begin
-  Result := FFieldMap.ExistsKey(AName) or HasSubDeclaration(AName, bTrue);
+  Result := FRecord.FieldMap.ExistsKey(AName) or HasSubDeclaration(AName, bTrue);
 end;
 
 function TLapeType_Object.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeType;
 begin
-  if (Op = op_Dot) and ValidFieldName(Right) and FFieldMap.ExistsKey(PlpString(Right.Ptr)^) then
-    Result := FFieldMap[PlpString(Right.Ptr)^].FieldType
+  if (Op = op_Dot) and ValidFieldName(Right) and FRecord.FieldMap.ExistsKey(PlpString(Right.Ptr)^) then
+    Result := FRecord.FieldMap[PlpString(Right.Ptr)^].FieldType
   else
     Result := inherited;
 end;
 
 function TLapeType_Object.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
-var
-  Field: TObjectField;
 begin
-  if (Op = op_Dot) and ValidFieldName(Right) and FFieldMap.ExistsKey(PlpString(Right.VarPos.GlobalVar.Ptr)^) then
+  if (Op = op_Dot) and ValidFieldName(Right) and FRecord.FieldMap.ExistsKey(PlpString(Right.VarPos.GlobalVar.Ptr)^) then
   begin
     Assert(FCompiler <> nil);
     Assert(Left.VarType = Self);
 
-    Result := NullResVar;
-    Field := FFieldMap[PlpString(Right.VarPos.GlobalVar.Ptr)^];
-
-    Left.VarType := FCompiler.getBaseType(ltPointer);
-
-    Result := Left.VarType.Eval(op_Plus, Left, _ResVar.New(FCompiler.getConstant(Field.Offset)), Flags, Pos);
-    Result := Result.VarType.Eval(op_Deref, Result, NullResVar, [], Pos);
+    Left.VarType := FCompiler.getPointerType(FRecord, False);
+    Result := Left.VarType.Eval(op_Deref, Left, NullResVar, [], Pos);
+    Result := FRecord.Eval(op_Dot, Result, Right, Flags, Pos);
     Result.CopyFlags(Left);
-    Result.VarType := Field.FieldType;
-
-    Left.VarType := Self;
   end else
     Result := inherited;
 end;
 
 function TLapeType_Object.HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean;
 begin
-  if FFieldMap.ExistsKey(AName) then
+  if FRecord.FieldMap.ExistsKey(AName) then
     Result := False
   else
     Result := inherited HasConstantChild(Left, AName);
@@ -238,9 +197,9 @@ end;
 
 function TLapeType_Object.EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
 begin
-  if (Op = op_Dot) and (ALeft <> nil) and ValidFieldName(ARight) and FFieldMap.ExistsKey(PlpString(ARight.Ptr)^) then
+  if (Op = op_Dot) and (ALeft <> nil) and ValidFieldName(ARight) and FRecord.FieldMap.ExistsKey(PlpString(ARight.Ptr)^) then
   begin
-    with FFieldMap[PlpString(ARight.Ptr)^] do
+    with FRecord.FieldMap[PlpString(ARight.Ptr)^] do
     begin
       Result := FieldType.NewGlobalVarP(Pointer(PtrUInt(ALeft.Ptr) + Offset));
       Result.CopyFlags(ALeft);

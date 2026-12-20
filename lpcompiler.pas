@@ -412,12 +412,11 @@ function TLapeCompiler.GetDisposeObjectMethod(
 var
   Method: TLapeTree_Method;
   Header: TLapeType_Method;
-  ParamVar: TResVar;
+  ParamVar, RecordVar: TResVar;
   Op: TLapeTree_Operator;
   Dispose: TLapeTree_InternalMethod_Dispose;
   DestroyTry: TLapeTree_Try;
   Fields: TLapeTree_StatementList;
-  i: Integer;
 begin
   Result := nil;
   Method := nil;
@@ -453,15 +452,15 @@ begin
       Method.Statements.addStatement(DestroyTry);
     end;
 
+    // The fields are the object's record: dispose that.
     with TLapeType_Object(AParams[0]) do
-      for i := 0 to FieldMap.Count - 1 do
+      if FieldRecord.NeedFinalization then
       begin
-        if not FieldMap.ItemsI[i].FieldType.NeedFinalization then
-          Continue;
+        RecordVar := ParamVar;
+        RecordVar.VarType := getPointerType(FieldRecord, False);
 
-        Op := TLapeTree_Operator.Create(op_Dot, Method);
-        Op.Left := TLapeTree_ResVar.Create(ParamVar, Method);
-        Op.Right := TLapeTree_Field.Create(FieldMap.Key[i], Method);
+        Op := TLapeTree_Operator.Create(op_Deref, Method);
+        Op.Left := TLapeTree_ResVar.Create(RecordVar, Method);
 
         Dispose := TLapeTree_InternalMethod_Dispose.Create(Fields);
         Dispose.FunctionOnly := True;

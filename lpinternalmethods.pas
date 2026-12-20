@@ -997,7 +997,7 @@ function TLapeTree_InternalMethod_New.Compile: TResVar;
     with TLapeTree_InternalMethod_SetLength.Create(Self) do
     try
       addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(ObjType.TotalFieldSize, Self));
+      addParam(TLapeTree_Integer.Create(ObjType.FieldRecord.Size, Self));
       Compile();
     finally
       Free();
@@ -1226,7 +1226,7 @@ begin
     with TLapeTree_InternalMethod_SetLength.Create(Self) do
     try
       addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(TLapeType_Object(Result.VarType).TotalFieldSize, Self));
+      addParam(TLapeTree_Integer.Create(TLapeType_Object(Result.VarType).FieldRecord.Size, Self));
       Compile();
     finally
       Free();
