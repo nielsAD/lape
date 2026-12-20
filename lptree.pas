@@ -3391,7 +3391,7 @@ begin
 
   Result := NullResVar;
   PCodePos(Method.Ptr)^ := FCompiler.Emitter.CodeLen;
-  FCompiler.Emitter.addCodePointer(Method.Ptr, GetMethodName(Method.VarType));
+  FCompiler.Emitter.addCodeName(PCodePos(Method.Ptr)^, GetMethodName(Method.VarType));
 
   FCompiler.IncStackInfo(FStackInfo, [lsfEmit], DocPos);
   try

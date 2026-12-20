@@ -4603,7 +4603,6 @@ begin
     Node := ParseFile();
     GlobalHints();
     addNode(Node);
-
     for i := 0 to High(FNodes) do
       FNodes[i].Compile();
     DecStackInfo([lsfGlobal, lsfEmit], True);
@@ -4616,7 +4615,7 @@ begin
       Inc(i);
     end;
 
-    FEmitter._op(ocNone, SizeOf(TOC_None), NullDocPos);
+    FEmitter.Finish();
     Result := True;
   except
     Reset();

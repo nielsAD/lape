@@ -167,7 +167,7 @@ var
     Header: string;
   begin
     FlushBlock();
-    Header := string(Compiler.Emitter.CodePointerName[Pos]);
+    Header := string(Compiler.Emitter.NameAt(Pos));
     if (Header = '') and (Pos = 0) then
       Header := 'main block'
     else if (Header = '') then
@@ -290,13 +290,13 @@ begin
   try
     while True do
     begin
-      if (opCodeP(Code)^ = ocFrame) then
+      if (POpCode(Code)^ = ocFrame) then
         StartBlock(Code - CodeBase);
 
       Name := '';
       Ops := '';
       Size := SizeOf(TOC_None);
-      case opCodeP(Code)^ of
+      case POpCode(Code)^ of
         ocNone:
           begin
             Name := 'End';
@@ -324,8 +324,8 @@ begin
         ocJmpVar:
           begin
             Name := 'JmpVar';
-            Add('target=', Frame(POC_VarOperand(Code)^.VOffset));
-            Size := SizeOf(TOC_VarOperand);
+            Add('target=', Frame(POC_JmpVar(Code)^.VOffset));
+            Size := SizeOf(TOC_JmpVar);
           end;
         ocHalt:
           Name := 'Halt';
@@ -364,7 +364,7 @@ begin
             DoCall('CallScript', PFrame(VOffset, POffset), '', ParamSize, AOffset, SizeOf(TOC_Call_PVar));
         ocCallScript_Ptr:
           with POC_Call_Ptr(Code)^ do
-            DoCall('CallScript', string(Compiler.Emitter.CodePointerName[PCodePos(Ptr)^]) + ' ($' + IntToHex(PCodePos(Ptr)^, 4) + ')', '', ParamSize,
+            DoCall('CallScript', string(Compiler.Emitter.NameAt(PCodePos(Ptr)^)) + ' ($' + IntToHex(PCodePos(Ptr)^, 4) + ')', '', ParamSize,
               AOffset, SizeOf(TOC_Call_Ptr));
 
         ocCallImported_Var:

@@ -12,9 +12,9 @@ begin
   Result := _op(ocCallScript_Var, SizeOf(TOC_Call_Var), Pos);
   with POC_Call_Var(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffset, @VOffset);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffset := AVOffset;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -23,10 +23,10 @@ begin
   Result := _op(ocCallScript_PVar, SizeOf(TOC_Call_PVar), Pos);
   with POC_Call_PVar(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffset, @VOffset);
-    _PointerOffset(APOffset, @POffset);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffset := AVOffset;
+    POffset := APOffset;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -35,28 +35,28 @@ begin
   Result := _op(ocCallScript_Ptr, SizeOf(TOC_Call_Ptr), Pos);
   with POC_Call_Ptr(@FCode[Result])^ do
   begin
-    _Pointer(APtr, @Ptr);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    Ptr := APtr;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
 function TLapeCodeEmitterBase._CallImported_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
 begin
   Result := _CallScript_Var(AVOffset, AParamSize, AAOffset, Pos);
-  _Opcode(ocCallImported_Var, @FCode[Result]);
+  POpCode(@FCode[Result])^ := ocCallImported_Var;
 end;
 
 function TLapeCodeEmitterBase._CallImported_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
 begin
   Result := _CallScript_PVar(AVOffset, APOffset, AParamSize, AAOffset, Pos);
-  _Opcode(ocCallImported_PVar, @FCode[Result]);
+  POpCode(@FCode[Result])^ := ocCallImported_PVar;
 end;
 
 function TLapeCodeEmitterBase._CallImported_Ptr(APtr: Pointer; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
 begin
   Result := _CallScript_Ptr(APtr, AParamSize, AAOffset, Pos);
-  _Opcode(ocCallImported_Ptr, @FCode[Result]);
+  POpCode(@FCode[Result])^ := ocCallImported_Ptr;
 end;
 
 function TLapeCodeEmitterBase._CallImported_Var_Var(AVOffsetS: TFrameOffset; AVOffsetD: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
@@ -64,10 +64,10 @@ begin
   Result := _op(ocCallImported_Var_Var, SizeOf(TOC_Call_Var_Var), Pos);
   with POC_Call_Var_Var(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    VOffsetD := AVOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -76,11 +76,11 @@ begin
   Result := _op(ocCallImported_Var_PVar, SizeOf(TOC_Call_Var_PVar), Pos);
   with POC_Call_Var_PVar(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -89,10 +89,10 @@ begin
   Result := _op(ocCallImported_Var_Ptr, SizeOf(TOC_Call_Var_Ptr), Pos);
   with POC_Call_Var_Ptr(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _Pointer(APtrD, @PtrD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    PtrD := APtrD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -101,11 +101,11 @@ begin
   Result := _op(ocCallImported_PVar_Var, SizeOf(TOC_Call_PVar_Var), Pos);
   with POC_Call_PVar_Var(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _PointerOffset(APOffsetS, @POffsetS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    POffsetS := APOffsetS;
+    VOffsetD := AVOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -114,12 +114,12 @@ begin
   Result := _op(ocCallImported_PVar_PVar, SizeOf(TOC_Call_PVar_PVar), Pos);
   with POC_Call_PVar_PVar(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _PointerOffset(APOffsetS, @POffsetS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    POffsetS := APOffsetS;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -128,11 +128,11 @@ begin
   Result := _op(ocCallImported_PVar_Ptr, SizeOf(TOC_Call_PVar_Ptr), Pos);
   with POC_Call_PVar_Ptr(@FCode[Result])^ do
   begin
-    _FrameOffset(AVOffsetS, @VOffsetS);
-    _PointerOffset(APOffsetS, @POffsetS);
-    _Pointer(APtrD, @PtrD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    VOffsetS := AVOffsetS;
+    POffsetS := APOffsetS;
+    PtrD := APtrD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -141,10 +141,10 @@ begin
   Result := _op(ocCallImported_Ptr_Var, SizeOf(TOC_Call_Ptr_Var), Pos);
   with POC_Call_Ptr_Var(@FCode[Result])^ do
   begin
-    _Pointer(APtrS, @PtrS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    PtrS := APtrS;
+    VOffsetD := AVOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -153,11 +153,11 @@ begin
   Result := _op(ocCallImported_Ptr_PVar, SizeOf(TOC_Call_Ptr_PVar), Pos);
   with POC_Call_Ptr_PVar(@FCode[Result])^ do
   begin
-    _Pointer(APtrS, @PtrS);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    PtrS := APtrS;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -166,10 +166,10 @@ begin
   Result := _op(ocCallImported_Ptr_Ptr, SizeOf(TOC_Call_Ptr_Ptr), Pos);
   with POC_Call_Ptr_Ptr(@FCode[Result])^ do
   begin
-    _Pointer(APtrS, @PtrS);
-    _Pointer(APtrD, @PtrD);
-    _ParamSize(AParamSize, @ParamSize);
-    _FrameOffset(AAOffset, @AOffset);
+    PtrS := APtrS;
+    PtrD := APtrD;
+    ParamSize := AParamSize;
+    AOffset := AAOffset;
   end;
 end;
 
@@ -184,8 +184,8 @@ begin
   Result := _op(op, SizeOf(TOC_JmpR_Var), Pos);
   with POC_JmpR_Var(@FCode[Result])^ do
   begin
-    _CodeOffset(Jmp, @Offset);
-    _FrameOffset(AVOffset, @VOffset);
+    Offset := Jmp;
+    VOffset := AVOffset;
   end;
 end;
 
@@ -194,8 +194,8 @@ begin
   Result := _op(op, SizeOf(TOC_JmpR_Ptr), Pos);
   with POC_JmpR_Ptr(@FCode[Result])^ do
   begin
-    _CodeOffset(Jmp, @Offset);
-    _Pointer(APtr, @Ptr);
+    Offset := Jmp;
+    Ptr := APtr;
   end;
 end;
 
@@ -204,9 +204,9 @@ begin
   Result := _op(op, SizeOf(TOC_JmpR_PVar), Pos);
   with POC_JmpR_PVar(@FCode[Result])^ do
   begin
-    _CodeOffset(Jmp, @Offset);
-    _FrameOffset(AVOffset, @VOffset);
-    _PointerOffset(APOffset, @POffset);
+    Offset := Jmp;
+    VOffset := AVOffset;
+    POffset := APOffset;
   end;
 end;
 
@@ -247,10 +247,10 @@ begin
   Result := _op(ocEval_PtrD_PtrL_PtrR, SizeOf(TOC_Eval_PtrD_PtrL_PtrR), Pos);
   with POC_Eval_PtrD_PtrL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _Pointer(APtrL, @PtrL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    PtrD := APtrD;
+    PtrL := APtrL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -259,10 +259,10 @@ begin
   Result := _op(ocEval_PtrD_PtrL_VarR, SizeOf(TOC_Eval_PtrD_PtrL_VarR), Pos);
   with POC_Eval_PtrD_PtrL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -271,11 +271,11 @@ begin
   Result := _op(ocEval_PtrD_PtrL_PVarR, SizeOf(TOC_Eval_PtrD_PtrL_PVarR), Pos);
   with POC_Eval_PtrD_PtrL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -284,10 +284,10 @@ begin
   Result := _op(ocEval_PtrD_VarL_PtrR, SizeOf(TOC_Eval_PtrD_VarL_PtrR), Pos);
   with POC_Eval_PtrD_VarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -296,10 +296,10 @@ begin
   Result := _op(ocEval_PtrD_VarL_VarR, SizeOf(TOC_Eval_PtrD_VarL_VarR), Pos);
   with POC_Eval_PtrD_VarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -308,11 +308,11 @@ begin
   Result := _op(ocEval_PtrD_VarL_PVarR, SizeOf(TOC_Eval_PtrD_VarL_PVarR), Pos);
   with POC_Eval_PtrD_VarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -321,11 +321,11 @@ begin
   Result := _op(ocEval_PtrD_PVarL_PtrR, SizeOf(TOC_Eval_PtrD_PVarL_PtrR), Pos);
   with POC_Eval_PtrD_PVarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -334,11 +334,11 @@ begin
   Result := _op(ocEval_PtrD_PVarL_VarR, SizeOf(TOC_Eval_PtrD_PVarL_VarR), Pos);
   with POC_Eval_PtrD_PVarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -347,12 +347,12 @@ begin
   Result := _op(ocEval_PtrD_PVarL_PVarR, SizeOf(TOC_Eval_PtrD_PVarL_PVarR), Pos);
   with POC_Eval_PtrD_PVarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _Pointer(APtrD, @PtrD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    PtrD := APtrD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -361,10 +361,10 @@ begin
   Result := _op(ocEval_VarD_PtrL_PtrR, SizeOf(TOC_Eval_VarD_PtrL_PtrR), Pos);
   with POC_Eval_VarD_PtrL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _Pointer(APtrL, @PtrL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    PtrL := APtrL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -373,10 +373,10 @@ begin
   Result := _op(ocEval_VarD_PtrL_VarR, SizeOf(TOC_Eval_VarD_PtrL_VarR), Pos);
   with POC_Eval_VarD_PtrL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -385,11 +385,11 @@ begin
   Result := _op(ocEval_VarD_PtrL_PVarR, SizeOf(TOC_Eval_VarD_PtrL_PVarR), Pos);
   with POC_Eval_VarD_PtrL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -398,10 +398,10 @@ begin
   Result := _op(ocEval_VarD_VarL_PtrR, SizeOf(TOC_Eval_VarD_VarL_PtrR), Pos);
   with POC_Eval_VarD_VarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -410,10 +410,10 @@ begin
   Result := _op(ocEval_VarD_VarL_VarR, SizeOf(TOC_Eval_VarD_VarL_VarR), Pos);
   with POC_Eval_VarD_VarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -422,11 +422,11 @@ begin
   Result := _op(ocEval_VarD_VarL_PVarR, SizeOf(TOC_Eval_VarD_VarL_PVarR), Pos);
   with POC_Eval_VarD_VarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -435,11 +435,11 @@ begin
   Result := _op(ocEval_VarD_PVarL_PtrR, SizeOf(TOC_Eval_VarD_PVarL_PtrR), Pos);
   with POC_Eval_VarD_PVarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -448,11 +448,11 @@ begin
   Result := _op(ocEval_VarD_PVarL_VarR, SizeOf(TOC_Eval_VarD_PVarL_VarR), Pos);
   with POC_Eval_VarD_PVarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -461,12 +461,12 @@ begin
   Result := _op(ocEval_VarD_PVarL_PVarR, SizeOf(TOC_Eval_VarD_PVarL_PVarR), Pos);
   with POC_Eval_VarD_PVarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -475,11 +475,11 @@ begin
   Result := _op(ocEval_PVarD_PtrL_PtrR, SizeOf(TOC_Eval_PVarD_PtrL_PtrR), Pos);
   with POC_Eval_PVarD_PtrL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _Pointer(APtrL, @PtrL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    PtrL := APtrL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -488,11 +488,11 @@ begin
   Result := _op(ocEval_PVarD_PtrL_VarR, SizeOf(TOC_Eval_PVarD_PtrL_VarR), Pos);
   with POC_Eval_PVarD_PtrL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -501,12 +501,12 @@ begin
   Result := _op(ocEval_PVarD_PtrL_PVarR, SizeOf(TOC_Eval_PVarD_PtrL_PVarR), Pos);
   with POC_Eval_PVarD_PtrL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _Pointer(APtrL, @PtrL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    PtrL := APtrL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -515,11 +515,11 @@ begin
   Result := _op(ocEval_PVarD_VarL_PtrR, SizeOf(TOC_Eval_PVarD_VarL_PtrR), Pos);
   with POC_Eval_PVarD_VarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -528,11 +528,11 @@ begin
   Result := _op(ocEval_PVarD_VarL_VarR, SizeOf(TOC_Eval_PVarD_VarL_VarR), Pos);
   with POC_Eval_PVarD_VarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -541,12 +541,12 @@ begin
   Result := _op(ocEval_PVarD_VarL_PVarR, SizeOf(TOC_Eval_PVarD_VarL_PVarR), Pos);
   with POC_Eval_PVarD_VarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 
@@ -555,12 +555,12 @@ begin
   Result := _op(ocEval_PVarD_PVarL_PtrR, SizeOf(TOC_Eval_PVarD_PVarL_PtrR), Pos);
   with POC_Eval_PVarD_PVarL_PtrR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _Pointer(APtrR, @PtrR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    PtrR := APtrR;
   end;
 end;
 
@@ -569,12 +569,12 @@ begin
   Result := _op(ocEval_PVarD_PVarL_VarR, SizeOf(TOC_Eval_PVarD_PVarL_VarR), Pos);
   with POC_Eval_PVarD_PVarL_VarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
   end;
 end;
 
@@ -583,13 +583,13 @@ begin
   Result := _op(ocEval_PVarD_PVarL_PVarR, SizeOf(TOC_Eval_PVarD_PVarL_PVarR), Pos);
   with POC_Eval_PVarD_PVarL_PVarR(@FCode[Result])^ do
   begin
-    _EvalProc(AProc, {$IFNDEF FPC}@{$ENDIF}@Proc);
-    _FrameOffset(AVOffsetD, @VOffsetD);
-    _PointerOffset(APOffsetD, @POffsetD);
-    _FrameOffset(AVOffsetL, @VOffsetL);
-    _PointerOffset(APOffsetL, @POffsetL);
-    _FrameOffset(AVOffsetR, @VOffsetR);
-    _PointerOffset(APOffsetR, @POffsetR);
+    Proc := AProc;
+    VOffsetD := AVOffsetD;
+    POffsetD := APOffsetD;
+    VOffsetL := AVOffsetL;
+    POffsetL := APOffsetL;
+    VOffsetR := AVOffsetR;
+    POffsetR := APOffsetR;
   end;
 end;
 

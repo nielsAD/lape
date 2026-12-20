@@ -16,7 +16,7 @@ uses
   lptypes;
 
 type
-  opCodeP = ^opCode;
+  POpCode = ^opCode;
   opCode = (
     ocNone,
 
@@ -28,7 +28,7 @@ type
     ocCallStack,                                               //CallStack TOC_InterpreterCall
 
     ocFrame,                                                   //Frame TOC_Frame
-    ocJmpVar,                                                  //JmpVar TOC_VarOperand
+    ocJmpVar,                                                  //JmpVar TOC_JmpVar
     ocHalt,                                                    //Halt
     ocJmpSafeR,                                                //JmpSafeR TCodeOffset
 
@@ -116,8 +116,8 @@ type
     Offset: TCodeOffset;
   end;
 
-  POC_VarOperand = ^TOC_VarOperand;
-  TOC_VarOperand = packed record
+  POC_JmpVar = ^TOC_JmpVar;
+  TOC_JmpVar = packed record
     Op: opCode;
     VOffset: TFrameOffset;
   end;

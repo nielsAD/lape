@@ -4060,7 +4060,6 @@ begin
   Result := addManagedDecl(getGlobalType('!label').NewGlobalVarP(nil)) as TLapeGlobalVar;
 
   PCodePos(Result.Ptr)^ := CodePos;
-  Emitter.addCodePointer(Result.Ptr);
 end;
 
 function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType): TLapeTempVar;

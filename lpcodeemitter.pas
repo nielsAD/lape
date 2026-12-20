@@ -16,70 +16,49 @@ uses
   lptypes, lpinterpreter_types, lptokenizer;
 
 type
-  PLapeEvalProc = ^TLapeEvalProc;
-
   TLapeCodeEmitterBase = class(TLapeBaseClass)
   protected
   type
-    // A code position stored outside the code (a method's start), and the method's name, for stack traces.
-    TCodePointer = record
-      Ptr: PCodePos;
+    // Where a method starts and its name, for stack traces.
+    TCodeName = record
+      CodePos: Integer;
       Name: lpString;
     end;
 
+    // The script position of the instructions from CodePos up to the next entry.
     TCodeDocPos = record
-      CodeOffset: Integer;
+      CodePos: Integer;
       DocPos: TDocPos;
     end;
   protected
     FCode: TCodeArray;
     FCodePtr: PByte;
     FCodeCur: Integer;
-    FCodePointers: array of TCodePointer;
-    FCodePointerCount: Integer;
-    // Each instruction's script position is kept beside the code, not in it: FCodeDocPos has an entry per instruction,
-    // sorted by code offset.
+    // Both are kept beside the code and sorted by code position. FCodeDocPos only gets an entry where the position
+    // changes.
+    FCodeNames: array of TCodeName;
+    FCodeNameCount: Integer;
     FCodeDocPos: array of TCodeDocPos;
     FCodeDocPosCount: Integer;
-
-    procedure _Int8(v: Int8; Pos: PInt8); virtual;
-    procedure _UInt8(v: UInt8; Pos: PUInt8); virtual;
-    procedure _Int16(v: Int16; Pos: PInt16); virtual;
-    procedure _UInt16(v: UInt16; Pos: PUInt16); virtual;
-    procedure _Int32(v: Int32; Pos: PInt32); virtual;
-    procedure _UInt32(v: UInt32; Pos: PUInt32); virtual;
-    procedure _Int64(v: Int64; Pos: PInt64); virtual;
-    procedure _UInt64(v: UInt64; Pos: PUInt64); virtual;
-    procedure _Pointer(v: Pointer; Pos: PPointer); virtual;
-
-    procedure _Opcode(v: opCode; Pos: opCodeP); virtual;
-    procedure _CodePos(v: TCodePos; Pos: PCodePos); virtual;
-    procedure _CodeOffset(v: TCodeOffset; Pos: PCodeOffset); virtual;
-
-    procedure _EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc); virtual;
-    procedure _StackOffset(v: TStackOffset; Pos: PStackOffset); virtual;
-    procedure _FrameOffset(v: TFrameOffset; Pos: PFrameOffset); virtual;
-    procedure _PointerOffset(v: TPointerOffset; Pos: PPointerOffset); virtual;
-    procedure _ParamSize(v: TParamSize; Pos: PParamSize); virtual;
-
-    function findCodeDocPos(CodeOffset: Integer; out Index: Integer): Boolean;
-    procedure setCodeDocPos(CodeOffset: Integer; const Pos: TDocPos);
-    function GetCodePointerName(CodePos: TCodePos): lpString;
   public
     constructor Create; override;
     destructor Destroy; override;
     procedure Reset; virtual;
+    // Ends the code with ocNone, after everything else has been emitted.
+    procedure Finish; virtual;
 
-    function addCodePointer(p: PCodePos; Name: lpString = ''): Integer; virtual;
+    // Name the method that starts at CodePos. Methods are added in code order.
+    procedure addCodeName(CodePos: TCodePos; Name: lpString); virtual;
+    // Give the instructions from CodePos the script position Pos. Positions are added in code order.
+    procedure addCodeDocPos(CodePos: Integer; const Pos: TDocPos); virtual;
 
     procedure EnsureCodeGrowth(Len: Integer); virtual;
 
-
-
-
-    // The script position of the instruction that starts at CodeOffset, or nil. It points into the table, so it's valid
-    // until code is next emitted or deleted.
-    function DocPosAt(CodeOffset: Integer): PDocPos;
+    // The script position of the instruction that starts at CodePos (nil before any code). It points into the table,
+    // so it's valid until code is next emitted or deleted.
+    function DocPosAt(CodePos: Integer): PDocPos;
+    // The name of the method that starts at CodePos, or ''.
+    function NameAt(CodePos: TCodePos): lpString;
 
     // Fill in a forward jump, try or frame size emitted before its target was known.
     procedure PatchJmp(At, Target: Integer);
@@ -87,7 +66,6 @@ type
     procedure PatchFrameSize(At: Integer; ASize: TStackOffset);
 
     function _op(op: opCode; Size: Word; const Pos: TDocPos): Integer;
-    function _VarOperand(op: opCode; AVar: TFrameOffset; const Pos: TDocPos): Integer;
 
     function _InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; const Pos: TDocPos): Integer;
     function _ReRaiseException(const Pos: TDocPos): Integer;
@@ -133,7 +111,6 @@ type
     function _JmpRIfNot_Ptr(Jmp: TCodeOffset; Ptr: Pointer; const Pos: TDocPos): Integer;
     function _JmpRIfNot_PVar(Jmp: TCodeOffset; VOffset: TFrameOffset; POffset: TPointerOffset; const Pos: TDocPos): Integer;
 
-
     function _Eval_PtrD_PtrL_PtrR(AProc: TLapeEvalProc; APtrD, APtrL, APtrR: Pointer; const Pos: TDocPos): Integer;
     function _Eval_PtrD_PtrL_VarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; const Pos: TDocPos): Integer;
     function _Eval_PtrD_PtrL_PVarR(AProc: TLapeEvalProc; APtrD, APtrL: Pointer; AVOffsetR: TFrameOffset; APOffsetR: TPointerOffset; const Pos: TDocPos): Integer;
@@ -164,8 +141,6 @@ type
 
     property Code: PByte read FCodePtr;
     property CodeLen: Integer read FCodeCur;
-
-    property CodePointerName[Pos: TCodePos]: lpString read GetCodePointerName;
   end;
 
 implementation
@@ -173,80 +148,57 @@ implementation
 uses
   lpmessages;
 
-procedure TLapeCodeEmitterBase._Int8(v: Int8; Pos: PInt8);          begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._UInt8(v: UInt8; Pos: PUInt8);       begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._Int16(v: Int16; Pos: PInt16);       begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._UInt16(v: UInt16; Pos: PUInt16);    begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._Int32(v: Int32; Pos: PInt32);       begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._UInt32(v: UInt32; Pos: PUInt32);    begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._Int64(v: Int64; Pos: PInt64);       begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._UInt64(v: UInt64; Pos: PUInt64);    begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._Pointer(v: Pointer; Pos: PPointer); begin Pos^ := v; end;
+procedure TLapeCodeEmitterBase.addCodeDocPos(CodePos: Integer; const Pos: TDocPos);
+begin
+  if (FCodeDocPosCount > 0) then
+    with FCodeDocPos[FCodeDocPosCount - 1].DocPos do
+      if (Line = Pos.Line) and (Col = Pos.Col) and (FileName = Pos.FileName) then
+        Exit;
 
-procedure TLapeCodeEmitterBase._Opcode(v: opCode; Pos: opCodeP);              begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._CodePos(v: TCodePos; Pos: PCodePos);          begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._CodeOffset(v: TCodeOffset; Pos: PCodeOffset); begin Pos^ := v; end;
+  if (FCodeDocPosCount = Length(FCodeDocPos)) then
+    SetLength(FCodeDocPos, 2 * FCodeDocPosCount + 1024);
+  FCodeDocPos[FCodeDocPosCount].CodePos := CodePos;
+  FCodeDocPos[FCodeDocPosCount].DocPos := Pos;
+  Inc(FCodeDocPosCount);
+end;
 
-procedure TLapeCodeEmitterBase._EvalProc(v: TLapeEvalProc; Pos: PLapeEvalProc);           begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._FrameOffset(v: TFrameOffset; Pos: PFrameOffset); begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._PointerOffset(v: TPointerOffset; Pos: PPointerOffset);    begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._StackOffset(v: TStackOffset; Pos: PStackOffset);          begin Pos^ := v; end;
-procedure TLapeCodeEmitterBase._ParamSize(v: TParamSize; Pos: PParamSize);                begin Pos^ := v; end;
-
-function TLapeCodeEmitterBase.findCodeDocPos(CodeOffset: Integer; out Index: Integer): Boolean;
+function TLapeCodeEmitterBase.DocPosAt(CodePos: Integer): PDocPos;
 var
   Lo, Hi, Mid: Integer;
 begin
+  // The last entry at or before CodePos.
+  Result := nil;
   Lo := 0;
   Hi := FCodeDocPosCount - 1;
   while (Lo <= Hi) do
   begin
     Mid := (Lo + Hi) div 2;
-    if (FCodeDocPos[Mid].CodeOffset = CodeOffset) then
+    if (FCodeDocPos[Mid].CodePos <= CodePos) then
     begin
-      Index := Mid;
-      Exit(True);
-    end;
+      Result := @FCodeDocPos[Mid].DocPos;
+      Lo := Mid + 1;
+    end else
+      Hi := Mid - 1;
+  end;
+end;
 
-    if (FCodeDocPos[Mid].CodeOffset < CodeOffset) then
+function TLapeCodeEmitterBase.NameAt(CodePos: TCodePos): lpString;
+var
+  Lo, Hi, Mid: Integer;
+begin
+  Lo := 0;
+  Hi := FCodeNameCount - 1;
+  while (Lo <= Hi) do
+  begin
+    Mid := (Lo + Hi) div 2;
+    if (FCodeNames[Mid].CodePos = CodePos) then
+      Exit(FCodeNames[Mid].Name);
+
+    if (FCodeNames[Mid].CodePos < CodePos) then
       Lo := Mid + 1
     else
       Hi := Mid - 1;
   end;
-
-  Index := Lo;
-  Result := False;
-end;
-
-procedure TLapeCodeEmitterBase.setCodeDocPos(CodeOffset: Integer; const Pos: TDocPos);
-begin
-  if (FCodeDocPosCount = Length(FCodeDocPos)) then
-    SetLength(FCodeDocPos, 2 * FCodeDocPosCount + 1024);
-  FCodeDocPos[FCodeDocPosCount].CodeOffset := CodeOffset;
-  FCodeDocPos[FCodeDocPosCount].DocPos := Pos;
-  Inc(FCodeDocPosCount);
-end;
-
-function TLapeCodeEmitterBase.DocPosAt(CodeOffset: Integer): PDocPos;
-var
-  Index: Integer;
-begin
-  if findCodeDocPos(CodeOffset, Index) then
-    Result := @FCodeDocPos[Index].DocPos
-  else
-    Result := nil;
-end;
-
-function TLapeCodeEmitterBase.GetCodePointerName(CodePos: TCodePos): lpString;
-var
-  i: Integer;
-begin
-  for i := 0 to FCodePointerCount - 1 do
-    if (FCodePointers[i].Ptr^ = CodePos) then
-    begin
-      Result := FCodePointers[i].Name;
-      Exit;
-    end;
 
   Result := '';
 end;
@@ -268,25 +220,22 @@ end;
 procedure TLapeCodeEmitterBase.Reset;
 begin
   FCodeCur := 0;
-  FCodePointers := nil;
-  FCodePointerCount := 0;
+  FCodeNames := nil;
+  FCodeNameCount := 0;
   FCodeDocPos := nil;
   FCodeDocPosCount := 0;
-  
   EnsureCodeGrowth(0);
 end;
 
-function TLapeCodeEmitterBase.addCodePointer(p: PCodePos; Name: lpString): Integer;
+procedure TLapeCodeEmitterBase.addCodeName(CodePos: TCodePos; Name: lpString);
 begin
-  if (p = nil) then
-    Exit(-1);
+  Assert((FCodeNameCount = 0) or (FCodeNames[FCodeNameCount - 1].CodePos < CodePos));
 
-  if (FCodePointerCount = Length(FCodePointers)) then
-    SetLength(FCodePointers, 2 * FCodePointerCount + 64);
-  FCodePointers[FCodePointerCount].Ptr := p;
-  FCodePointers[FCodePointerCount].Name := Name;
-  Result := FCodePointerCount;
-  Inc(FCodePointerCount);
+  if (FCodeNameCount = Length(FCodeNames)) then
+    SetLength(FCodeNames, 2 * FCodeNameCount + 64);
+  FCodeNames[FCodeNameCount].CodePos := CodePos;
+  FCodeNames[FCodeNameCount].Name := Name;
+  Inc(FCodeNameCount);
 end;
 
 procedure TLapeCodeEmitterBase.EnsureCodeGrowth(Len: Integer);
@@ -327,15 +276,8 @@ begin
   EnsureCodeGrowth(Size);
   Result := FCodeCur;
   Inc(FCodeCur, Size);
-  _Opcode(op, @FCode[Result]);
-  setCodeDocPos(Result, Pos);
-end;
-
-function TLapeCodeEmitterBase._VarOperand(op: opCode; AVar: TFrameOffset; const Pos: TDocPos): Integer;
-begin
-  Result := _op(op, SizeOf(TOC_VarOperand), Pos);
-  with POC_VarOperand(@FCode[Result])^ do
-    _FrameOffset(AVar, @VOffset);
+  POpCode(@FCode[Result])^ := op;
+  addCodeDocPos(Result, Pos);
 end;
 
 function TLapeCodeEmitterBase._InterpreterCall(Op: opCode; AResult, AParam: TFrameOffset; const Pos: TDocPos): Integer;
@@ -344,8 +286,8 @@ begin
   Result := _op(Op, SizeOf(TOC_InterpreterCall), Pos);
   with POC_InterpreterCall(@FCode[Result])^ do
   begin
-    _FrameOffset(AResult, @VOffsetD);
-    _FrameOffset(AParam, @VOffsetS);
+    VOffsetD := AResult;
+    VOffsetS := AParam;
   end;
 end;
 
@@ -363,7 +305,8 @@ end;
 
 function TLapeCodeEmitterBase._JmpVar(ATarget: TFrameOffset; const Pos: TDocPos): Integer;
 begin
-  Result := _VarOperand(ocJmpVar, ATarget, Pos);
+  Result := _op(ocJmpVar, SizeOf(TOC_JmpVar), Pos);
+  POC_JmpVar(@FCode[Result])^.VOffset := ATarget;
 end;
 
 function TLapeCodeEmitterBase._Halt(const Pos: TDocPos): Integer;
@@ -382,9 +325,9 @@ begin
   Result := _op(ocEnterTry, SizeOf(TOC_EnterTry), Pos);
   with POC_EnterTry(@FCode[Result])^ do
   begin
-    _CodeOffset(AJmpExcept, @JmpExcept);
-    _CodeOffset(AJmpFinally, @JmpFinally);
-    _CodeOffset(AJmpEnd, @JmpEnd);
+    JmpExcept := AJmpExcept;
+    JmpFinally := AJmpFinally;
+    JmpEnd := AJmpEnd;
   end;
 end;
 
@@ -401,6 +344,11 @@ end;
 function TLapeCodeEmitterBase._Return(const Pos: TDocPos): Integer;
 begin
   Result := _op(ocReturn, SizeOf(TOC_None), Pos);
+end;
+
+procedure TLapeCodeEmitterBase.Finish;
+begin
+  _op(ocNone, SizeOf(TOC_None), NullDocPos);
 end;
 
 {$I lpcodeemitter_instructions.inc}

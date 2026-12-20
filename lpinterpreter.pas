@@ -171,7 +171,7 @@ begin
     Result := Result + FormatLine(0, 'main', Pos)
   else
   begin
-    Result := Result + FormatLine(0, Emitter.CodePointerName[Calls[High(Calls)].Address], Pos);
+    Result := Result + FormatLine(0, Emitter.NameAt(Calls[High(Calls)].Address), Pos);
 
     Number := 1;
     for i := High(Calls) downto 0 do
@@ -179,7 +179,7 @@ begin
       DocPos := Emitter.DocPosAt(Calls[i].CalledFrom - Emitter.Code);
 
       if (i > 0) then
-        Result := Result + FormatLine(Number, Emitter.CodePointerName[Calls[i - 1].Address], DocPos)
+        Result := Result + FormatLine(Number, Emitter.NameAt(Calls[i - 1].Address), DocPos)
       else
         Result := Result + FormatLine(Number, 'main', DocPos);
 
@@ -349,7 +349,7 @@ begin
   begin
     Check := PtrUInt(FCodeBase) + PtrUInt(PCodePos(FFrame + VOffsetS)^);
     PBoolean(FFrame + VOffsetD)^ := (Check >= PtrUInt(FCodeBase)) and (Check < PtrUInt(FCodeBase + FEmitter.CodeLen)) and
-      (opCodeP(Check)^ = ocFrame);
+      (POpCode(Check)^ = ocFrame);
   end;
   Result := Code + SizeOf(TOC_InterpreterCall);
 end;
@@ -358,9 +358,9 @@ function TLapeCodeRunner.DoScriptMethodName(const Code: PByte): PByte;
 begin
   with POC_InterpreterCall(Code)^ do
     {$IFDEF Delphi}
-    PShortString(FFrame + VOffsetD)^ := UTF8EncodeToShortString(FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^]);
+    PShortString(FFrame + VOffsetD)^ := UTF8EncodeToShortString(FEmitter.NameAt(PCodePos(FFrame + VOffsetS)^));
     {$ELSE}
-    PShortString(FFrame + VOffsetD)^ := FEmitter.CodePointerName[PCodePos(FFrame + VOffsetS)^];
+    PShortString(FFrame + VOffsetD)^ := FEmitter.NameAt(PCodePos(FFrame + VOffsetS)^);
     {$ENDIF}
   Result := Code + SizeOf(TOC_InterpreterCall);
 end;
@@ -406,7 +406,7 @@ function TLapeCodeRunner.DoJmpVar(const Code: PByte): PByte;
 var
   Target: TCodePos;
 begin
-  Target := PCodePos(FFrame + POC_VarOperand(Code)^.VOffset)^;
+  Target := PCodePos(FFrame + POC_JmpVar(Code)^.VOffset)^;
   if (Target = 0) then
     LapeException(lpeInvalidJump);
 
@@ -474,7 +474,7 @@ begin
   if (Jmp = 0) then
     LapeException(lpeInvalidJump);
   Target := FCodeBase + Jmp;
-  Assert(opCodeP(Target)^ = ocFrame);
+  Assert(POpCode(Target)^ = ocFrame);
 
   with FCallStack[FCallStackPos] do
   begin
@@ -548,7 +548,7 @@ begin
   begin
     FCode := Code;
 
-    case opCodeP(Code)^ of
+    case POpCode(Code)^ of
       ocNone: Break;
       ocExceptionMessage: Code := DoExceptionMessage(Code);
       ocExceptionLocation: Code := DoExceptionLocation(Code);
@@ -669,7 +669,7 @@ begin
       FState := rsRunning;
       FCode := Unwind(nil, @EndCode, FCode);
     end;
-  until (opCodeP(FCode)^ = ocNone);
+  until (POpCode(FCode)^ = ocNone);
 
   FState := rsStopped;
 

@@ -2406,8 +2406,7 @@ begin
     if ResVar.Readable or (ResVar.VarPos.MemPos <> mpGlobal) or (not ResVar.VarPos.GlobalVar.isNull()) then
       LapeException(lpeInvalidLabel, [FParams[0]]);
 
-    PCodeOffset(ResVar.VarPos.GlobalVar.Ptr)^ := FCompiler.Emitter.CodeLen;
-    FCompiler.Emitter.addCodePointer(ResVar.VarPos.GlobalVar.Ptr);
+    PCodePos(ResVar.VarPos.GlobalVar.Ptr)^ := FCompiler.Emitter.CodeLen;
     ResVar.isConstant := True;
   end
   else with TLapeTree_Operator.Create(op_Assign, Self) do
