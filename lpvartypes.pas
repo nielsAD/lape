@@ -3501,22 +3501,26 @@ end;
 
 function TLapeScope.EmitStart(const Pos: TDocPos): Integer;
 begin
-  // Both are patched in EmitEnd, once the frame's size and what needs finalizing are known.
+  // Its size and try are patched in EmitEnd, once they're known.
   Result := FCompiler.Emitter._Frame(0, Pos);
-  FCompiler.Emitter._EnterTry(0, 0, 0, Pos);
 end;
 
 procedure TLapeScope.EmitEnd(FramePos: Integer; const Pos: TDocPos);
 var
-  TryPos, JmpFinally, JmpEnd: Integer;
+  JmpFinally, JmpEnd: Integer;
 begin
-  TryPos := FramePos + SizeOf(TOC_Frame);
-  JmpFinally := FCompiler.Emitter.CodeLen - TryPos;
+  JmpFinally := FCompiler.Emitter.CodeLen - FramePos;
   FinalizeVars(Pos);
-  JmpEnd := FCompiler.Emitter.CodeLen - TryPos;
+  JmpEnd := FCompiler.Emitter.CodeLen - FramePos;
 
-  FCompiler.Emitter._Return(Pos);
-  FCompiler.Emitter.PatchTry(TryPos, 0, JmpFinally, JmpEnd);
+  // Nothing to finalize, so the frame gets no try.
+  if (JmpEnd = JmpFinally) then
+    FCompiler.Emitter._ReturnNoTry(Pos)
+  else
+  begin
+    FCompiler.Emitter._Return(Pos);
+    FCompiler.Emitter.PatchFrameTry(FramePos, JmpFinally, JmpEnd);
+  end;
 
   // Only now is the frame's size known: finalizing a param can need a temporary.
   FCompiler.Emitter.PatchFrameSize(FramePos, LocalsSize);

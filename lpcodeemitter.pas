@@ -54,8 +54,7 @@ type
     // Give the instructions from CodePos the script position Pos. Positions are added in code order.
     procedure addCodeDocPos(CodePos: Integer; const Pos: TDocPos); virtual;
 
-    // The script position of the instruction that starts at CodePos (nil before any code). It points into the table,
-    // so it's valid until code is next emitted or deleted.
+    // The script position of the instruction that starts at CodePos
     function DocPosAt(CodePos: Integer): PDocPos;
     // The name of the method that starts at CodePos, or ''.
     function NameAt(CodePos: TCodePos): lpString;
@@ -64,6 +63,7 @@ type
     procedure PatchJmp(At, Target: Integer);
     procedure PatchTry(At: Integer; AJmpExcept, AJmpFinally, AJmpEnd: TCodeOffset);
     procedure PatchFrameSize(At: Integer; ASize: TStackOffset);
+    procedure PatchFrameTry(At: Integer; AJmpFinally, AJmpEnd: TCodeOffset);
 
     function _op(op: opCode; Size: Word; const Pos: TDocPos): Integer;
 
@@ -79,6 +79,7 @@ type
     function _EndTry(const Pos: TDocPos): Integer;
 
     function _Return(const Pos: TDocPos): Integer;
+    function _ReturnNoTry(const Pos: TDocPos): Integer;
 
     function _CallScript_Var(AVOffset: TFrameOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
     function _CallScript_PVar(AVOffset: TFrameOffset; APOffset: TPointerOffset; AParamSize: TParamSize; AAOffset: TFrameOffset; const Pos: TDocPos): Integer;
@@ -270,6 +271,15 @@ begin
   POC_Frame(@FCode[At])^.Size := ASize;
 end;
 
+procedure TLapeCodeEmitterBase.PatchFrameTry(At: Integer; AJmpFinally, AJmpEnd: TCodeOffset);
+begin
+  with POC_Frame(@FCode[At])^ do
+  begin
+    JmpFinally := AJmpFinally;
+    JmpEnd := AJmpEnd;
+  end;
+end;
+
 function TLapeCodeEmitterBase._op(op: opCode; Size: Word; const Pos: TDocPos): Integer;
 begin
   EnsureCodeGrowth(Size);
@@ -299,7 +309,12 @@ end;
 function TLapeCodeEmitterBase._Frame(ASize: TStackOffset; const Pos: TDocPos): Integer;
 begin
   Result := _op(ocFrame, SizeOf(TOC_Frame), Pos);
-  POC_Frame(@FCode[Result])^.Size := ASize;
+  with POC_Frame(@FCode[Result])^ do
+  begin
+    Size := ASize;
+    JmpFinally := 0;
+    JmpEnd := 0;
+  end;
 end;
 
 function TLapeCodeEmitterBase._JmpVar(ATarget: TFrameOffset; const Pos: TDocPos): Integer;
@@ -343,6 +358,11 @@ end;
 function TLapeCodeEmitterBase._Return(const Pos: TDocPos): Integer;
 begin
   Result := _op(ocReturn, SizeOf(TOC_None), Pos);
+end;
+
+function TLapeCodeEmitterBase._ReturnNoTry(const Pos: TDocPos): Integer;
+begin
+  Result := _op(ocReturnNoTry, SizeOf(TOC_None), Pos);
 end;
 
 procedure TLapeCodeEmitterBase.Finish;

@@ -38,6 +38,7 @@ type
     ocReRaiseException,                                        //ReRaiseException
 
     ocReturn,                                                  //Return
+    ocReturnNoTry,                                             //ReturnNoTry
 
     ocCallScript_Var,                                          //CallScript_Var TFrameOffset TParamSize TFrameOffset
     ocCallScript_PVar,                                         //CallScript_PVar TFrameOffset TPointerOffset TParamSize TFrameOffset
@@ -123,10 +124,14 @@ type
   end;
 
   // Calls skip it: they make the whole frame from its Size and go on after it.
+  // JmpFinally and JmpEnd are the method's own try, from the Frame. Both are 0 when it has nothing to finalize: it
+  // then gets no try and ends with ReturnNoTry.
   POC_Frame = ^TOC_Frame;
   TOC_Frame = packed record
     Op: opCode;
     Size: TStackOffset;
+    JmpFinally: TCodeOffset;
+    JmpEnd: TCodeOffset;
   end;
 
   // The parts must be in this order: which one is running is worked out from where the code is.

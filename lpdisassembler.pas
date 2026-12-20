@@ -318,7 +318,15 @@ begin
         ocFrame:
           begin
             Name := 'Frame';
-            Add('size=', IntToStr(POC_Frame(Code)^.Size));
+            with POC_Frame(Code)^ do
+            begin
+              Add('size=', IntToStr(Size));
+              if (JmpFinally <> 0) then
+              begin
+                Add('finally=', Target(JmpFinally));
+                Add('end=', Target(JmpEnd));
+              end;
+            end;
             Size := SizeOf(TOC_Frame);
           end;
         ocJmpVar:
@@ -355,6 +363,8 @@ begin
           Name := 'ReRaiseException';
         ocReturn:
           Name := 'Return';
+        ocReturnNoTry:
+          Name := 'ReturnNoTry';
 
         ocCallScript_Var:
           with POC_Call_Var(Code)^ do
