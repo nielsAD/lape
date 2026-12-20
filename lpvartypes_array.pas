@@ -64,7 +64,8 @@ type
     function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
-    procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
+    procedure Finalize(AVar: TResVar; const Pos: TDocPos); override;
+    procedure FinalizeConst(AVar: TLapeGlobalVar); override;
 
     property Range: TLapeRange read FRange;
 
@@ -315,7 +316,7 @@ begin
       begin
         tmpLeft := PType.NewGlobalVarP(Pointer(PtrInt(AVar) + (i * PType.Size)));
         try
-          PType.Finalize(tmpLeft, False, NullDocPos);
+          PType.FinalizeConst(tmpLeft);
         finally
           tmpLeft.Free();
         end;
@@ -379,7 +380,6 @@ end;
 procedure TLapeType_DynArray.VarSetLength(AVar, ALen: TResVar; const Pos: TDocPos);
 begin
   Assert(FCompiler <> nil);
-  //FCompiler.EmitCode('System.SetLength(AVar, ALen);', ['AVar', 'ALen'], [], [AVar, ALen], Pos);
 
   with TLapeTree_InternalMethod_SetLength.Create(FCompiler, Pos) do
   try
@@ -651,21 +651,29 @@ begin
   begin
     Result := ALeft;
 
-    if (ARight.VarType.BaseType = ltDynArray) then
+    // when `EmptyVar` is being assigned (finalizing) only SetLength(Left, 0) and leave right alone.
+    if (ARight.VarPos.MemPos = mpGlobal) and (ARight.VarPos.GlobalVar = FEmptyVar) then
     begin
-      {FCompiler.EmitCode(
-        'if (System.Pointer(Left) <> System.Pointer(nil)) and'              +
-        '   (System.Pointer(Left) <> System.Pointer(Right)) then'           +
-        'begin'                                                             +
-        '  System.SetLength(Left, 0);'                                      +
-        '  System.Pointer(Left) := System.Pointer(Right);'                  +
-        '  if (System.Pointer(Left) <> nil) then'                           +
-        '    System.Inc(System.PtrInt(System.Pointer(Left)[-'               +
-               IntToStr(SizeOf(SizeInt)+SizeOf(PtrInt))                     +
-             ']^));'                                                        +
-        'end;'
-      , ['Left', 'Right'], [], [ALeft, ARight], Pos)}
+      with TLapeTree_If.Create(FCompiler, Pos) do
+      try
+        Condition := TLapeTree_Operator.Create(op_cmp_NotEqual, Self.FCompiler, Pos);
+        TLapeTree_Operator(Condition).Left := TLapeTree_ResVar.Create(ALeft, Condition);
+        TLapeTree_Operator(Condition).Right := TLapeTree_GlobalVar.Create('nil', ltPointer, Condition);
 
+        Body := TLapeTree_InternalMethod_SetLength.Create(Condition);
+        with TLapeTree_InternalMethod_SetLength(Body) do
+        begin
+          addParam(TLapeTree_ResVar.Create(ALeft, Body));
+          addParam(TLapeTree_Integer.Create(0, Body));
+        end;
+
+        Compile();
+      finally
+        Free();
+      end;
+    end
+    else if (ARight.VarType.BaseType = ltDynArray) then
+    begin
       with TLapeTree_If.Create(FCompiler, Pos) do
       try
         Condition := TLapeTree_Operator.Create(op_AND, Self.FCompiler, Pos);
@@ -700,15 +708,6 @@ begin
     end
     else if (ARight.VarType is TLapeType_StaticArray) then
     begin
-      {FCompiler.EmitCode(
-        'System.SetLength(Left, '+IntToStr(
-          TLapeType_StaticArray(ARight.VarType).Range.Hi -
-          TLapeType_StaticArray(ARight.VarType).Range.Lo + 1)               +
-        ');'                                                                +
-        'PType(@Left[0])^ := Right;',
-        ['PType', 'Left', 'Right'], [FCompiler.getPointerType(ARight.VarType).AsValue],
-        [ALeft, ARight], Pos)}
-
       with TLapeType_StaticArray(ARight.VarType).Range do
         VarSetLength(ALeft, _ResVar.New(FCompiler.getConstant(Hi - Lo + 1)), Pos);
 
@@ -760,11 +759,6 @@ begin
       Result := _ResVar.New(FCompiler.getTempVar(Self));
       Result := Eval(op_Assign, Result, ALeft, [], Pos);
     end;
-
-    {FCompiler.EmitCode(
-      'System.SetLength(Result, System.Length(Result) + 1);' +
-      'Result[System.High(Result)] := Right;'
-    , ['Result', 'Right'], [], [Result, ARight], Pos);}
 
     IndexVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
     with TLapeTree_Operator.Create(op_Plus, FCompiler, Pos) do
@@ -1180,62 +1174,65 @@ begin
     Result := inherited;
 end;
 
-procedure TLapeType_StaticArray.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
+procedure TLapeType_StaticArray.Finalize(AVar: TResVar; const Pos: TDocPos);
 var
-  i: Integer;
   IndexVar: TResVar;
   wasConstant: Boolean;
   IndexOp: TLapeTree_Operator;
 begin
   Assert(AVar.VarType = Self);
-  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) {or (not NeedFinalization)} then
+  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     Exit;
 
-  IndexVar := NullResVar;
-  if UseCompiler and (FCompiler <> nil) then
+  wasConstant := not AVar.Writeable;
+  if wasConstant then
+    AVar.Writeable := True;
+
+  IndexVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
+  IndexVar := IndexVar.VarType.Eval(op_Assign, IndexVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
+
+  // for i := Lo to Hi do Compiler.FinalizeVar(AVar[i])
+  with TLapeTree_For.Create(FCompiler, Pos) do
+  try
+    Counter := TLapeTree_ResVar.Create(IndexVar, FCompiler, Pos);
+    Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstant(FRange.Hi)), FCompiler, Pos);
+
+    IndexOp := TLapeTree_Operator.Create(op_Index, FCompiler, Pos);
+    IndexOp.Left := TLapeTree_ResVar.Create(AVar, IndexOp);
+    IndexOp.Right := TLapeTree_ResVar.Create(IndexVar, IndexOp);
+    IndexOp.CompilerOptions := IndexOp.CompilerOptions - [lcoRangeCheck];
+
+    Body := TLapeTree_InternalMethod_Dispose.Create(FCompiler, Pos);
+    TLapeTree_InternalMethod_Dispose(Body).FunctionOnly := True;
+    TLapeTree_InternalMethod_Dispose(Body).addParam(IndexOp);
+
+    Compile();
+  finally
+    Free();
+  end;
+
+  if wasConstant then
+    AVar.Writeable := False;
+end;
+
+procedure TLapeType_StaticArray.FinalizeConst(AVar: TLapeGlobalVar);
+var
+  i: Integer;
+  ItemVar: TLapeGlobalVar;
+begin
+  Assert(AVar.VarType = Self);
+  if (not NeedFinalization) then
+    Exit;
+
+  for i := 0 to FRange.Hi - FRange.Lo do
   begin
-    wasConstant := not AVar.Writeable;
-    if wasConstant then
-      AVar.Writeable := True;
-
-    IndexVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-    IndexVar := IndexVar.VarType.Eval(op_Assign, IndexVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), [], Pos);
-
-    with TLapeTree_For.Create(FCompiler, Pos) do
+    ItemVar := FPType.NewGlobalVarP(Pointer(PtrInt(AVar.Ptr) + (FPType.Size * i)));
     try
-      Counter := TLapeTree_ResVar.Create(IndexVar, FCompiler, Pos);
-      Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstant(FRange.Hi)), FCompiler, Pos);
-
-      IndexOp := TLapeTree_Operator.Create(op_Index, FCompiler, Pos);
-      IndexOp.Left := TLapeTree_ResVar.Create(AVar, IndexOp);
-      IndexOp.Right := TLapeTree_ResVar.Create(IndexVar, IndexOp);
-
-      // Compiler.FinalizeVar
-      Body := TLapeTree_InternalMethod_Dispose.Create(FCompiler, Pos);
-      TLapeTree_InternalMethod_Dispose(Body).FunctionOnly := True;
-      TLapeTree_InternalMethod_Dispose(Body).addParam(IndexOp);
-
-      Compile();
+      FPType.FinalizeConst(ItemVar);
     finally
-
-      Free();
+      ItemVar.Free();
     end;
-
-    if wasConstant then
-      AVar.Writeable := False;
-  end
-  else if (AVar.VarPos.MemPos <> mpGlobal) then
-    LapeException(lpeImpossible)
-  else if NeedFinalization then
-    for i := 0 to FRange.Hi - FRange.Lo do
-    try
-      IndexVar := AVar;
-      IndexVar.VarType := FPType;
-      IndexVar.VarPos.GlobalVar := IndexVar.VarType.NewGlobalVarP(Pointer(PtrInt(IndexVar.VarPos.GlobalVar.Ptr) + (FPType.Size * i)));
-      FPType.Finalize(IndexVar, UseCompiler, Pos);
-    finally
-      FreeAndNil(IndexVar.VarPos.GlobalVar);
-    end;
+  end;
 end;
 
 procedure TLapeType_StaticArray.addArrayHelpers;
@@ -1276,7 +1273,6 @@ end;
 procedure TLapeType_String.VarUnique(AVar: TResVar; const Pos: TDocPos);
 begin
   Assert(FCompiler <> nil);
-  //FCompiler.EmitCode('System.UniqueString(AVar);', ['AVar'], [], [AVar], Pos);
 
   with TLapeTree_Invoke.Create('UniqueString', FCompiler, Pos) do
   try

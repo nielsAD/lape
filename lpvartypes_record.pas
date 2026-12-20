@@ -50,7 +50,8 @@ type
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
-    procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
+    procedure Finalize(AVar: TResVar; const Pos: TDocPos); override;
+    procedure FinalizeConst(AVar: TLapeGlobalVar); override;
 
     property FieldMap: TRecordFieldMap read FFieldMap;
     property Alignment: UInt16 read FAlignment;
@@ -497,36 +498,45 @@ begin
     Result := inherited;
 end;
 
-procedure TLapeType_Record.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
+procedure TLapeType_Record.Finalize(AVar: TResVar; const Pos: TDocPos);
 var
   i: Integer;
   FieldVar: TResVar;
 begin
   Assert(AVar.VarType = Self);
-  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) {or (not NeedFinalization)} then
+  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     Exit;
 
   for i := 0 to FFieldMap.Count - 1 do
-  try
+  begin
     FieldVar := AVar;
     FieldVar.VarType := FFieldMap.ItemsI[i].FieldType;
     case FieldVar.VarPos.MemPos of
-      mpGlobal:
-        if UseCompiler and (FCompiler <> nil) then
-          FieldVar.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset))))
-        else
-          FieldVar.VarPos.GlobalVar := FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset));
+      mpGlobal: FieldVar.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(FieldVar.VarType.NewGlobalVarP(Pointer(PtrUInt(FieldVar.VarPos.GlobalVar.Ptr) + FFieldMap.ItemsI[i].Offset))));
       mpVar, mpPVar: FieldVar.IncOffset(FFieldMap.ItemsI[i].Offset);
       else LapeException(lpeImpossible);
     end;
+    FCompiler.FinalizeVar(FieldVar, Pos);
+  end;
+end;
 
-    if UseCompiler and (FCompiler <> nil) then
-      FCompiler.FinalizeVar(FieldVar, Pos)
-    else if NeedFinalization then
-      FieldVar.VarType.Finalize(FieldVar, UseCompiler, Pos);
-  finally
-    if ((not UseCompiler) or (FCompiler = nil)) and (FieldVar.VarPos.MemPos = mpGlobal) and (FieldVar.VarPos.GlobalVar <> nil) then
-      FreeAndNil(FieldVar.VarPos.GlobalVar);
+procedure TLapeType_Record.FinalizeConst(AVar: TLapeGlobalVar);
+var
+  i: Integer;
+  FieldVar: TLapeGlobalVar;
+begin
+  Assert(AVar.VarType = Self);
+  if (not NeedFinalization) then
+    Exit;
+
+  for i := 0 to FFieldMap.Count - 1 do
+  begin
+    FieldVar := FFieldMap.ItemsI[i].FieldType.NewGlobalVarP(Pointer(PtrUInt(AVar.Ptr) + FFieldMap.ItemsI[i].Offset));
+    try
+      FieldVar.VarType.FinalizeConst(FieldVar);
+    finally
+      FieldVar.Free();
+    end;
   end;
 end;
 

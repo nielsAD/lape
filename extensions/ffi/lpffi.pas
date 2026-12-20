@@ -51,7 +51,7 @@ type
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
 
-    procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); override;
+    procedure FinalizeConst(AVar: TLapeGlobalVar); override;
   end;
 
   TLapeTree_InternalMethod_Native = class(TLapeTree_InternalMethod)
@@ -105,11 +105,6 @@ type
 const
   SharedSuffix = {$IFDEF MSWINDOWS}'dll'{$ELSE}'so'{$ENDIF};
 {$ENDIF}
-
-procedure _ClosureDisposer(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-begin
-  FreeAndNil(TObject(Params^[0]^));
-end;
 
 function AddNatifyClosure(var l: TFFINatifyClosures; c: TExportClosure): SizeInt;
 begin
@@ -338,9 +333,8 @@ begin
   begin
     t := Compiler.addManagedType(TLapeType_ClosureDisposer.Create(Compiler));
     t := Compiler.addManagedType(TLapeType_DynArray.Create(t, Compiler));
-    Compiler.addGlobalFunc([TLapeType(nil)], [lptVar], [TLapeGlobalVar(nil)], @_ClosureDisposer, '!closuredisposer');
-    Compiler.addGlobalVar(TLapeType_DynArray(t).NewGlobalVar(nil), '!ffi_natify_closures'); //TFFINatifyClosures
-    Compiler.addGlobalVar(TLapeType_DynArray(t).NewGlobalVar(nil), '!ffi_lapify_closures'); //TFFILapifyClosures
+    Compiler.addGlobalVar(TLapeType_DynArray(t).NewGlobalVar(), '!ffi_natify_closures'); //TFFINatifyClosures
+    Compiler.addGlobalVar(TLapeType_DynArray(t).NewGlobalVar(), '!ffi_lapify_closures'); //TFFILapifyClosures
   end;
 
   m := Compiler.getGlobalType('TMethod');
@@ -629,24 +623,10 @@ begin
   LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), '!ClosureDisposer']);
 end;
 
-procedure TLapeType_ClosureDisposer.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
+procedure TLapeType_ClosureDisposer.FinalizeConst(AVar: TLapeGlobalVar);
 begin
   Assert(AVar.VarType = Self);
-  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-    Exit;
-
-  if UseCompiler and (FCompiler <> nil) then
-  with TLapeTree_Invoke.Create('!closuredisposer', FCompiler, Pos) do
-  try
-    addParam(TLapeTree_ResVar.Create(AVar, FCompiler, Pos));
-    Compile();
-  finally
-    Free();
-  end
-  else if (AVar.VarPos.MemPos <> mpGlobal) then
-    LapeException(lpeImpossible)
-  else
-    FreeAndNil(TObject(AVar.VarPos.GlobalVar.Ptr^));
+  FreeAndNil(TObject(AVar.Ptr^));
 end;
 
 constructor TLapeTree_InternalMethod_Native.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -726,7 +706,7 @@ begin
           LapeExceptionFmt(lpeExpected, [FABIType.AsString], [FParams[1], Self]);
 
       if (Method <> nil) then
-        FRes := Method.AsValue;
+        FRes := Method.ValueVar;
     end
     else
       LapeException(lpeInvalidCast, [FParams[0], Self]);

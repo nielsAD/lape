@@ -117,7 +117,7 @@ type
     FGapCount: Int32;
 
     function getAsString: lpString; override;
-    function getAsValue: TLapeGlobalVar; override;
+    function getValueVar: TLapeGlobalVar; override;
     function getAsArray: TLapeGlobalVar; override;
   public
     FreeMemberMap: Boolean;
@@ -182,7 +182,7 @@ type
     FRange: TLapeType_SubRange;
     FSmall: Boolean;
     function getAsString: lpString; override;
-    function getAsValue: TLapeGlobalVar; override;
+    function getValueVar: TLapeGlobalVar; override;
     procedure setName(const AName: lpString); override;
   public
     constructor Create(ARange: TLapeType_SubRange; ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
@@ -398,7 +398,7 @@ end;
 
 function TLapeType_SubRange.getAsArray: TLapeGlobalVar;
 var
-  CounterVar, ValueVar: Integer;
+  CounterVar, ValueInt: Integer;
   Counter, Value: TLapeGlobalVar;
   Element: TLapeGlobalVar;
 begin
@@ -413,10 +413,10 @@ begin
 
     CounterVar := 0;
     Counter := FCompiler.getBaseType(ltInt32).NewGlobalVarP(@CounterVar);
-    Value := FCompiler.getBaseType(ltInt32).NewGlobalVarP(@ValueVar);
+    Value := FCompiler.getBaseType(ltInt32).NewGlobalVarP(@ValueInt);
 
     try
-      for ValueVar := FRange.Lo to FRange.Hi do
+      for ValueInt := FRange.Lo to FRange.Hi do
       try
         Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter, []);
         Element.VarType.EvalConst(op_Assign, Element, Value, [lefAssigning]);
@@ -544,11 +544,11 @@ begin
 end;
 
 // Also has the members, for TEnum.Member.
-function TLapeType_Enum.getAsValue: TLapeGlobalVar;
+function TLapeType_Enum.getValueVar: TLapeGlobalVar;
 begin
-  if (FAsValue = nil) then
-    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_TypeEnum.Create(Self, FCompiler)).NewGlobalVarP(nil)));
-  Result := FAsValue;
+  if (FValueVar = nil) then
+    FValueVar := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_TypeEnum.Create(Self, FCompiler)).NewGlobalVarP(nil)));
+  Result := FValueVar;
 end;
 
 function TLapeType_Enum.getAsArray: TLapeGlobalVar;
@@ -1035,9 +1035,9 @@ begin
 end;
 
 // As its range, so TSet.Member works.
-function TLapeType_Set.getAsValue: TLapeGlobalVar;
+function TLapeType_Set.getValueVar: TLapeGlobalVar;
 begin
-  Result := FRange.AsValue;
+  Result := FRange.ValueVar;
 end;
 
 procedure TLapeType_Set.setName(const AName: lpString);

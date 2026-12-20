@@ -169,7 +169,6 @@ type
     function Compile: Boolean; virtual;
     procedure CheckAfterCompile; virtual;
 
-    procedure VarToDefault(AVar: TResVar; const Pos: TDocPos); override;
     procedure FinalizeVar(AVar: TResVar; const Pos: TDocPos); override;
 
     function getDeclaration(AName: lpString; AStackInfo: TLapeStackInfo; LocalOnly: Boolean = False; CheckWith: Boolean = True): TLapeDeclaration; override;
@@ -4611,19 +4610,6 @@ begin
   Assert(Tokenizer.Count > 0);
 
   Tokenizer.CheckConditionalsClosed();
-end;
-
-procedure TLapeCompiler.VarToDefault(AVar: TResVar; const Pos: TDocPos);
-begin
-  Assert(AVar.Writeable);
-  if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and AVar.HasType() then
-    with TLapeTree_InternalMethod_Default.Create(Self, Pos) do
-    try
-      addParam(TLapeTree_ResVar.Create(AVar, Self, Pos));
-      Compile();
-    finally
-      Free();
-    end;
 end;
 
 procedure TLapeCompiler.FinalizeVar(AVar: TResVar; const Pos: TDocPos);

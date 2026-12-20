@@ -221,7 +221,8 @@ type
     FLo: TLapeGlobalVar;
     FHi: TLapeGlobalVar;
     FAsString: lpString;
-    FAsValue: TLapeGlobalVar;
+    FValueVar: TLapeGlobalVar;
+    FEmptyVar: TLapeGlobalVar;
 
     function getEvalRes(Op: EOperator; Left, Right: ELapeBaseType): ELapeBaseType; virtual;
     function getEvalProc(Op: EOperator; Left, Right: ELapeBaseType): TLapeEvalProc; virtual;
@@ -233,7 +234,8 @@ type
     function getInitialization: Boolean; virtual;
     function getFinalization: Boolean; virtual;
     function getAsString: lpString; virtual;
-    function getAsValue: TLapeGlobalVar; virtual;
+    function getValueVar: TLapeGlobalVar; virtual;
+    function getEmptyVar: TLapeGlobalVar;
   public
     TypeID: Integer;
 
@@ -268,8 +270,8 @@ type
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; virtual;
     function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; virtual;
 
-    procedure Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos); overload; virtual;
-    procedure Finalize(AVar: TLapeVar; UseCompiler: Boolean; const Pos: TDocPos); overload; virtual;
+    procedure Finalize(AVar: TResVar; const Pos: TDocPos); virtual;
+    procedure FinalizeConst(AVar: TLapeGlobalVar); virtual;
 
     property Compiler: TLapeCompilerBase read FCompiler;
     property BaseType: ELapeBaseType read FBaseType write setBaseType;
@@ -280,7 +282,9 @@ type
     property NeedFinalization: Boolean read getFinalization;
     property AsString: lpString read getAsString;
     // The type as a constant, for where a type is used in an expression.
-    property AsValue: TLapeGlobalVar read getAsValue;
+    property ValueVar: TLapeGlobalVar read getValueVar;
+    // A constant of this type holding its empty value (zero, nil or '')
+    property EmptyVar: TLapeGlobalVar read getEmptyVar;
   end;
 
   TLapeTTypeClass = class of TLapeType_Type;
@@ -599,7 +603,7 @@ type
     destructor Destroy; override;
     procedure Clear; virtual;
 
-    procedure VarToDefault(AVar: TResVar; const Pos: TDocPos); virtual;
+    procedure VarToDefault(AVar: TResVar; const Pos: TDocPos);
     procedure FinalizeVar(AVar: TResVar; const Pos: TDocPos); virtual;
 
     function IncStackInfo(AStackInfo: TLapeStackInfo; Flags: EStackFlagsSet; const Pos: TDocPos): TLapeStackInfo; overload; virtual;
@@ -1254,7 +1258,7 @@ begin
   if (FPtr <> nil) and DoManage then
   begin
     if HasType() then
-      VarType.Finalize(Self, False, NullDocPos);
+      VarType.FinalizeConst(Self);
 
     if (FBasePtr <> nil) then
       FreeMem(FBaseptr)
@@ -1389,11 +1393,21 @@ begin
   Result := FAsString;
 end;
 
-function TLapeType.getAsValue: TLapeGlobalVar;
+function TLapeType.getValueVar: TLapeGlobalVar;
 begin
-  if (FAsValue = nil) then
-    FAsValue := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_Type.Create(Self, FCompiler)).NewGlobalVarP(nil)));
-  Result := FAsValue;
+  if (FValueVar = nil) then
+    FValueVar := TLapeGlobalVar(FCompiler.addManagedDecl(FCompiler.addManagedType(TLapeType_Type.Create(Self, FCompiler)).NewGlobalVarP(nil)));
+  Result := FValueVar;
+end;
+
+function TLapeType.getEmptyVar: TLapeGlobalVar;
+begin
+  if (FEmptyVar = nil) then
+  begin
+    FEmptyVar := TLapeGlobalVar(FCompiler.addManagedDecl(NewGlobalVarP(nil)));
+    FEmptyVar.isConstant := True;
+  end;
+  Result := FEmptyVar;
 end;
 
 constructor TLapeType.Create(ABaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; AName: lpString = '');
@@ -1681,7 +1695,7 @@ function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: 
     if FManagedDecls.Get(Field, Decl, bTrue) then
     begin
       if (Decl is TLapeType) then
-        Decl := TLapeType(Decl).AsValue;
+        Decl := TLapeType(Decl).ValueVar;
       Result := Decl as TLapeGlobalVar;
 
       if MethodOfObject(Result.VarType) and (not Result.Readable) and (not Result.Writeable) then
@@ -1862,7 +1876,7 @@ function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFla
     if FManagedDecls.Get(Field, Decl, bTrue) then
     begin
       if (Decl is TLapeType) then
-        Decl := TLapeType(Decl).AsValue;
+        Decl := TLapeType(Decl).ValueVar;
 
       Result := _ResVar.New(Decl as TLapeGlobalVar);
 
@@ -1967,7 +1981,26 @@ begin
 end;
 
 
-procedure TLapeType.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDocPos);
+procedure TLapeType.Finalize(AVar: TResVar; const Pos: TDocPos);
+var
+  wasConstant: Boolean;
+begin
+  Assert(AVar.VarType = Self);
+  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) or (not NeedFinalization) then
+    Exit;
+
+  wasConstant := not AVar.Writeable;
+  if wasConstant then
+    AVar.Writeable := True;
+  try
+    Eval(op_Assign, AVar, _ResVar.New(EmptyVar), [], Pos);
+  finally
+    if wasConstant then
+      AVar.Writeable := False;
+  end;
+end;
+
+procedure TLapeType.FinalizeConst(AVar: TLapeGlobalVar);
 
   function FullNil(p: Pointer; Size: Integer): Boolean;
   var
@@ -1991,44 +2024,25 @@ procedure TLapeType.Finalize(AVar: TResVar; UseCompiler: Boolean; const Pos: TDo
   end;
 
 var
-  EmptyVar: TResVar;
+  Empty: TLapeGlobalVar;
   wasConstant: Boolean;
 begin
   Assert(AVar.VarType = Self);
-  if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) or (not NeedFinalization) then
-    Exit;
-  if (AVar.VarPos.MemPos = mpGlobal) and (AVar.VarPos.GlobalVar <> nil) and FullNil(AVar.VarPos.GlobalVar.Ptr, Size) then
+  if (not NeedFinalization) or FullNil(AVar.Ptr, Size) then
     Exit;
 
+  // cant use empty var in case it's been freed
   wasConstant := not AVar.Writeable;
   if wasConstant then
     AVar.Writeable := True;
-
-  EmptyVar := NullResVar;
-  EmptyVar.VarType := Self;
-  EmptyVar.VarPos.MemPos := mpGlobal;
-  if UseCompiler and (FCompiler <> nil) then
-    EmptyVar.VarPos.GlobalVar := FCompiler.addManagedDecl(NewGlobalVarP(nil)) as TLapeGlobalVar
-  else
-    EmptyVar.VarPos.GlobalVar := NewGlobalVarP(nil);
-
+  Empty := NewGlobalVarP(nil);
   try
-    if UseCompiler and (FCompiler <> nil) then
-      Eval(op_Assign, AVar, EmptyVar, [], Pos)
-    else if (AVar.VarPos.MemPos = mpGlobal) and (AVar.VarPos.GlobalVar <> nil) then
-      EvalConst(op_Assign, AVar.VarPos.GlobalVar, EmptyVar.VarPos.GlobalVar, []);
+    EvalConst(op_Assign, AVar, Empty, []);
   finally
-    if (not UseCompiler) or (FCompiler = nil) then
-      FreeAndNil(EmptyVar.VarPos.GlobalVar);
+    Empty.Free();
     if wasConstant then
       AVar.Writeable := False;
   end;
-end;
-
-
-procedure TLapeType.Finalize(AVar: TLapeVar; UseCompiler: Boolean; const Pos: TDocPos);
-begin
-  Finalize(_ResVar.New(AVar), UseCompiler, Pos);
 end;
 
 
@@ -3927,14 +3941,16 @@ end;
 
 procedure TLapeCompilerBase.VarToDefault(AVar: TResVar; const Pos: TDocPos);
 begin
-  FinalizeVar(AVar, Pos);
+  Assert(AVar.Writeable);
+  if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and AVar.HasType() then
+    AVar.VarType.Eval(op_Assign, AVar, _ResVar.New(AVar.VarType.EmptyVar), [], Pos);
 end;
 
 
 procedure TLapeCompilerBase.FinalizeVar(AVar: TResVar; const Pos: TDocPos);
 begin
-  if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and (AVar.VarType <> nil) then
-    AVar.VarType.Finalize(AVar, True, Pos);
+  if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and AVar.HasType() then
+    AVar.VarType.Finalize(AVar, Pos);
 end;
 
 

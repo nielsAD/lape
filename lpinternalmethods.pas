@@ -76,6 +76,12 @@ type
     function Compile: TResVar; override;
   end;
 
+  TLapeTree_InternalMethod_NewObject = class(TLapeTree_InternalMethod)
+  public
+    function resType: TLapeType; override;
+    function Compile: TResVar; override;
+  end;
+
   TLapeTree_InternalMethod_Dispose = class(TLapeTree_InternalMethod)
   public
     FunctionOnly: Boolean;
@@ -973,63 +979,6 @@ begin
 end;
 
 function TLapeTree_InternalMethod_New.Compile: TResVar;
-
-  procedure DoObject(ObjType: TLapeType_Object);
-  var
-    Expr: TLapeTree_Operator;
-    Method: TLapeType;
-  begin
-    Assert(resType() = ObjType);
-    if (FParams.Count = 0) or isEmpty(FParams[0]) then
-      LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
-
-    Result := _ResVar.New(FCompiler.getTempVar(ObjType));
-    Result.Writeable := True;
-    Result.VarType := FCompiler.getBaseType(ltPointer);
-
-    with TLapeTree_Invoke.Create('_ObjectNew', Self) do
-    try
-      addParam(TLapeTree_ResVar.Create(Result, Self));
-      addParam(TLapeTree_Integer.Create(ObjType.FieldRecord.Size, Self));
-      addParam(TLapeTree_ResVar.Create(GetMagicMethodOrNil(FCompiler, '_DisposeObject', [ObjType]), Self));
-      Compile();
-    finally
-      Free();
-    end;
-    Result.VarType := ObjType;
-
-    Expr := TLapeTree_Operator.Create(op_Dot, Self);
-    Expr.Left := TLapeTree_VarType.Create(resType(), Self);
-    Expr.Right := TLapeTree_Field.Create('Construct', Self);
-
-    if (Expr.resType() <> nil) then
-      with TLapeTree_Invoke.Create(Expr, Self) do
-      try
-        Parent := Self;
-
-        ResultVar := Result;
-        while (Self.FParams.Count > 1) do
-          addParam(Self.FParams[1]);
-
-        // ensure the method is correct construct
-        Method := RealIdent.resType();
-        if (not (Method is TLapeType_Method)) then
-          LapeException(lpeInvalidConstructMethod, Method.DocPos);
-        if (Method is TLapeType_MethodOfObject) then
-          LapeExceptionFmt(lpeInvalidConstructMethod1, ['Not static method'], Method.DocPos);
-        if (not ObjType.Equals(TLapeType_Method(Method).Res)) then
-          LapeExceptionFmt(lpeInvalidConstructMethod1, ['Result is not object type'], Method.DocPos);
-
-        Result := Compile();
-      finally
-        Free();
-      end
-    else
-      Expr.Free();
-
-    Result.isConstant := True;
-  end;
-
 var
   Param: TResVar;
   VarType: TLapeType;
@@ -1039,7 +988,14 @@ begin
 
   if (resType() is TLapeType_Object) then
   begin
-    DoObject(resType() as TLapeType_Object);
+    with TLapeTree_InternalMethod_NewObject.Create(Self) do
+    try
+      while (Self.FParams.Count > 0) do
+        addParam(Self.FParams[0]);
+      Result := Compile();
+    finally
+      Free();
+    end;
     Exit;
   end;
 
@@ -1072,13 +1028,79 @@ begin
       TLapeTree_Invoke(Right).addParam(TLapeTree_Integer.Create(VarType.Size, Self.FParams[0]));
     end
     else
-      Right := TLapeTree_GlobalVar.Create(VarType.NewGlobalVarP(nil, ''), Self.FParams[0]);
+      Right := TLapeTree_GlobalVar.Create(VarType.EmptyVar, Self.FParams[0]);
 
     Compile();
   finally
     Free();
   end;
 
+end;
+
+function TLapeTree_InternalMethod_NewObject.resType: TLapeType;
+begin
+  if (FResType = nil) and (FParams.Count >= 1) and (FParams[0].resType() is TLapeType_Type) then
+    FResType := TLapeType_Type(FParams[0].resType()).TType;
+
+  Result := inherited resType;
+end;
+
+function TLapeTree_InternalMethod_NewObject.Compile: TResVar;
+var
+  ObjType: TLapeType_Object;
+  ConstructExpr: TLapeTree_Operator;
+  Method: TLapeType;
+begin
+  if (FParams.Count = 0) or isEmpty(FParams[0]) then
+    LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+  Assert(resType() is TLapeType_Object);
+  ObjType := TLapeType_Object(resType());
+
+  Result := _ResVar.New(FCompiler.getTempVar(ObjType));
+  Result.Writeable := True;
+  Result.VarType := FCompiler.getBaseType(ltPointer);
+
+  with TLapeTree_Invoke.Create('_ObjectNew', Self) do
+  try
+    addParam(TLapeTree_ResVar.Create(Result, Self));
+    addParam(TLapeTree_Integer.Create(ObjType.FieldRecord.Size, Self));
+    addParam(TLapeTree_ResVar.Create(GetMagicMethodOrNil(FCompiler, '_DisposeObject', [ObjType]), Self));
+    Compile();
+  finally
+    Free();
+  end;
+  Result.VarType := ObjType;
+
+  ConstructExpr := TLapeTree_Operator.Create(op_Dot, Self);
+  ConstructExpr.Left := TLapeTree_VarType.Create(ObjType, Self);
+  ConstructExpr.Right := TLapeTree_Field.Create('Construct', Self);
+
+  if (ConstructExpr.resType() <> nil) then
+    with TLapeTree_Invoke.Create(ConstructExpr, Self) do
+    try
+      Parent := Self;
+
+      ResultVar := Result;
+      while (Self.FParams.Count > 1) do
+        addParam(Self.FParams[1]);
+
+      // ensure the method is correct construct
+      Method := RealIdent.resType();
+      if (not (Method is TLapeType_Method)) then
+        LapeException(lpeInvalidConstructMethod, Method.DocPos);
+      if (Method is TLapeType_MethodOfObject) then
+        LapeExceptionFmt(lpeInvalidConstructMethod1, ['Not static method'], Method.DocPos);
+      if (not ObjType.Equals(TLapeType_Method(Method).Res)) then
+        LapeExceptionFmt(lpeInvalidConstructMethod1, ['Result is not object type'], Method.DocPos);
+
+      Result := Compile();
+    finally
+      Free();
+    end
+  else
+    ConstructExpr.Free();
+
+  Result.isConstant := True;
 end;
 
 constructor TLapeTree_InternalMethod_Dispose.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -1191,7 +1213,7 @@ begin
     else
       ParamType := TLapeType_Type(ParamType).TType;
 
-    FRes := TLapeGlobalVar(FCompiler.addManagedDecl(ParamType.NewGlobalVarP(nil, '')));
+    FRes := ParamType.EmptyVar;
   end;
   Result := inherited;
 end;
@@ -1210,7 +1232,7 @@ begin
   with TLapeTree_Operator.Create(op_Assign, Self) do
   try
     Left := TLapeTree_ResVar.Create(Result, Self.FParams[0]);
-    Right := TLapeTree_GlobalVar.Create(Result.VarType.NewGlobalVarP(nil, ''), Self);
+    Right := TLapeTree_GlobalVar.Create(Result.VarType.EmptyVar, Self);
     Compile();
   finally
     Free();
@@ -2815,7 +2837,7 @@ begin
   if (resType() = nil) then
     LapeException(lpeExpectedPointerType, DocPos);
 
-  Result := resType().AsValue;
+  Result := FResType.ValueVar;
 end;
 
 function TLapeTree_InternalMethod_ArrayEquals.resType: TLapeType;

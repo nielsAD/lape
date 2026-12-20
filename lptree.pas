@@ -1424,7 +1424,6 @@ function TLapeTree_OpenArray.Compile: TResVar;
   procedure doRecord;
   var
     i: Integer;
-    Val: TResVar;
   begin
     if (FValues.Count > TLapeType_Record(FType).FieldMap.Count) then
       LapeException(lpeInvalidRange, DocPos);
@@ -1445,18 +1444,7 @@ function TLapeTree_OpenArray.Compile: TResVar;
           Free();
         end
       else if (not isEmpty(FValues[i])) then
-        LapeException(lpeInvalidCast, FValues[i].DocPos)
-      else
-        with TLapeTree_Operator.Create(op_Dot, Self) do
-        try
-          Left := TLapeTree_ResVar.Create(Result, Self);
-          Right := TLapeTree_Field.Create(TLapeType_Record(FType).FieldMap.Key[i], Self);
-          Val := Compile();
-
-          FCompiler.VarToDefault(Val, DocPos);
-        finally
-          Free();
-        end;
+        LapeException(lpeInvalidCast, FValues[i].DocPos);
   end;
 
 begin
@@ -1859,7 +1847,7 @@ var
 begin
   // disallow calling object construct methods normally
   if (VarType is TLapeType_Method) and (TLapeType_Method(VarType).Res is TLapeType_Object) and
-     (VarType.Name = 'Construct') and (not (Parent is TLapeTree_InternalMethod_New)) then
+     (VarType.Name = 'Construct') and (not (Parent is TLapeTree_InternalMethod_NewObject)) then
     LapeException(lpeCannonInvokeConstruct, Pos);
 
   if (VarType is TLapeType_OverloadedMethod) then
@@ -3145,7 +3133,7 @@ end;
 constructor TLapeTree_VarType.Create(AVarType: TLapeType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   Assert((ACompiler <> nil) and (AVarType <> nil));
-  inherited Create(AVarType.AsValue, ACompiler, ADocPos);
+  inherited Create(AVarType.ValueVar, ACompiler, ADocPos);
   FVarType := AVarType;
 end;
 
@@ -3494,7 +3482,7 @@ function TLapeTree_FinalizeVar.Compile: TResVar;
 begin
   Result := NullResVar;
   if (FVariable <> nil) and FVariable.HasType() then
-    FVariable.VarType.Finalize(FVariable, True, DocPos);
+    FVariable.VarType.Finalize(_ResVar.New(FVariable), DocPos);
 end;
 
 procedure TLapeTree_With.setBody(Node: TLapeTree_Base);
@@ -3631,7 +3619,7 @@ begin
       else if (Result.VarType.BaseType = ltVariant) then
         Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0, ltBoolean), Self)
       else
-        Right := TLapeTree_GlobalVar.Create(Result.VarType.NewGlobalVarP(nil, ''), Self);
+        Right := TLapeTree_GlobalVar.Create(Result.VarType.EmptyVar, Self);
 
       Result := Compile();
     finally
