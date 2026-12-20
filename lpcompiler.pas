@@ -1363,6 +1363,13 @@ begin
   addGlobalFunc('procedure ReallocMem(var p: Pointer; s: SizeInt);', @_LapeReallocMem);
 
   addGlobalFunc('procedure FillMem(var p; s: SizeInt; b: UInt8 = 0);', @_LapeFillMem);
+  {$IFDEF FPC}
+  addGlobalFunc('function _AtomicInc(var Target: PtrInt): PtrInt;', @_LapeAtomicInc);
+  addGlobalFunc('function _AtomicDec(var Target: PtrInt): PtrInt;', @_LapeAtomicDec);
+  {$ELSE}
+  addGlobalFunc('function _AtomicInc(var Target: Int32): Int32;', @_LapeAtomicInc);
+  addGlobalFunc('function _AtomicDec(var Target: Int32): Int32;', @_LapeAtomicDec);
+  {$ENDIF}
   addGlobalFunc('procedure Move(constref Src; var Dst; s: SizeInt);', @_LapeMove);
   addGlobalFunc('function CompareMem(constref p1, p2; Length: SizeInt): Boolean;', @_LapeCompareMem);
 

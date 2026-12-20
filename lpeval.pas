@@ -39,6 +39,8 @@ procedure _LapeFreeMem(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$EN
 procedure _LapeReallocMem(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 
 procedure _LapeFillMem(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+procedure _LapeAtomicInc(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+procedure _LapeAtomicDec(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 procedure _LapeMove(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 procedure _LapeCompareMem(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 
@@ -278,11 +280,6 @@ var
     '  end'                                                                              + LineEnding +
     '  else'                                                                             + LineEnding +
     '  begin'                                                                            + LineEnding +
-    {$IFDEF FPC}
-    '    Dec(PtrInt(p^));'                                                               + LineEnding +
-    {$ELSE}
-    '    Dec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^));'                               + LineEnding +
-    {$ENDIF}
     '    NewP := nil;'                                                                   + LineEnding +
     '    _ArraySetLength(NewP, NewLen, ElSize, Dispose, Copy);'                          + LineEnding +
     ''                                                                                   + LineEnding +
@@ -296,6 +293,23 @@ var
     '        Move(p^, NewP^, i * ElSize)'                                                + LineEnding +
     '      else for i := (i - 1) * ElSize downto 0 with ElSize do'                       + LineEnding +
     '        Copy(p[i]^, NewP[i]^);'                                                     + LineEnding +
+    '      Dec(p, HeaderSize);'                                                          + LineEnding +
+    '    end;'                                                                           + LineEnding +
+    ''                                                                                   + LineEnding +
+    {$IFDEF FPC}
+    '    if (_AtomicDec(PtrInt(p^)) <= 0) then'                                          + LineEnding +
+    {$ELSE}
+    '    if (_AtomicDec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^)) <= 0) then'          + LineEnding +
+    {$ENDIF}
+    '    begin'                                                                          + LineEnding +
+    '      if (Pointer(Dispose) <> nil) then'                                            + LineEnding +
+    '      begin'                                                                        + LineEnding +
+    '        Inc(p, HeaderSize);'                                                        + LineEnding +
+    '        for i := 0 to (OldLen - 1) * ElSize with ElSize do'                         + LineEnding +
+    '          Dispose(p[i]^);'                                                          + LineEnding +
+    '        Dec(p, HeaderSize);'                                                        + LineEnding +
+    '      end;'                                                                         + LineEnding +
+    '      FreeMem(p);'                                                                  + LineEnding +
     '    end;'                                                                           + LineEnding +
     ''                                                                                   + LineEnding +
     '    p := NewP;'                                                                     + LineEnding +
@@ -370,13 +384,25 @@ var
     '  end'                                                                              + LineEnding +
     '  else'                                                                             + LineEnding +
     '  begin'                                                                            + LineEnding +
+    '    NewP := nil;'                                                                   + LineEnding +
+    '    _ObjectSetLength(NewP, NewLen, ObjectDispose);'                                 + LineEnding +
+    ''                                                                                   + LineEnding +
     {$IFDEF FPC}
-    '    Dec(PtrInt(p^));'                                                               + LineEnding +
+    '    if (_AtomicDec(PtrInt(p^)) <= 0) then'                                          + LineEnding +
     {$ELSE}
-    '    Dec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^));'                               + LineEnding +
+    '    if (_AtomicDec(Int32(p[SizeOf(Pointer) - SizeOf(Int32)]^)) <= 0) then'          + LineEnding +
     {$ENDIF}
-    '    p := nil;'                                                                      + LineEnding +
-    '    _ObjectSetLength(p, NewLen, ObjectDispose);'                                    + LineEnding +
+    '    begin'                                                                          + LineEnding +
+    '      Inc(p, HeaderSize);'                                                          + LineEnding +
+    '      try'                                                                          + LineEnding +
+    '        ObjectDispose(p);'                                                          + LineEnding +
+    '      finally'                                                                      + LineEnding +
+    '        Dec(p, HeaderSize);'                                                        + LineEnding +
+    '        FreeMem(p);'                                                                + LineEnding +
+    '      end;'                                                                         + LineEnding +
+    '    end;'                                                                           + LineEnding +
+    ''                                                                                   + LineEnding +
+    '    p := NewP;'                                                                     + LineEnding +
     '  end;'                                                                             + LineEnding +
     'end;';
 
@@ -653,6 +679,24 @@ end;
 procedure _LapeFillMem(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
   FillChar(Params^[0]^, PSizeInt(Params^[1])^, PUInt8(Params^[2])^);
+end;
+
+procedure _LapeAtomicInc(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  {$IFDEF FPC}
+  PPtrInt(Result)^ := {$IFDEF CPU64}InterLockedIncrement64{$ELSE}InterLockedIncrement{$ENDIF}(PPtrInt(Params^[0])^);
+  {$ELSE}
+  PInt32(Result)^ := AtomicIncrement(PInt32(Params^[0])^);
+  {$ENDIF}
+end;
+
+procedure _LapeAtomicDec(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  {$IFDEF FPC}
+  PPtrInt(Result)^ := {$IFDEF CPU64}InterLockedDecrement64{$ELSE}InterLockedDecrement{$ENDIF}(PPtrInt(Params^[0])^);
+  {$ELSE}
+  PInt32(Result)^ := AtomicDecrement(PInt32(Params^[0])^);
+  {$ENDIF}
 end;
 
 procedure _LapeMove(const Params: PParamArray); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
