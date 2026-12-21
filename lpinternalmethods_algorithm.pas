@@ -179,7 +179,7 @@ var
       ArrayPtr := ArrayVar;
       ArrayPtr.VarType := FCompiler.getBaseType(ltPointer);
     end else
-      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, ArrayVar, NullResVar, [], DocPos); // ltStaticArray
+      ArrayPtr := ArrayVar.VarType.Eval(op_Addr, ArrayVar, NullResVar, DocPos); // ltStaticArray
 
     Len := TLapeTree_InternalMethod_Length.Create(Self);
     Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));

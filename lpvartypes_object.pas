@@ -31,9 +31,9 @@ type
 
     function HasChild(AName: lpString): Boolean; override;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
-    function EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
+    function EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar): TLapeGlobalVar; override;
 
     procedure addArrayHelpers; override;
 
@@ -153,7 +153,7 @@ begin
   Field := TLapeGlobalVar.Create(FieldType);
   Field.Name := AName;
   if (FieldValue <> nil) then
-    FieldType.EvalConst(op_Assign, Field, FieldValue, []);
+    FieldType.EvalConst(op_Assign, Field, FieldValue);
   Field.isConstant := True;
 
   addSubDeclaration(Field);
@@ -164,7 +164,7 @@ begin
   Result := FRecord.FieldMap.ExistsKey(AName) or HasSubDeclaration(AName, bTrue);
 end;
 
-function TLapeType_Object.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeType;
+function TLapeType_Object.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 begin
   if (Op = op_Dot) and ValidFieldName(Right) and FRecord.FieldMap.ExistsKey(PlpString(Right.Ptr)^) then
     Result := FRecord.FieldMap[PlpString(Right.Ptr)^].FieldType
@@ -172,7 +172,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Object.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Object.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 begin
   if (Op = op_Dot) and ValidFieldName(Right) and FRecord.FieldMap.ExistsKey(PlpString(Right.VarPos.GlobalVar.Ptr)^) then
   begin
@@ -180,8 +180,8 @@ begin
     Assert(Left.VarType = Self);
 
     Left.VarType := FCompiler.getPointerType(FRecord, False);
-    Result := Left.VarType.Eval(op_Deref, Left, NullResVar, [], Pos);
-    Result := FRecord.Eval(op_Dot, Result, Right, Flags, Pos);
+    Result := Left.VarType.Eval(op_Deref, Left, NullResVar, Pos);
+    Result := FRecord.Eval(op_Dot, Result, Right, Pos);
     Result.CopyFlags(Left);
   end else
     Result := inherited;
@@ -195,7 +195,7 @@ begin
     Result := inherited HasConstantChild(Left, AName);
 end;
 
-function TLapeType_Object.EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Object.EvalConst(Op: EOperator; ALeft, ARight: TLapeGlobalVar): TLapeGlobalVar;
 begin
   if (Op = op_Dot) and (ALeft <> nil) and ValidFieldName(ARight) and FRecord.FieldMap.ExistsKey(PlpString(ARight.Ptr)^) then
   begin

@@ -53,7 +53,7 @@ type
     constructor Create(ADecl: TLapeTree_ExprBase; ACompiler: TLapeCompilerBase = nil); reintroduce; virtual;
     destructor Destroy; override;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
     function getDecl: TLapeTree_ExprBase;
     property Decl: TLapeTree_ExprBase read FDecl;
   end;
@@ -231,7 +231,6 @@ type
     FOperatorType: EOperator;
     FLeft: TLapeTree_Base;
     FRight: TLapeTree_ExprBase;
-    FInvoking: TInitBool;
     FOverloadOp: Boolean;
 
     function getLeft: TLapeTree_ExprBase; virtual;
@@ -248,10 +247,8 @@ type
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; override;
     function setExpectedType(ExpectType: TLapeType): TLapeTree_Base; override;
 
-    function isInvoking: Boolean; virtual;
     function isConstant: Boolean; override;
 
-    function EvalFlags: ELapeEvalFlags; virtual;
     function resType(Restructure: Boolean): TLapeType; reintroduce; overload;
     function resType: TLapeType; overload; override;
     function Evaluate: TLapeGlobalVar; override;
@@ -728,7 +725,7 @@ begin
   inherited;
 end;
 
-function TLapeTreeType.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeTreeType.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Result := nil;
 end;
@@ -1193,7 +1190,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
       else if (FValues[i] is TLapeTree_ExprBase) then
       begin
         tmpVar := Result;
-        Result := FType.EvalConst(op_Plus, tmpVar, TLapeTree_ExprBase(FValues[i]).Evaluate(), []);
+        Result := FType.EvalConst(op_Plus, tmpVar, TLapeTree_ExprBase(FValues[i]).Evaluate());
         tmpVar.Free();
       end
       else if (FValues[i] is TLapeTree_Range) then
@@ -1202,7 +1199,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
         for ii := TLapeTree_Range(FValues[i]).Lo.Evaluate().AsInteger to TLapeTree_Range(FValues[i]).Hi.Evaluate().AsInteger do
         begin
           tmpVar := Result;
-          Result := FType.EvalConst(op_Plus, Result, FieldVar, []);
+          Result := FType.EvalConst(op_Plus, Result, FieldVar);
           tmpVar.Free();
         end;
       finally
@@ -1230,8 +1227,8 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
         else if (FValues[i] is TLapeTree_ExprBase) then
         try
           try
-            FieldVar := FType.EvalConst(op_Index, Result, Counter, []);
-            FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate(), []);
+            FieldVar := FType.EvalConst(op_Index, Result, Counter);
+            FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate());
           except on E: lpException do
             LapeException(lpString(E.Message), FValues[i].DocPos);
           end;
@@ -1245,8 +1242,8 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
           for ii := TLapeTree_Range(FValues[i]).Lo.Evaluate().AsInteger to TLapeTree_Range(FValues[i]).Hi.Evaluate().AsInteger do
           try
             try
-              FieldVar := FType.EvalConst(op_Index, Result, Counter, []);
-              FieldVar.VarType.EvalConst(op_Assign, FieldVar, tmpVar, []);
+              FieldVar := FType.EvalConst(op_Index, Result, Counter);
+              FieldVar.VarType.EvalConst(op_Assign, FieldVar, tmpVar);
             except on E: lpException do
               LapeException(lpString(E.Message), FValues[i].DocPos);
             end;
@@ -1286,8 +1283,8 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
       try
         tmpVar := FCompiler.getConstant(TLapeType_Record(FType).FieldMap.Key[i], ltString);
         try
-          FieldVar := FType.EvalConst(op_Dot, Result, tmpVar, []);
-          FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate(), []);
+          FieldVar := FType.EvalConst(op_Dot, Result, tmpVar);
+          FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate());
         except on E: lpException do
           LapeException(lpString(E.Message), FValues[i].DocPos);
         end;
@@ -1375,7 +1372,7 @@ function TLapeTree_OpenArray.Compile: TResVar;
           Counter := FCompiler.getTempVar(TLapeType_Set(FType).Range)
         else
           Counter := FCompiler.getTempVar(ltSizeInt);
-        tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), TLapeTree_Range(FValues[i]).Lo.Compile(), [], FValues[i].DocPos);
+        tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), TLapeTree_Range(FValues[i]).Lo.Compile(), FValues[i].DocPos);
 
         with TLapeTree_For.Create(FValues[i]) do
         try
@@ -1731,7 +1728,7 @@ begin
         DestVar.VarType := FCompiler.getBaseType(DestVar.VarType.BaseIntType);
       end;
 
-      Result := DestVar.VarType.Eval(op_Assign, DestVar, Result, [], Self.DocPos);
+      Result := DestVar.VarType.Eval(op_Assign, DestVar, Result, Self.DocPos);
 
       Result.VarType := VarType;
       Result.isConstant := True;
@@ -1765,7 +1762,7 @@ begin
     then
       Result := TLapeGlobalVar(FCompiler.addManagedDecl(VarType.NewGlobalVarP(Result.Ptr)))
     else if VarType.CompatibleWith(Result.VarType) then
-      Result := TLapeGlobalVar(FCompiler.addManagedDecl(VarType.EvalConst(op_Assign, VarType.NewGlobalVarP(nil, ''), Result, [])))
+      Result := TLapeGlobalVar(FCompiler.addManagedDecl(VarType.EvalConst(op_Assign, VarType.NewGlobalVarP(nil, ''), Result)))
     else if VarType.IsOrdinal() and Result.VarType.IsOrdinal() then
     try
       tmpRes := Result;
@@ -1775,7 +1772,7 @@ begin
       tmpRes.VarType := FCompiler.getBaseType(tmpTyp.BaseIntType);
       Result.VarType := FCompiler.getBaseType(VarType.BaseIntType);
 
-      Result := Result.VarType.EvalConst(op_Assign, Result, tmpRes, []);
+      Result := Result.VarType.EvalConst(op_Assign, Result, tmpRes);
       Result.VarType := VarType;
 
       Result := TLapeGlobalVar(FCompiler.addManagedDecl(Result));
@@ -1940,7 +1937,6 @@ begin
     IndexOp := TLapeTree_Operator.Create(op_Index, FExpr);
     IndexOp.Left := FExpr;
     IndexOp.Right := TLapeTree_Integer.Create(MethodIndex, Self);
-    IndexOp.FInvoking := bTrue;
 
     FRealIdent := TLapeTree_ExprBase(IndexOp.FoldConstants(False));
     FRealIdent.Parent := Self;
@@ -2178,7 +2174,7 @@ var
     Slot := Args;
     Slot.VarType := Param.VarType;
     Slot.IncOffset(ArgPos);
-    Param.VarType.Eval(op_Assign, Slot, AVar, [], Self.DocPos);
+    Param.VarType.Eval(op_Assign, Slot, AVar, Self.DocPos);
     Inc(ArgPos, Param.VarType.Size);
   end;
 
@@ -2192,7 +2188,7 @@ var
     Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
-    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, [], Self.DocPos);
+    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, Self.DocPos);
 
     SetLength(Temps, Length(Temps) + 1);
     Temps[High(Temps)] := ParamVar;
@@ -2255,7 +2251,7 @@ var
     if (SelfCopy.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
     begin
       SelfPos := IdentExpr.DocPos;
-      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
+      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, SelfPos), IdentExpr.DocPos, False);
       Exit;
     end;
 
@@ -2272,8 +2268,8 @@ var
 
       SelfCopy := _ResVar.New(FCompiler.getTempVar(TLapeType_MethodOfType(Header).ObjectType));
       SelfCopy.VarType.Eval(op_Assign, SelfCopy,
-        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, [], SelfPos), [], SelfPos);
-      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
+        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, SelfPos), SelfPos);
+      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, SelfPos), IdentExpr.DocPos, False);
     end
     else
       AddArg(SelfPtr, IdentExpr.DocPos, False);
@@ -2578,7 +2574,6 @@ end;
 procedure TLapeTree_Operator.ClearCache;
 begin
   FRestructure := bUnknown;
-  FInvoking := bUnknown;
   inherited;
 end;
 
@@ -2626,24 +2621,6 @@ begin
   end;
 end;
 
-function TLapeTree_Operator.isInvoking: Boolean;
-begin
-  if (FInvoking = bUnknown) and (not isEmpty(FParent)) then
-  begin
-    Result := (
-      ((FParent is TLapeTree_Invoke) and ((TLapeTree_Invoke(FParent).FExpr = Self) or (TLapeTree_Invoke(FParent).FRealIdent = Self))) or
-      ((FParent is TLapeTree_Operator) and TLapeTree_Operator(FParent).isInvoking())
-    );
-
-    if Result then
-      FInvoking := bTrue
-    else
-      FInvoking := bFalse;
-  end;
-
-  Result := (FInvoking = bTrue);
-end;
-
 function TLapeTree_Operator.isConstant: Boolean;
 begin
   if (FConstant = bUnknown) then
@@ -2673,15 +2650,6 @@ begin
       FConstant := bFalse;
   end;
   Result := inherited;
-end;
-
-function TLapeTree_Operator.EvalFlags: ELapeEvalFlags;
-begin
-  Result := [];
-  if (lcoConstAddress in FCompilerOptions) then
-    Include(Result, lefConstAddress);
-  if isInvoking() then
-    Include(Result, lefInvoking);
 end;
 
 // Restucture is for short-circuit where it's turned into if statements.
@@ -2729,9 +2697,9 @@ begin
         Result := FCompiler.getBaseType(ltBoolean)
     end
     else if (FRight is TLapeTree_GlobalVar) then
-      Result := LeftType.EvalRes(FOperatorType, TLapeTree_GlobalVar(FRight).GlobalVar, EvalFlags())
+      Result := LeftType.EvalRes(FOperatorType, TLapeTree_GlobalVar(FRight).GlobalVar)
     else if (LeftType <> nil) then
-      Result := LeftType.EvalRes(FOperatorType, RightType, EvalFlags());
+      Result := LeftType.EvalRes(FOperatorType, RightType);
 
     if (LeftType <> nil) and (FRight <> nil) and
        (lcoShortCircuit in FCompilerOptions) and (Result <> nil) and (Result.BaseType in LapeBoolTypes) and (FOperatorType in [op_AND, op_OR]) and
@@ -2846,10 +2814,10 @@ begin
 
     try
       if (LeftVar <> nil) and LeftVar.HasType() then
-        FRes := LeftVar.VarType.EvalConst(FOperatorType, LeftVar, RightVar, EvalFlags())
+        FRes := LeftVar.VarType.EvalConst(FOperatorType, LeftVar, RightVar)
       else with TLapeType.Create(ltUnknown, FCompiler) do
       try
-        FRes := EvalConst(FOperatorType, LeftVar, RightVar, EvalFlags());
+        FRes := EvalConst(FOperatorType, LeftVar, RightVar);
       finally
         Free();
       end;
@@ -2955,7 +2923,7 @@ begin
   end;
 
   try
-    Result := LeftVar.VarType.Eval(FOperatorType, LeftVar, RightVar, EvalFlags(), DocPos);
+    Result := LeftVar.VarType.Eval(FOperatorType, LeftVar, RightVar, DocPos);
   except
     on E: lpException do
       LapeExceptionReraise(E, DocPos);
@@ -4232,7 +4200,7 @@ begin
     if Count.HasType() and (not Count.Writeable) then
     begin
       CounterVar := FCompiler.getTempVar(Count.VarType);
-      Count := CounterVar.VarType.Eval(op_Assign, _ResVar.New(CounterVar), Count, [], FCounter.DocPos);
+      Count := CounterVar.VarType.Eval(op_Assign, _ResVar.New(CounterVar), Count, FCounter.DocPos);
     end;
     if (not Count.HasType()) or (not Count.Writeable) or (not Count.VarType.IsOrdinal(True)) then
       LapeException(lpeInvalidIterator, FCounter.DocPos);

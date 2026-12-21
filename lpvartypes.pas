@@ -22,7 +22,6 @@ type
     lcoLooseSyntax,                    // {$X} {$EXTENDEDSYNTAX}
     lcoAutoInvoke,                     // {$F} {$AUTOINVOKE}
     lcoScopedEnums,                    // {$S} {$SCOPEDENUMS}
-    lcoConstAddress,                   // {$J} {$CONSTADDRESS}
     lcoHints,                          // {$H} {$HINTS}
     lcoCOperators,                     //      {$COPERATORS}
     lcoAutoObjectify,                  //      {$AUTOOBJECTIFY}
@@ -38,7 +37,7 @@ type
 
 
 const
-  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
+  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoInheritableRecords];
   Lape_PackRecordsDef = 8;
 
 type
@@ -203,9 +202,6 @@ type
     property AsInteger: Int64 read getAsInt;
   end;
 
-  ELapeEvalFlag = (lefInvoking, lefConstAddress);
-  ELapeEvalFlags = set of ELapeEvalFlag;
-
   TLapeType = class(TLapeManagingDeclaration)
   protected
     FBaseType: ELapeBaseType;
@@ -258,11 +254,11 @@ type
     function HasChild(ADecl: TLapeDeclaration): Boolean; overload; virtual;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; virtual;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; overload; virtual;
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; overload; virtual;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; overload; virtual;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; overload; virtual;
     function CanEvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): Boolean; virtual;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; virtual;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; virtual;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; virtual;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; virtual;
 
     procedure Finalize(AVar: TResVar; const Pos: TDocPos); virtual;
     procedure FinalizeConst(AVar: TLapeGlobalVar); virtual;
@@ -292,7 +288,7 @@ type
 
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
     property TType: TLapeType read FTType;
   end;
 
@@ -302,8 +298,8 @@ type
     function HasChild(AName: lpString): Boolean; override;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
 
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
   end;
 
   TLapeType_Pointer = class(TLapeType)
@@ -323,9 +319,9 @@ type
     function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     function HasType: Boolean;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
     property PType: TLapeType read FPType;
     property PConst: Boolean read FPConst;
@@ -335,7 +331,7 @@ type
   protected
     function getAsString: lpString; override;
   public
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
   end;
 
   TLapeType_NilPointer = class(TLapeType_Pointer);
@@ -343,9 +339,9 @@ type
   TLapeType_Label = class(TLapeType_Pointer)
   public
     constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_Method = class(TLapeType)
@@ -377,9 +373,9 @@ type
     function NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
     function NewGlobalVar(CodePos: TCodePos; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
     property Params: TLapeParameterList read FParams;
     property ParamSize: SizeInt read getParamSize;
@@ -403,9 +399,9 @@ type
 
     function NewGlobalVar(AMethod: TMethod; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_MethodOfType = class(TLapeType_MethodOfObject)
@@ -454,12 +450,12 @@ type
 
     function NewGlobalVar(AName: lpString = ''): TLapeGlobalVar; virtual;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; override;
 
     function CanEvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): Boolean; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
     property MethodsOfObject: TInitBool read FOfObject;
   end;
@@ -1269,7 +1265,7 @@ begin
     if HasType() then
     begin
       Result.Writeable := True;
-      VarType.EvalConst(op_Assign, Result, Self, []);
+      VarType.EvalConst(op_Assign, Result, Self);
     end;
   end;
   Result.DocPos := DocPos;
@@ -1281,7 +1277,7 @@ var
   Res: TLapeGlobalVar;
 begin
   if (Other <> nil) and HasType() then
-    Res := VarType.EvalConst(op_cmp_Equal, Self, Other, [])
+    Res := VarType.EvalConst(op_cmp_Equal, Self, Other)
   else
     Exit(False);
 
@@ -1559,12 +1555,12 @@ begin
     Result := HasChild(AName);
 end;
 
-function TLapeType.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Assert(FCompiler <> nil);
 
   if (op in CompoundOperators) and (lcoCOperators in Compiler.FOptions) then
-    Exit(EvalRes(op_Assign, EvalRes(ResolveCompoundOp(op, Self), Right, flags), flags));
+    Exit(EvalRes(op_Assign, EvalRes(ResolveCompoundOp(op, Self), Right)));
 
   if (Op = op_Addr) then
     Result := FCompiler.getPointerType(Self, False)
@@ -1582,25 +1578,25 @@ begin
   then
   begin
     if Right.CompatibleWith(Self) then
-      Result := Right.EvalRes(Op, Right, Flags);
+      Result := Right.EvalRes(Op, Right);
 
     if ((Result = nil) or (Size >= Right.Size)) and
         CompatibleWith(Right) and
-        (EvalRes(Op, Self, Flags) <> nil)
+        (EvalRes(Op, Self) <> nil)
     then
-      Result := EvalRes(Op, Self, Flags);
+      Result := EvalRes(Op, Self);
   end;
 end;
 
-function TLapeType.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 var
   Decl: TLapeDeclaration;
 begin
   if (Right = nil) then
-    Result := EvalRes(Op, TLapeType(nil), Flags)
+    Result := EvalRes(Op, TLapeType(nil))
   else
   begin
-    Result := EvalRes(Op, Right.VarType, Flags);
+    Result := EvalRes(Op, Right.VarType);
 
     if (Result = nil) and (op = op_Dot) and CanHaveChild() and ValidFieldName(Right) and
        FManagedDecls.Get(PlpString(Right.Ptr)^, Decl, bTrue) then
@@ -1617,7 +1613,7 @@ begin
      (Right <> nil) and
      Right.HasType()
   then
-    Result := EvalRes(Op, Right.VarType, Flags);
+    Result := EvalRes(Op, Right.VarType);
 end;
 
 function TLapeType.CanEvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): Boolean;
@@ -1632,7 +1628,7 @@ begin
       Result := Right.HasType() and Right.VarType.IsOrdinal();
 end;
 
-function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 
   function TryCast(DoRight: Boolean; out Res: TLapeGlobalVar): Boolean;
   var
@@ -1653,15 +1649,15 @@ function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: 
           CastVar := Right.VarType.NewGlobalVarP(Left.Ptr)
       else
         if DoRight then
-          CastVar := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(nil), Right, [])
+          CastVar := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(nil), Right)
         else
-          CastVar := Right.VarType.EvalConst(op_Assign, Right.VarType.NewGlobalVarP(nil), Left, []);
+          CastVar := Right.VarType.EvalConst(op_Assign, Right.VarType.NewGlobalVarP(nil), Left);
 
       try
         if DoRight then
-          Res := CastVar.VarType.EvalConst(op, Left, CastVar, Flags)
+          Res := CastVar.VarType.EvalConst(op, Left, CastVar)
         else
-          Res := CastVar.VarType.EvalConst(op, CastVar, Right, Flags);
+          Res := CastVar.VarType.EvalConst(op, CastVar, Right);
         Result := True;
       finally
         CastVar.Free();
@@ -1688,11 +1684,8 @@ function TLapeType.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: 
 
       if MethodOfObject(Result.VarType) and (not Result.Readable) and (not Result.Writeable) then
       begin
-        if (not (lefInvoking in Flags)) and (not Left.Writeable) then
-          if InheritsFrom(TLapeType_Type) then
-            Exit()
-          else
-            LapeException(lpeVariableExpected);
+        if InheritsFrom(TLapeType_Type) then
+          Exit();
 
         Res := FCompiler.getGlobalType('TMethod').NewGlobalVarP(nil);
         Res.VarType := Result.VarType;
@@ -1723,14 +1716,14 @@ begin
   if (Op = op_UnaryPlus) then
     Exit(Left)
   else if (op in CompoundOperators) and (lcoCOperators in Compiler.FOptions) then
-    Exit(EvalConst(op_Assign, Left, EvalConst(ResolveCompoundOp(op, Left.VarType), Left, Right, Flags), Flags));
+    Exit(EvalConst(op_Assign, Left, EvalConst(ResolveCompoundOp(op, Left.VarType), Left, Right)));
 
   try
     if (Right = nil) then
     begin
-      ResType := EvalRes(Op, TLapeType(nil), Flags);
+      ResType := EvalRes(Op, TLapeType(nil));
       if (op = op_Addr) and (not Left.Writeable) then
-        if (lefConstAddress in Flags) and (Left.Name <> '') then
+        if (Left.Name <> '') then
           ResType := FCompiler.getPointerType(Self, True)
         else
           LapeException(lpeVariableExpected);
@@ -1746,7 +1739,7 @@ begin
     else if (op <> op_Assign) or CompatibleWith(Right.VarType) then
     begin
       EvalProc := getEvalProc(Op, FBaseType, Right.BaseType);
-      ResType := EvalRes(Op, Right, Flags);
+      ResType := EvalRes(Op, Right);
     end
     else
       EvalProc := nil;
@@ -1800,7 +1793,7 @@ begin
   end;
 end;
 
-function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 
   function TryCast(DoRight: Boolean; out Res: TResVar): Boolean;
   var
@@ -1824,7 +1817,7 @@ function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFla
         Right.VarType := Left.VarType
       else
         Left.VarType := Right.VarType;
-      Res := Left.VarType.Eval(op, Left, Right, Flags, Pos);
+      Res := Left.VarType.Eval(op, Left, Right, Pos);
       Exit(True);
     except
       Result := False;
@@ -1841,9 +1834,9 @@ function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFla
     try
       CastVar.VarPos.LocalVar := FCompiler.getTempVar(CastVar.VarType);
       if DoRight then
-        Res := Left.VarType.Eval(op, Left, CastVar.VarType.Eval(op_Assign, CastVar, Right, [], Pos), Flags, Pos)
+        Res := Left.VarType.Eval(op, Left, CastVar.VarType.Eval(op_Assign, CastVar, Right, Pos), Pos)
       else
-        Res := CastVar.VarType.Eval(op, CastVar.VarType.Eval(op_Assign, CastVar, Left, [], Pos), Right, Flags, Pos);
+        Res := CastVar.VarType.Eval(op, CastVar.VarType.Eval(op_Assign, CastVar, Left, Pos), Right, Pos);
 
       Result := True;
     except
@@ -1873,9 +1866,6 @@ function TLapeType.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFla
         Res := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('TMethod')));
         Res.VarType := Result.VarType;
 
-        if (not (lefInvoking in Flags)) and (not Left.Writeable) then
-          LapeException(lpeVariableExpected);
-
         FCompiler.Emitter._Eval(getEvalProc(op_Dot, ltUnknown, ltPointer), Res, Result, Left, Pos);
         Result := Res;
         Result.Readable := Left.Writeable;
@@ -1895,14 +1885,12 @@ begin
   if (op = op_UnaryPlus) then
     Exit(Left)
   else if (op in CompoundOperators) and (lcoCOperators in Compiler.FOptions) then
-    Exit(Eval(op_Assign, Left, Eval(ResolveCompoundOp(op, Left.VarType), Left, Right, Flags, Pos), Flags, Pos));
+    Exit(Eval(op_Assign, Left, Eval(ResolveCompoundOp(op, Left.VarType), Left, Right, Pos), Pos));
 
-  Result.VarType := EvalRes(Op, Right.VarType, Flags);
+  Result.VarType := EvalRes(Op, Right.VarType);
   if (op = op_Addr) and (not Left.Writeable) then
-    if (lefConstAddress in Flags) and (
-       ((Left.VarPos.MemPos in [mpVar, mpPVar]) and (not (Left.VarPos.LocalVar is TLapeTempVar))) or
-       ((Left.VarPos.MemPos = mpGlobal) and (Left.VarPos.GlobalVar.Name <> '')))
-    then
+    if ((Left.VarPos.MemPos in [mpVar, mpPVar]) and (not (Left.VarPos.LocalVar is TLapeTempVar))) or
+       ((Left.VarPos.MemPos = mpGlobal) and (Left.VarPos.GlobalVar.Name <> '')) then
       Result.VarType := FCompiler.getPointerType(Self, True)
     else
       LapeException(lpeVariableExpected)
@@ -1981,7 +1969,7 @@ begin
   if wasConstant then
     AVar.Writeable := True;
   try
-    Eval(op_Assign, AVar, _ResVar.New(EmptyVar), [], Pos);
+    Eval(op_Assign, AVar, _ResVar.New(EmptyVar), Pos);
   finally
     if wasConstant then
       AVar.Writeable := False;
@@ -2025,7 +2013,7 @@ begin
     AVar.Writeable := True;
   Empty := NewGlobalVarP(nil);
   try
-    EvalConst(op_Assign, AVar, Empty, []);
+    EvalConst(op_Assign, AVar, Empty);
   finally
     Empty.Free();
     if wasConstant then
@@ -2063,7 +2051,7 @@ begin
   Result := ((Left <> nil) and Left.isConstant and HasChild(AName)) or inherited;
 end;
 
-function TLapeType_Type.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Type.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Result := nil;
 end;
@@ -2083,17 +2071,17 @@ begin
   Result := ((FTType is TLapeType_Enum) and TLapeType_Enum(FTType).hasMember(AName)) or inherited;
 end;
 
-function TLapeType_TypeEnum.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_TypeEnum.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 begin
   if (Op = op_Dot) and (FTType <> nil) and ValidFieldName(Right) and
      (FTType is TLapeType_Enum) and TLapeType_Enum(FTType).hasMember(PlpString(Right.Ptr)^)
   then
     Result := FTType
   else
-    Result := inherited EvalRes(Op, Right, Flags);
+    Result := inherited EvalRes(Op, Right);
 end;
 
-function TLapeType_TypeEnum.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_TypeEnum.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 begin
   Assert((Left = nil) or (Left.VarType = Self));
   if (Op = op_Dot) and ValidFieldName(Right) and (FTType is TLapeType_Enum) and TLapeType_Enum(FTType).hasMember(PlpString(Right.Ptr)^) then
@@ -2192,7 +2180,7 @@ begin
   Result := (FPType <> nil);
 end;
 
-function TLapeType_Pointer.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Pointer.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   if (op = op_Deref) then
     Result := FPType
@@ -2213,7 +2201,7 @@ begin
   end;
 end;
 
-function TLapeType_Pointer.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Pointer.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   tmpType: TLapeType;
   TypeSize, IndexVar: TLapeGlobalVar;
@@ -2239,7 +2227,7 @@ begin
     IndexVar := nil;
     try
       if (TypeSize <> nil) and (TypeSize.AsInteger > 1) then
-        IndexVar := Right.VarType.EvalConst(op_Multiply, Right, TypeSize, [])
+        IndexVar := Right.VarType.EvalConst(op_Multiply, Right, TypeSize)
       else
         IndexVar := Right;
 
@@ -2247,9 +2235,7 @@ begin
         EvalConst(
           op_Plus,
           Left,
-          IndexVar,
-          []
-        );
+          IndexVar);
       Result.CopyFlags(Left);
     finally
       if (IndexVar <> nil) and (IndexVar <> Right) then
@@ -2269,7 +2255,7 @@ begin
   end;
 end;
 
-function TLapeType_Pointer.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Pointer.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   IndexVar: TResVar;
   wasConstant: Boolean;
@@ -2306,7 +2292,6 @@ begin
               op_Multiply,
               Right,
               _ResVar.New(FCompiler.getConstant(FPType.Size)),
-              [],
               Pos
             );
 
@@ -2315,7 +2300,6 @@ begin
           op_Plus,
           Left,
           IndexVar,
-          [],
           Pos
         );
 
@@ -2338,12 +2322,12 @@ begin
   Result := 'strict Pointer(' + Name + ')';
 end;
 
-function TLapeType_StrictPointer.EvalRes(Op: EOperator; Right: TLapeType; Flags: ELapeEvalFlags): TLapeType;
+function TLapeType_StrictPointer.EvalRes(Op: EOperator; Right: TLapeType): TLapeType;
 begin
   if (not (Right is TLapeType_NilPointer)) and (op = op_Assign) and (Right <> Self) then
     Result := nil
   else
-    Result := inherited EvalRes(Op, Right, Flags);
+    Result := inherited EvalRes(Op, Right);
 end;
 
 constructor TLapeType_Label.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
@@ -2351,7 +2335,7 @@ begin
   inherited Create(ACompiler, nil, True, AName);
 end;
 
-function TLapeType_Label.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Label.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   if (op in LabelOperators) then
     Result := inherited
@@ -2359,7 +2343,7 @@ begin
     Result := nil;
 end;
 
-function TLapeType_Label.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Label.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 begin
   if (op in LabelOperators) then
     Result := inherited
@@ -2367,7 +2351,7 @@ begin
     LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), 'label']);
 end;
 
-function TLapeType_Label.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Label.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 begin
   if (op in LabelOperators) then
     Result := inherited
@@ -2622,7 +2606,7 @@ begin
   PCodePos(Result.Ptr)^ := CodePos;
 end;
 
-function TLapeType_Method.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Method.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 var
   m: TLapeGlobalVar;
 begin
@@ -2650,7 +2634,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Method.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Method.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   m: TLapeGlobalVar;
 begin
@@ -2663,7 +2647,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeType_Method.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Method.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   m: TLapeGlobalVar;
 begin
@@ -2724,7 +2708,7 @@ begin
   TMethod(Result.Ptr^) := AMethod;
 end;
 
-function TLapeType_MethodOfObject.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_MethodOfObject.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 var
   m: TLapeGlobalVar;
 begin
@@ -2745,14 +2729,14 @@ begin
   if (Op in CompareOperators + [op_Assign]) then
     Result := inherited
   else if CompatibleWith(Right) then
-    Result := FMethodRecord.EvalRes(Op, FMethodRecord, Flags)
+    Result := FMethodRecord.EvalRes(Op, FMethodRecord)
   else
-    Result := FMethodRecord.EvalRes(Op, Right, Flags);
+    Result := FMethodRecord.EvalRes(Op, Right);
   if (Result = FMethodRecord) then
     Result := Self;
 end;
 
-function TLapeType_MethodOfObject.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_MethodOfObject.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   VarType: TLapeType;
   MethodIndex: Integer;
@@ -2765,7 +2749,7 @@ begin
   begin
     MethodIndex := TLapeType_OverloadedMethod(Right.VarType).getMethodIndex(Self);
     if (MethodIndex >= 0) then
-      Right := Right.VarType.EvalConst(op_Index, Right, FCompiler.getConstant(MethodIndex), Flags);
+      Right := Right.VarType.EvalConst(op_Index, Right, FCompiler.getConstant(MethodIndex));
   end;
 
   try
@@ -2777,12 +2761,12 @@ begin
       try
         VarType := Right.VarType;
         Right.VarType := FMethodRecord;
-        Result := FMethodRecord.EvalConst(Op, Left, Right, Flags);
+        Result := FMethodRecord.EvalConst(Op, Left, Right);
       finally
         Right.VarType := VarType;
       end
       else
-        Result := FMethodRecord.EvalConst(Op, Left, Right, Flags);
+        Result := FMethodRecord.EvalConst(Op, Left, Right);
     except
       Result := inherited;
     end;
@@ -2792,7 +2776,7 @@ begin
   end;
 end;
 
-function TLapeType_MethodOfObject.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_MethodOfObject.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   MethodIndex: Integer;
 begin
@@ -2804,7 +2788,7 @@ begin
     MethodIndex := TLapeType_OverloadedMethod(Right.VarType).getMethodIndex(Self);
     if (MethodIndex >= 0) then
     begin
-      Right := Right.VarType.Eval(op_Index, Right, _ResVar.New(FCompiler.getConstant(MethodIndex)), Flags, Pos);
+      Right := Right.VarType.Eval(op_Index, Right, _ResVar.New(FCompiler.getConstant(MethodIndex)), Pos);
     end;
   end;
 
@@ -2830,10 +2814,10 @@ begin
     else
     if Right.HasType() and (Right.VarType is TLapeType_Pointer) and (TLapeType_Pointer(Right.VarType).PType = FMethodRecord) then
     begin
-      Right := Right.VarType.Eval(op_Deref, Right, NullResVar, [], Pos);
+      Right := Right.VarType.Eval(op_Deref, Right, NullResVar, Pos);
     end;
 
-    Result := FMethodRecord.Eval(Op, Left, Right, Flags, Pos);
+    Result := FMethodRecord.Eval(Op, Left, Right, Pos);
     if (Result.VarType = FMethodRecord) then
       Result.VarType := Self;
   except
@@ -3173,12 +3157,12 @@ begin
   Result.setReadWrite(False, False);
 end;
 
-function TLapeType_OverloadedMethod.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_OverloadedMethod.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Result := nil;
 end;
 
-function TLapeType_OverloadedMethod.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_OverloadedMethod.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 var
   Method: TLapeGlobalVar;
 begin
@@ -3203,7 +3187,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_OverloadedMethod.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_OverloadedMethod.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 begin
   Assert((Left = nil) or (Left.VarType = Self));
   if (Op = op_Index) and (Left <> nil) and (Right <> nil) and (Right.BaseType in LapeIntegerTypes) then
@@ -3222,7 +3206,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_OverloadedMethod.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_OverloadedMethod.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   Res: TResVar;
   Method: TLapeGlobalVar;
@@ -3948,7 +3932,7 @@ procedure TLapeCompilerBase.VarToDefault(AVar: TResVar; const Pos: TDocPos);
 begin
   Assert(AVar.Writeable);
   if (AVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) and AVar.HasType() then
-    AVar.VarType.Eval(op_Assign, AVar, _ResVar.New(AVar.VarType.EmptyVar), [], Pos);
+    AVar.VarType.Eval(op_Assign, AVar, _ResVar.New(AVar.VarType.EmptyVar), Pos);
 end;
 
 

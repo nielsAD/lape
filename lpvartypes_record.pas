@@ -45,11 +45,11 @@ type
     function NewGlobalVar(AName: lpString = ''): TLapeGlobalVar; virtual;
 
     function HasChild(AName: lpString): Boolean; override;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; override;
 
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
     procedure Finalize(AVar: TResVar; const Pos: TDocPos); override;
     procedure FinalizeConst(AVar: TLapeGlobalVar); override;
 
@@ -206,7 +206,7 @@ begin
   Field := TLapeGlobalVar.Create(FieldType);
   Field.Name := AName;
   if (FieldValue <> nil) then
-    FieldType.EvalConst(op_Assign, Field, FieldValue, []);
+    FieldType.EvalConst(op_Assign, Field, FieldValue);
   Field.isConstant := True;
 
   addSubDeclaration(Field);
@@ -275,7 +275,7 @@ begin
   Result := FFieldMap.ExistsKey(AName) or HasSubDeclaration(AName, bTrue);
 end;
 
-function TLapeType_Record.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Record.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 var
   i: Integer;
 begin
@@ -296,7 +296,7 @@ begin
     begin
       for i := 0 to FFieldMap.Count - 1 do
         if (FFieldMap.Key[i] <> TLapeType_Record(Right).FieldMap.Key[i]) or
-           (FFieldMap.ItemsI[i].FieldType.EvalRes(Op, TLapeType_Record(Right).FieldMap.ItemsI[i].FieldType, Flags) = nil)
+           (FFieldMap.ItemsI[i].FieldType.EvalRes(Op, TLapeType_Record(Right).FieldMap.ItemsI[i].FieldType) = nil)
         then
         begin
           Result := inherited;
@@ -310,7 +310,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Record.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Record.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 begin
   if (Op = op_Dot) and ValidFieldName(Right) and FFieldMap.ExistsKey(PlpString(Right.Ptr)^) then
     Result := FFieldMap[PlpString(Right.Ptr)^].FieldType
@@ -318,7 +318,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Record.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Record.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   i: Integer;
   LeftVar, RightVar, LeftFieldName, RightFieldName: TLapeGlobalVar;
@@ -342,9 +342,9 @@ begin
       LeftFieldName := FCompiler.getConstant(FFieldMap.Key[i]);
       RightFieldName := FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
 
-      LeftVar := EvalConst(op_Dot, Left, LeftFieldName, []);
-      RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName, []);
-      LeftVar.VarType.EvalConst(op, LeftVar, RightVar, []);
+      LeftVar := EvalConst(op_Dot, Left, LeftFieldName);
+      RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName);
+      LeftVar.VarType.EvalConst(op, LeftVar, RightVar);
     finally
       if (LeftVar <> nil) then
         FreeAndNil(LeftVar);
@@ -354,7 +354,7 @@ begin
 
     Result := Left;
   end
-  else if (op in [op_cmp_Equal, op_cmp_NotEqual]) and (Right <> nil) and Right.HasType() and (EvalRes(op, Right, Flags) <> nil) then
+  else if (op in [op_cmp_Equal, op_cmp_NotEqual]) and (Right <> nil) and Right.HasType() and (EvalRes(op, Right) <> nil) then
   begin
     LeftVar := nil;
     RightVar := nil;
@@ -364,9 +364,9 @@ begin
       LeftFieldName := FCompiler.getConstant(FFieldMap.Key[i]);
       RightFieldName := FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
 
-      LeftVar := EvalConst(op_Dot, Left, LeftFieldName, []);
-      RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName, []);
-      Result := LeftVar.VarType.EvalConst(op, LeftVar, RightVar, []);
+      LeftVar := EvalConst(op_Dot, Left, LeftFieldName);
+      RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName);
+      Result := LeftVar.VarType.EvalConst(op, LeftVar, RightVar);
 
       if (not Result.HasType()) or (not (Result.VarType.BaseType in LapeBoolTypes)) then
         LapeException(lpeImpossible);
@@ -383,7 +383,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Record.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Record.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   i: Integer;
   LoopOffset: array of Integer;
@@ -413,7 +413,7 @@ begin
       if Left.HasType() then
       begin
         Right.VarType := Left.VarType;
-        Result := Left.VarType.Eval(op_Assign, Left, Right, [], Pos);
+        Result := Left.VarType.Eval(op_Assign, Left, Right, Pos);
         Result.VarType := Self;
       end
       else
@@ -435,14 +435,14 @@ begin
         LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
         RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
 
-        LeftVar := Eval(op_Dot, Left, LeftFieldName, [], Pos);
-        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, [], Pos);
-        LeftVar.VarType.Eval(op_Assign, LeftVar, RightVar, [], Pos);
+        LeftVar := Eval(op_Dot, Left, LeftFieldName, Pos);
+        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, Pos);
+        LeftVar.VarType.Eval(op_Assign, LeftVar, RightVar, Pos);
 
       end;
       Result := Left;
     end
-  else if (op in [op_cmp_Equal, op_cmp_NotEqual]) and Right.HasType() and (EvalRes(Op, Right.VarType, Flags) <> nil) then
+  else if (op in [op_cmp_Equal, op_cmp_NotEqual]) and Right.HasType() and (EvalRes(Op, Right.VarType) <> nil) then
     if (not NeedInitialization) and Equals(Right.VarType) and (Size > 0) and (Padding = 0) then
     begin
       Left.VarType := FCompiler.getBaseType(DetermineIntType(Size, False));
@@ -450,7 +450,7 @@ begin
       if Left.HasType() then
       begin
         Right.VarType := Left.VarType;
-        Result := Left.VarType.Eval(op, Left, Right, [], Pos);
+        Result := Left.VarType.Eval(op, Left, Right, Pos);
       end
       else
       begin
@@ -479,11 +479,11 @@ begin
         LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
         RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
 
-        LeftVar := Eval(op_Dot, Left, LeftFieldName, [], Pos);
-        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, [], Pos);
+        LeftVar := Eval(op_Dot, Left, LeftFieldName, Pos);
+        RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, Pos);
 
-        tmpVar := LeftVar.VarType.Eval(op_cmp_Equal, LeftVar, RightVar, [], Pos);
-        Result.VarType.Eval(op_Assign, Result, tmpVar, [], Pos);
+        tmpVar := LeftVar.VarType.Eval(op_cmp_Equal, LeftVar, RightVar, Pos);
+        Result.VarType.Eval(op_Assign, Result, tmpVar, Pos);
         LoopOffset[i] := FCompiler.Emitter._JmpRIfNot(0, Result, Pos);
 
       end;

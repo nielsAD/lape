@@ -239,8 +239,8 @@ type
     function HasChild(ADecl: TLapeDeclaration): Boolean; override;
     function HasConstantChild(Left: TLapeGlobalVar; AName: lpString): Boolean; override;
 
-    function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
   end;
 
 implementation
@@ -1774,9 +1774,6 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizer; Directive, Argume
     if (Name = 'scopedenums') then
       Result := (lcoScopedEnums in FOptions)
     else
-    if (Name = 'constaddress') then
-      Result := (lcoConstAddress in FOptions)
-    else
     if (Name = 'coperators') then
       Result := (lcoCOperators in FOptions)
     else
@@ -1952,9 +1949,6 @@ begin
     else
     if (Directive = 's') or (Directive = 'scopedenums') then
       setOption(lcoScopedEnums)
-    else
-    if (Directive = 'j') or (Directive = 'constaddress') then
-      setOption(lcoConstAddress)
     else
     if (Directive = 'h') or (Directive = 'hints') then
       setOption(lcoHints)
@@ -3244,7 +3238,7 @@ begin
           if (not (VarDecl.VarDecl is TLapeGlobalVar)) or (VarType is TLapeType_Method) then
             VarDecl.Default := TLapeTree_GlobalVar.Create(DefConst, Self, Tokenizer.DocPos)
           else
-            VarDecl.VarDecl.VarType.EvalConst(op_Assign, TLapeGlobalVar(VarDecl.VarDecl), DefConst, [])
+            VarDecl.VarDecl.VarType.EvalConst(op_Assign, TLapeGlobalVar(VarDecl.VarDecl), DefConst)
         else if (DefExpr <> nil) then
         begin
           VarDecl.Default := DefExpr;
@@ -4489,7 +4483,7 @@ begin
         addParam(TLapeTree_GlobalVar.Create(TLapeGlobalVar(VarStates[i]), Self, NullDocPos));
 
         VarCopy := Evaluate();
-        VarStates[i].VarType.EvalConst(op_Assign, TLapeGlobalVar(Decls[i]), VarCopy, []);
+        VarStates[i].VarType.EvalConst(op_Assign, TLapeGlobalVar(Decls[i]), VarCopy);
       finally
         VarCopy.Free();
         Free();
@@ -5127,7 +5121,7 @@ begin
   Result := HasChild(AName);
 end;
 
-function TLapeType_SystemUnit.EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_SystemUnit.EvalRes(Op: EOperator; Right: TLapeGlobalVar): TLapeType;
 
   function getType(d: TLapeDeclaration): TLapeType;
   begin
@@ -5145,7 +5139,7 @@ begin
     Result := nil;
 end;
 
-function TLapeType_SystemUnit.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_SystemUnit.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   FieldName: lpString;
   Decl: TLapeTree_ExprBase;

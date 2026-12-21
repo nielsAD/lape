@@ -340,7 +340,7 @@ begin
   begin
     Param.VarType := ParamType;
     ParamVar := _ResVar.New(Node.Compiler.getTempVar(ParamType));
-    ParamVar := ParamType.Eval(op_Assign, ParamVar, Param, [], Pos);
+    ParamVar := ParamType.Eval(op_Assign, ParamVar, Param, Pos);
     ParamOffset := VarOffset(ParamVar);
   end;
 
@@ -1749,7 +1749,7 @@ begin
     begin
       Param.VarType := tmpType;
       Counter := FCompiler.getTempVar(ltSizeInt);
-      tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), [], DocPos);
+      tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), DocPos);
 
       with TLapeTree_For.Create(Self) do
       try
@@ -2341,7 +2341,7 @@ begin
       if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
         CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
       else
-        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), [], DocPos);
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), DocPos);
   end;
 
   FCompiler.Emitter._Eval(getEvalProc_Inc(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
@@ -2396,7 +2396,7 @@ begin
       if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
         CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
       else
-        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), [], DocPos);
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), DocPos);
   end;
 
   FCompiler.Emitter._Eval(getEvalProc_Dec(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
@@ -2478,7 +2478,7 @@ begin
     LapeException(lpeInvalidLabel, [FParams[0]]);
 
   ResVar := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('ConstPointer')));
-  ResVar := ResVar.VarType.Eval(op_Assign, ResVar, Param, [], DocPos);
+  ResVar := ResVar.VarType.Eval(op_Assign, ResVar, Param, DocPos);
   FCompiler.Emitter._JmpVar(VarOffset(ResVar), DocPos);
 
 end;
@@ -2685,7 +2685,7 @@ begin
       LapeExceptionFmt(lpeExpected, ['Integer'], DocPos);
 
     OffsetVar := _ResVar.New(FCompiler.getTempVar(ltInt32));
-    OffsetVar := OffsetVar.VarType.Eval(op_Assign, OffsetVar, ParamVar, [], DocPos);
+    OffsetVar := OffsetVar.VarType.Eval(op_Assign, OffsetVar, ParamVar, DocPos);
 
   end;
 
@@ -2734,14 +2734,14 @@ function TLapeTree_InternalMethod_DeepCopy.Evaluate: TLapeGlobalVar;
       Rec := TLapeType_Record(ASrc.VarType);
       if not Rec.NeedInitialization then // nothing special to copy, much faster
       begin
-        Rec.EvalConst(op_Assign, ADst, ASrc, []);
+        Rec.EvalConst(op_Assign, ADst, ASrc);
         Exit;
       end;
 
       for i := 0 to Rec.FieldMap.Count - 1 do
       begin
-        SrcField := ASrc.VarType.EvalConst(op_Dot, ASrc, FCompiler.getConstant(Rec.FieldMap.Key[i]), []);
-        DstField := ADst.VarType.EvalConst(op_Dot, ADst, FCompiler.getConstant(Rec.FieldMap.Key[i]), []);
+        SrcField := ASrc.VarType.EvalConst(op_Dot, ASrc, FCompiler.getConstant(Rec.FieldMap.Key[i]));
+        DstField := ADst.VarType.EvalConst(op_Dot, ADst, FCompiler.getConstant(Rec.FieldMap.Key[i]));
         try
           DoCopy(SrcField, DstField);
         finally
@@ -2814,7 +2814,7 @@ function TLapeTree_InternalMethod_DeepCopy.Evaluate: TLapeGlobalVar;
     else if (ASrc.BaseType in LapeStringTypes) then
       DoString(ASrc, ADst)
     else
-      ASrc.VarType.EvalConst(op_Assign, ADst, ASrc, []);
+      ASrc.VarType.EvalConst(op_Assign, ADst, ASrc);
   end;
 
 var

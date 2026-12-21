@@ -138,9 +138,9 @@ type
     function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     function EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean; virtual;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
     property MemberMap: TEnumMap read FMemberMap;
     property Scoped: Boolean read FScoped;
@@ -163,9 +163,9 @@ type
 
     function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar; override;
 
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
+    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
+    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_ByteBool = class(TLapeType_Bool)
@@ -192,7 +192,7 @@ type
     function VarToString(AVar: Pointer): lpString; override;
 
     function NewGlobalVar(Values: array of UInt8; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
+    function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
 
     property Range: TLapeType_SubRange read FRange;
     property Small: Boolean read FSmall;
@@ -418,8 +418,8 @@ begin
     try
       for ValueInt := FRange.Lo to FRange.Hi do
       try
-        Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter, []);
-        Element.VarType.EvalConst(op_Assign, Element, Value, []);
+        Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter);
+        Element.VarType.EvalConst(op_Assign, Element, Value);
 
         Inc(CounterVar);
       finally
@@ -589,8 +589,8 @@ begin
             ltUInt64: PUInt64(Value.Ptr)^ := FRange.Lo + i;
           end;
 
-          Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter, []);
-          Element.VarType.EvalConst(op_Assign, Element, Value, []);
+          Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter);
+          Element.VarType.EvalConst(op_Assign, Element, Value);
 
           Inc(CounterVar);
         finally
@@ -784,13 +784,13 @@ begin
     Result := False;
 end;
 
-function TLapeType_Enum.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Enum.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Assert(FCompiler <> nil);
 
   if EvalAsSubType(Op, Right) then
   begin
-    Result := FCompiler.getBaseType(BaseIntType).EvalRes(Op, FCompiler.getBaseType(Right.BaseIntType), Flags);
+    Result := FCompiler.getBaseType(BaseIntType).EvalRes(Op, FCompiler.getBaseType(Right.BaseIntType));
     if (Result <> nil) and (not (op in CompareOperators)) then
       Result := Self;
   end
@@ -798,7 +798,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Enum.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Enum.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   tmpType: TLapeType;
   tmpRes: TLapeGlobalVar;
@@ -815,13 +815,13 @@ begin
     Left.VarType := FCompiler.getBaseType(BaseIntType);
     Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
-    Result := Left.VarType.EvalConst(Op, Left, Right, Flags);
+    Result := Left.VarType.EvalConst(Op, Left, Right);
     if Result.HasType() and (not (op in CompareOperators)) then
     begin
       if (Result.VarType.BaseIntType <> BaseIntType) then
       try
         tmpRes := Result;
-        Result := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(nil), tmpRes, []);
+        Result := Left.VarType.EvalConst(op_Assign, Left.VarType.NewGlobalVarP(nil), tmpRes);
       finally
         FreeAndNil(tmpRes);
       end;
@@ -835,7 +835,7 @@ begin
     Result := inherited;
 end;
 
-function TLapeType_Enum.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Enum.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   tmpRes: TResVar;
 begin
@@ -850,7 +850,7 @@ begin
     Left.VarType := FCompiler.getBaseType(BaseIntType);
     Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
-    Result := Left.VarType.Eval(Op, Left, Right, Flags, Pos);
+    Result := Left.VarType.Eval(Op, Left, Right, Pos);
     if Result.HasType() and (not (op in CompareOperators)) then
     begin
       if (Result.VarType.BaseIntType <> BaseIntType) then
@@ -858,7 +858,7 @@ begin
         tmpRes := Result;
 
         Result := _ResVar.New(FCompiler.getTempVar(Left.VarType));
-        Result := Left.VarType.Eval(op_Assign, Result, tmpRes, [], Pos);
+        Result := Left.VarType.Eval(op_Assign, Result, tmpRes, Pos);
         Result.isConstant := True;
       end;
       Result.VarType := Self;
@@ -927,7 +927,7 @@ begin
   Result := inherited;
 end;
 
-function TLapeType_Bool.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Bool.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Result := inherited;
   if (Result = nil) then
@@ -935,21 +935,21 @@ begin
     if Equals(Right, False) then
       Right := FVarType;
 
-    Result := FVarType.EvalRes(Op, Right, Flags);
+    Result := FVarType.EvalRes(Op, Right);
     if (Result = FVarType) then
       Result := Self;
   end;
 end;
 
-function TLapeType_Bool.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar; Flags: ELapeEvalFlags): TLapeGlobalVar;
+function TLapeType_Bool.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
 var
   Res, tmpType: TLapeType;
 begin
   Assert(Left.VarType = Self);
   if (Right = nil) or (not Right.HasType()) then
-    Res := inherited EvalRes(Op, TLapeType(nil), Flags)
+    Res := inherited EvalRes(Op, TLapeType(nil))
   else
-    Res := inherited EvalRes(Op, Right.VarType, Flags);
+    Res := inherited EvalRes(Op, Right.VarType);
 
   if (Res <> nil) then
     Result := inherited
@@ -965,7 +965,7 @@ begin
       tmpType := nil;
 
     try
-      Result := FVarType.EvalConst(Op, Left, Right, Flags);
+      Result := FVarType.EvalConst(Op, Left, Right);
       if (Result.VarType = FVarType) then
         Result.VarType := Self;
     finally
@@ -976,12 +976,12 @@ begin
   end;
 end;
 
-function TLapeType_Bool.Eval(Op: EOperator; Left, Right: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos): TResVar;
+function TLapeType_Bool.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
 var
   Res: TLapeType;
 begin
   Assert(Left.VarType = Self);
-  Res := inherited EvalRes(Op, Right.VarType, Flags);
+  Res := inherited EvalRes(Op, Right.VarType);
 
   if (Res <> nil) then
     Result := inherited
@@ -991,7 +991,7 @@ begin
     if Right.HasType() and Equals(Right.VarType) then
       Right.VarType := FVarType;
 
-    Result := FVarType.Eval(Op, Left, Right, Flags, Pos);
+    Result := FVarType.Eval(Op, Left, Right, Pos);
     if (Result.VarType = FVarType) then
       Result.VarType := Self;
   end;
@@ -1135,7 +1135,7 @@ begin
       PLapeLargeSet(Result.Ptr)^ := PLapeLargeSet(Result.Ptr)^ + [ELapeLargeEnum(Values[i])]
 end;
 
-function TLapeType_Set.EvalRes(Op: EOperator; Right: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType;
+function TLapeType_Set.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
   Result := nil;
   if (Right = nil) then
