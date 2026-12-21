@@ -37,7 +37,6 @@ type
   TLapeDefine = record Name, Value: lpString; end;
   TLapeDefines = {$IFDEF FPC}specialize{$ENDIF} TLapeArrayBuffer<TLapeDefine>;
 
-  TLapeVarStates = array of TLapeGlobalVar;
 
   TLapeParseState = record
     Scope: TLapeScope;
@@ -158,9 +157,6 @@ type
     function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''): TLapeParseState; virtual;
     procedure resetTokenizerState(const State: TLapeParseState); virtual;
 
-    function getVarStates: TLapeVarStates; virtual;
-    procedure setVarStates(VarStates: TLapeVarStates); virtual;
-    procedure freeVarStates(VarStates: TLapeVarStates); virtual;
 
     function addNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
     function addDelayedNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
@@ -3154,118 +3150,159 @@ end;
 
 function TLapeCompiler.ParseVarBlock(OneOnly: Boolean = False; ValidEnd: EParserTokenSet = [tk_sym_SemiColon]): TLapeTree_VarList;
 var
-  i: Integer;
-  isConst, wasShortCircuit: Boolean;
-  Identifiers: TStringArray;
-  VarType: TLapeType;
-  DefExpr: TLapeTree_ExprBase;
-  DefConst: TLapeGlobalVar;
-  VarDecl: TLapeVarDecl;
-begin
-  ValidEnd := ValidEnd + [tk_kw_Deprecated, tk_kw_UnImplemented, tk_kw_Experimental];
+  isConstBlock: Boolean;
+  VarList: TLapeTree_VarList;
 
-  Result := TLapeTree_VarList.Create(Self, Tokenizer.DocPos);
-  try
-    isConst := (Tokenizer.Tok = tk_kw_Const);
-    wasShortCircuit := isConst and (lcoShortCircuit in FOptions);
-    if wasShortCircuit then
-      FOptions := FOptions - [lcoShortCircuit];
+  // `x = value` (must be) evaluated now.
+  function ParseDefaultValue(VarType: TLapeType): TLapeGlobalVar;
+  begin
+    with EnsureExpression(ParseExpression(ValidEnd, True, False)).setExpectedType(VarType) as TLapeTree_ExprBase do
+    try
+      if (not isConstant()) then
+        LapeException(lpeConstantExpected, DocPos);
+      Self.Tokenizer.Expect(ValidEnd, False, False);
 
-    Tokenizer.Next();
-    repeat
-      VarType := nil;
-      DefExpr := nil;
-      DefConst := nil;
+      Result := Evaluate();
+    finally
+      Free();
+    end;
+  end;
 
-      Identifiers := ParseIdentifierList();
-      Tokenizer.Expect([tk_sym_Colon, tk_op_Assign, tk_sym_Equals], False, False);
+  // `x := Expr` run in the code where declared.
+  function ParseDefaultExpr: TLapeTree_ExprBase;
+  begin
+    Result := ParseExpression();
+    try
+      Tokenizer.Expect(ValidEnd, False, False);
+    except
+      Result.Free();
+      raise;
+    end;
+  end;
 
-      if (Tokenizer.Tok = tk_sym_Colon) then
-      begin
-        VarType := ParseType(nil);
-        if isConst then
-          Tokenizer.Expect([tk_op_Assign, tk_sym_Equals], False, False)
-        else
-          Tokenizer.Expect([tk_op_Assign, tk_sym_Equals] + ValidEnd, False, False);
-      end;
+  function addVar(Name: lpString; VarType: TLapeType): TLapeVar;
+  begin
+    if hasDeclaration(Name, True) then
+      LapeExceptionFmt(lpeDuplicateDeclaration, [Name], Tokenizer.DocPos);
 
-      if (Tokenizer.Tok = tk_sym_Equals) then
-      begin
-        DefExpr := EnsureExpression(ParseExpression(ValidEnd, True, False)).setExpectedType(VarType) as TLapeTree_ExprBase;
-        if (DefExpr <> nil) and (not DefExpr.isConstant()) then
-          LapeException(lpeConstantExpected, DefExpr.DocPos);
+    if isConstBlock then
+      Result := TLapeVar(addLocalDecl(VarType.NewGlobalVarP(nil, Name)))
+    else
+      Result := addLocalVar(VarType, Name);
 
-        try
-          Tokenizer.Expect(ValidEnd, False, False);
-          DefConst := DefExpr.Evaluate();
-        finally
-          if (DefExpr <> nil) then
-            FreeAndNil(DefExpr);
+    Result.DocPos := Tokenizer.DocPos;
+    if (lcoHints in FOptions) then
+      Result.Used := duFalse;
+  end;
+
+  procedure ParseDeclaration;
+  var
+    Names: TStringArray;
+    VarType: TLapeType;
+    DefaultValue: TLapeGlobalVar;
+    DefaultExpr: TLapeTree_ExprBase;
+    NewVar: TLapeVar;
+    i: Integer;
+  begin
+    VarType := nil;
+    DefaultValue := nil;
+    DefaultExpr := nil;
+
+    Names := ParseIdentifierList();
+    Tokenizer.Expect([tk_sym_Colon, tk_op_Assign, tk_sym_Equals], False, False);
+
+    if (Tokenizer.Tok = tk_sym_Colon) then
+    begin
+      VarType := ParseType(nil);
+      if isConstBlock then
+        Tokenizer.Expect([tk_op_Assign, tk_sym_Equals], False, False)
+      else
+        Tokenizer.Expect([tk_op_Assign, tk_sym_Equals] + ValidEnd, False, False);
+    end;
+
+    case Tokenizer.Tok of
+      tk_sym_Equals:
+        begin
+          DefaultValue := ParseDefaultValue(VarType);
+          if (VarType = nil) then
+            VarType := DefaultValue.VarType;
         end;
-      end
-      else if (Tokenizer.Tok = tk_op_Assign) then
-      begin
-        if (Length(Identifiers) <> 1) then
-          LapeException(lpeDefaultToMoreThanOne, Tokenizer.DocPos);
+      tk_op_Assign:
+        begin
+          if (Length(Names) <> 1) then
+            LapeException(lpeDefaultToMoreThanOne, Tokenizer.DocPos);
 
-        DefExpr := ParseExpression();
-        Tokenizer.Expect(ValidEnd, False, False);
-      end;
+          DefaultExpr := ParseDefaultExpr();
+          if (VarType = nil) then
+            VarType := DefaultExpr.resType();
+        end;
+    end;
 
-      if (VarType = nil) then
-        if (DefConst <> nil) then
-          VarType := DefConst.VarType
-        else if (DefExpr <> nil) then
-          VarType := DefExpr.resType()
-        else
-          LapeException(lpeCannotAssign, Tokenizer.DocPos);
+    try
       if (VarType = nil) then
         LapeException(lpeTypeExpected, Tokenizer.DocPos);
 
-      for i := 0 to High(Identifiers) do
+      for i := 0 to High(Names) do
       begin
-        if hasDeclaration(Identifiers[i], True) then
-          LapeExceptionFmt(lpeDuplicateDeclaration, [Identifiers[i]], Tokenizer.DocPos);
+        NewVar := addVar(Names[i], VarType);
 
-        if isConst then
-          VarDecl.VarDecl := TLapeVar(addLocalDecl(VarType.NewGlobalVarP(nil, Identifiers[i])))
-        else
-          VarDecl.VarDecl := addLocalVar(VarType, Identifiers[i]);
-
-        VarDecl.Default := nil;
-        VarDecl.VarDecl.DocPos := Tokenizer.DocPos;
-        if (lcoHints in FOptions) then
-          VarDecl.VarDecl.Used := duFalse;
-        if (DefConst <> nil) then
-          if (not (VarDecl.VarDecl is TLapeGlobalVar)) or (VarType is TLapeType_Method) then
-            VarDecl.Default := TLapeTree_GlobalVar.Create(DefConst, Self, Tokenizer.DocPos)
-          else
-            VarDecl.VarDecl.VarType.EvalConst(op_Assign, TLapeGlobalVar(VarDecl.VarDecl), DefConst)
-        else if (DefExpr <> nil) then
+        if (DefaultExpr <> nil) then
         begin
-          VarDecl.Default := DefExpr;
-          DefExpr := nil;
-        end;
+          VarList.addVar(NewVar, DefaultExpr);
+          DefaultExpr := nil; // managed by VarList now
+        end
+        else if (DefaultValue <> nil) and isConstBlock then
+        begin
+          VarType.EvalConst(op_Assign, TLapeGlobalVar(NewVar), DefaultValue);
+          VarList.addVar(NewVar, nil);
+        end
+        else if (DefaultValue <> nil) then
+          VarList.addVar(NewVar, TLapeTree_GlobalVar.Create(DefaultValue, Self, Tokenizer.DocPos))
+        // Start vars empty, so script re-runs have zeroed vars
+        else if (NewVar is TLapeGlobalVar) or OneOnly then
+          VarList.addVar(NewVar, TLapeTree_GlobalVar.Create(VarType.EmptyVar, Self, Tokenizer.DocPos))
+        else
+          VarList.addVar(NewVar, nil);
 
-        if (VarDecl.VarDecl is TLapeVar) then
-          TLapeVar(VarDecl.VarDecl).setReadWrite(isConst and (DefConst <> nil), not isConst);
+        if isConstBlock then
+          NewVar.setReadWrite(DefaultValue <> nil, False);
 
-        // var a: Integer deprecated
         if (Tokenizer.Tok in ParserToken_Hints) then
-          ParseDeclHint(VarDecl.VarDecl);
-
-        Result.addVar(VarDecl);
+          ParseDeclHint(NewVar);
       end;
-    until (Tokenizer.Next() <> tk_Identifier) or OneOnly;
+    except
+      DefaultExpr.Free();
+      raise;
+    end;
+  end;
 
+var
+  wasShortCircuit: Boolean;
+begin
+  ValidEnd := ValidEnd + ParserToken_Hints;
+  isConstBlock := (Tokenizer.Tok = tk_kw_Const);
+
+  wasShortCircuit := isConstBlock and (lcoShortCircuit in FOptions);
+  if wasShortCircuit then
+    FOptions := FOptions - [lcoShortCircuit];
+
+  VarList := TLapeTree_VarList.Create(Self, Tokenizer.DocPos);
+  try
+    try
+      Tokenizer.Next();
+      ParseDeclaration();
+      while (not OneOnly) and (Tokenizer.Next() = tk_Identifier) do
+        ParseDeclaration();
+    except
+      VarList.Free();
+      raise;
+    end;
+  finally
     if wasShortCircuit then
       FOptions := FOptions + [lcoShortCircuit];
-  except
-    Result.Free();
-    if (DefExpr <> nil) then
-      DefExpr.Free();
-    raise;
   end;
+
+  Result := VarList;
 end;
 
 function TLapeCompiler.ParseExpression(ReturnOn: EParserTokenSet; FirstNext: Boolean; DoFold: Boolean): TLapeTree_ExprBase;
@@ -3924,7 +3961,11 @@ begin
       tk_NULL:;
       tk_kw_Begin: Result := ParseBeginEnd(ExprEnd);
       tk_kw_Case: Result := ParseCase(ExprEnd);
-      tk_kw_Const, tk_kw_Var: Result := ParseVarBlock(True);
+      tk_kw_Const, tk_kw_Var:
+        begin
+          Result := ParseVarBlock(True);
+          Tokenizer.Next();
+        end;
       tk_kw_For: Result := ParseFor(ExprEnd);
       tk_kw_If: Result := ParseIf(ExprEnd);
       tk_kw_Repeat: Result := ParseRepeat(ExprEnd);
@@ -4095,6 +4136,7 @@ function TLapeCompiler.ParseFor(ExprEnd: EParserTokenSet = ParserToken_Expressio
 
 var
   Expr: TLapeTree_ExprBase;
+  Over: TLapeTree_Operator;
 begin
   Result := TLapeTree_For.Create(Self, Tokenizer.DocPos);
 
@@ -4105,23 +4147,35 @@ begin
       // TODO: make ParseExpression work with var/const decls so this can be handled more generally
       with ParseVarBlock(True, [tk_op_In, tk_kw_To, tk_kw_DownTo]) do
       try
-        if (Vars.Count <> 1) then
+        if (Count <> 1) then
           LapeException(lpeVariableExpected, DocPos);
 
-        if (Vars[0].Default <> nil) then
+        // A loop over something sets the counter itself, so its default isn't used.
+        if (Defaults[0] <> nil) and (Tokenizer.Tok <> tk_op_In) then
         begin
-          Result.Counter := TLapeTree_Operator.Create(op_Assign, Compiler, DocPos);
-          with TLapeTree_Operator(Result.Counter) do
-          begin
-            Left := TLapeTree_ResVar.Create(_ResVar.New(Vars[0].VarDecl), Result.Counter);
-            Right := Vars[0].Default;
-          end;
+          Expr := TLapeTree_Operator.Create(op_Assign, Compiler, DocPos);
+          TLapeTree_Operator(Expr).Left := TLapeTree_ResVar.Create(_ResVar.New(Variables[0]), Expr);
+          TLapeTree_Operator(Expr).Right := Defaults[0];
         end
         else
-          Result.Counter := TLapeTree_ResVar.Create(_ResVar.New(Vars[0].VarDecl), Compiler, DocPos);
+          Expr := TLapeTree_ResVar.Create(_ResVar.New(Variables[0]), Compiler, DocPos);
       finally
         Free();
       end;
+
+      if (Tokenizer.Tok = tk_op_In) then
+      begin
+        Over := TLapeTree_Operator.Create(op_In, Self, Tokenizer.DocPos);
+        Over.Left := Expr;
+        try
+          Over.Right := ParseExpression([], True);
+        except
+          Over.Free();
+          raise;
+        end;
+        parseForOver(Over);
+      end else
+        parseForTo(Expr);
     end else
     begin
       Expr := ParseExpression([], False);
@@ -4440,69 +4494,6 @@ begin
     FOptions_PackRecords := Options_PackRecords;
     FDefines := Defines;
   end;
-end;
-
-function TLapeCompiler.getVarStates: TLapeVarStates;
-var
-  Decls: TLapeDeclArray;
-  i: Integer;
-begin
-  Decls := FGlobalDeclarations.GetByClass(TLapeGlobalVar, bTrue);
-  SetLength(Result, Length(Decls));
-  for i := 0 to High(Decls) do
-    if TLapeGlobalVar(Decls[i]).VarType.CompatibleWith(TLapeGlobalVar(Decls[i]).VarType) then
-    begin
-      with TLapeTree_InternalMethod_DeepCopy.Create(Self, NullDocPos) do
-      try
-        addParam(TLapeTree_GlobalVar.Create(TLapeGlobalVar(Decls[i]), Self, NullDocPos));
-        Result[I] := Evaluate();
-      finally
-        Free();
-      end;
-    end;
-end;
-
-procedure TLapeCompiler.setVarStates(VarStates: TLapeVarStates);
-var
-  Decls: TLapeDeclArray;
-  i: Integer;
-  VarCopy: TLapeGlobalVar;
-  wasConstant: Boolean;
-begin
-  Decls := FGlobalDeclarations.GetByClass(TLapeGlobalVar, bTrue);
-  if (Length(Decls) <> Length(VarStates)) then
-    LapeException(lpeImpossible);
-
-  for i := 0 to High(VarStates) do
-    if (VarStates[i] <> nil) then
-    begin
-      wasConstant := not TLapeGlobalVar(Decls[i]).Writeable;
-      if wasConstant then
-        TLapeGlobalVar(Decls[i]).Writeable := True;
-
-      with TLapeTree_InternalMethod_DeepCopy.Create(Self, NullDocPos) do
-      try
-        addParam(TLapeTree_GlobalVar.Create(TLapeGlobalVar(VarStates[i]), Self, NullDocPos));
-
-        VarCopy := Evaluate();
-        VarStates[i].VarType.EvalConst(op_Assign, TLapeGlobalVar(Decls[i]), VarCopy);
-      finally
-        VarCopy.Free();
-        Free();
-
-        if wasConstant then
-          TLapeGlobalVar(Decls[i]).Writeable := False;
-      end;
-    end;
-end;
-
-procedure TLapeCompiler.freeVarStates(VarStates: TLapeVarStates);
-var
-  i: Integer;
-begin
-  for i := 0 to High(VarStates) do
-    if (VarStates[i] <> nil) then
-      FreeAndNil(VarStates[i]);
 end;
 
 function TLapeCompiler.addNode(Node: TLapeTree_Base): TLapeTree_Base;
@@ -4852,7 +4843,14 @@ begin
   OldState := getTempTokenizerState(Typ + ';', '!addGlobalVar::' + AName);
 
   try
-    ParseVarBlock().Free();
+    // A host global isn't set by the main block, so its value is set now.
+    with ParseVarBlock() do
+    try
+      if (Value <> '') then
+        Variables[0].VarType.EvalConst(op_Assign, TLapeGlobalVar(Variables[0]), Defaults[0].Evaluate());
+    finally
+      Free();
+    end;
     Result := getGlobalVar(AName);
     CheckAfterCompile();
   finally

@@ -406,24 +406,24 @@ type
     property Statements: TLapeTree_StatementList read FStatements write setStatements;
   end;
 
-  TLapeVarDecl = record
-    VarDecl: TLapeVar;
-    Default: TLapeTree_ExprBase;
-  end;
-  TLapeVarDeclList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeVarDecl>;
-
   TLapeTree_VarList = class(TLapeTree_Base)
   protected
-    FVars: TLapeVarDeclList;
+    FVariables: array of TLapeVar;
+    FDefaults: array of TLapeTree_ExprBase;
+
+    function getCount: Integer;
+    function getVariable(Index: Integer): TLapeVar;
+    function getDefault(Index: Integer): TLapeTree_ExprBase;
     procedure DeleteChild(Node: TLapeTree_Base); override;
   public
-    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     destructor Destroy; override;
 
-    function addVar(AVar: TLapeVarDecl): Integer; virtual;
+    procedure addVar(AVar: TLapeVar; ADefault: TLapeTree_ExprBase); virtual;
     function Compile: TResVar; override;
 
-    property Vars: TLapeVarDeclList read FVars;
+    property Count: Integer read getCount;
+    property Variables[Index: Integer]: TLapeVar read getVariable;
+    property Defaults[Index: Integer]: TLapeTree_ExprBase read getDefault;
   end;
 
   TLapeTree_FinalizeVar = class(TLapeTree_Base)
@@ -3189,68 +3189,73 @@ begin
   FExitStatements.Add(getFlowStatement(FCompiler.Emitter._JmpSafeR(0, Pos), Pos));
 end;
 
+function TLapeTree_VarList.getCount: Integer;
+begin
+  Result := Length(FVariables);
+end;
+
+function TLapeTree_VarList.getVariable(Index: Integer): TLapeVar;
+begin
+  Result := FVariables[Index];
+end;
+
+function TLapeTree_VarList.getDefault(Index: Integer): TLapeTree_ExprBase;
+begin
+  Result := FDefaults[Index];
+end;
+
 procedure TLapeTree_VarList.DeleteChild(Node: TLapeTree_Base);
 var
   i: Integer;
 begin
-  for i := FVars.Count - 1 downto 0 do
-    if (FVars[i].Default = Node) then
-      FVars.Delete(i);
-end;
-
-constructor TLapeTree_VarList.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
-const
-  NullVar: TLapeVarDecl = (VarDecl: nil; Default: nil);
-begin
-  inherited;
-  FVars := TLapeVarDeclList.Create(NullVar, dupError, False);
+  for i := 0 to High(FDefaults) do
+    if (FDefaults[i] = Node) then
+      FDefaults[i] := nil;
 end;
 
 destructor TLapeTree_VarList.Destroy;
 var
   i: Integer;
 begin
-  for i := FVars.Count - 1 downto 0 do
-    if (FVars[i].Default <> nil) and (FVars[i].Default.Parent = Self) then
-      FVars[i].Default.Free();
-  FreeAndNil(FVars);
+  for i := 0 to High(FDefaults) do
+    FDefaults[i].Free();
 
   inherited;
 end;
 
-function TLapeTree_VarList.addVar(AVar: TLapeVarDecl): Integer;
+procedure TLapeTree_VarList.addVar(AVar: TLapeVar; ADefault: TLapeTree_ExprBase);
 begin
-  Result := FVars.Add(AVar);
-  if (AVar.Default <> nil) then
-    AVar.Default.Parent := Self;
+  SetLength(FVariables, Length(FVariables) + 1);
+  SetLength(FDefaults, Length(FDefaults) + 1);
+  FVariables[High(FVariables)] := AVar;
+  FDefaults[High(FDefaults)] := ADefault;
+
+  if (ADefault <> nil) then
+    ADefault.Parent := Self;
 end;
 
 function TLapeTree_VarList.Compile: TResVar;
 var
   i: Integer;
-  wasConstant: Boolean;
+  wasWriteable: Boolean;
 begin
   Result := NullResVar;
-  i := 0;
-  while (i < FVars.Count) do
-    if (FVars[i].VarDecl <> nil) and (FVars[i].Default <> nil) then
-      with FVars[i], TLapeTree_Operator.Create(op_Assign, Self) do
-      try
-        wasConstant := (VarDecl is TLapeVar) and (not TLapeVar(VarDecl).Writeable);
-        if wasConstant then
-          TLapeVar(VarDecl).Writeable := True;
 
-        Left := TLapeTree_ResVar.Create(_ResVar.New(VarDecl), Self);
-        Right := Default;
+  for i := 0 to High(FVariables) do
+    if (FDefaults[i] <> nil) then
+      with TLapeTree_Operator.Create(op_Assign, Self) do
+      try
+        wasWriteable := FVariables[i].Writeable;
+        FVariables[i].Writeable := True;
+
+        Left := TLapeTree_ResVar.Create(_ResVar.New(FVariables[i]), Self);
+        Right := FDefaults[i];
         Result := Compile();
 
-        if wasConstant then
-          TLapeVar(VarDecl).Writeable := False;
+        FVariables[i].Writeable := wasWriteable;
       finally
         Free();
-      end
-    else
-      Inc(i);
+      end;
 end;
 
 constructor TLapeTree_FinalizeVar.Create(AVar: TLapeVar; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
