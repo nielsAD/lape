@@ -11,6 +11,7 @@
 {$DEFINE Lape_PascalLabels}             //Label sections and declarations with colon, instead of label type and label() method
 {.$DEFINE Lape_Unicode}                  //Use unicodestrings
 {.$DEFINE Lape_NoExtended}               //No extended type
+{.$DEFINE Lape_Checkpoint}               //TLapeCodeRunner.OnCheckpoint is called after each jump and call
 
 
 {$IFDEF FPC}
