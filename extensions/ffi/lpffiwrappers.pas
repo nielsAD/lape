@@ -47,7 +47,7 @@ type
 
   // How Lape's frame holds a parameter.
   ELapeFFILapeMode = (
-    lmValue, // A copy of the value, made by CopyToLape.
+    lmValue, // A copy of the value, with its own references from CopyManaged.
     lmRef    // A pointer to the value.
   );
 
@@ -78,7 +78,7 @@ type
       Present: Boolean;
       Typ: TLapeFFIType;    // nil when there is none or it's hidden.
       HiddenIndex: Integer; // Where libffi has the hidden result pointer, or -1.
-      FromFFI, ToFFI: TLapeEvalProc;
+      NarrowFromFFI, WidenToFFI: TLapeEvalProc; // For integer results smaller than a full ffi_arg.
     end;
 
     procedure AddParam(const Param: TLapeParameter);
@@ -295,7 +295,7 @@ end;
 {$IFEND}
 
 // Dest already holds a plain copy of the parameter: this gives Lape its own references to its managed values.
-procedure CopyToLape(const Param: TLapeFFIParam; Dest, Src: PByte);
+procedure CopyManaged(const Param: TLapeFFIParam; Dest, Src: PByte);
 var
   i: Integer;
 begin
@@ -504,7 +504,6 @@ end;
 procedure TLapeFFISignature.AddParam(const Param: TLapeParameter);
 var
   p: TLapeFFIParam;
-  IsRef: Boolean;
 
   procedure AddManaged(VarType: TLapeType; Offset: SizeInt);
   var
@@ -535,25 +534,23 @@ begin
   if (Param.VarType <> nil) and HoldsType(Param.VarType, FFIUnsupportedTypes) then
     LapeExceptionFmt(lpeUnsupportedType, [Param.VarType.AsString]);
 
-  IsRef := (Param.VarType = nil) or (Param.ParType in Lape_RefParams);
-
   p.Size := 0;
   p.Managed := nil;
 
-  if IsRef or ((PassType(Param.VarType) = ltRecord) and ParamByRef(Param.VarType, Param.ParType in Lape_ConstParams, FABI)) then
-    p.Native := nmRef
-  else
-    p.Native := nmValue;
-
-  if IsRef then
+  if (Param.VarType = nil) or (Param.ParType in Lape_RefParams) then
   begin
     p.Lape := lmRef;
-  end
-  else
+    p.Native := nmRef;
+  end else
   begin
     p.Lape := lmValue;
     p.Size := Param.VarType.Size;
     AddManaged(Param.VarType, 0);
+
+    if (PassType(Param.VarType) = ltRecord) and ParamByRef(Param.VarType, Param.ParType in Lape_ConstParams, FABI) then
+      p.Native := nmRef
+    else
+      p.Native := nmValue;
   end;
 
   if (p.Native = nmRef) then
@@ -598,8 +595,8 @@ begin
     // libffi uses a full ffi_arg, which is a NativeUInt, for integers.
     if (Res.BaseIntType <> ltUnknown) and (Res.Size < SizeOf(NativeInt)) then
     begin
-      FRes.FromFFI := LapeEval_GetProc(op_Assign, Res.BaseIntType, ltNativeUInt);
-      FRes.ToFFI := LapeEval_GetProc(op_Assign, ltNativeUInt, Res.BaseIntType);
+      FRes.NarrowFromFFI := LapeEval_GetProc(op_Assign, Res.BaseIntType, ltNativeUInt);
+      FRes.WidenToFFI := LapeEval_GetProc(op_Assign, ltNativeUInt, Res.BaseIntType);
     end;
   end;
 end;
@@ -636,6 +633,7 @@ begin
   else
     SetLength(FArgTypes, Length(FParams));
 
+  // Each param's place in libffi's arguments, one later when the hidden result pointer comes before it.
   for i := 0 to High(FParams) do
     with FParams[i] do
     begin
@@ -690,6 +688,8 @@ var
   Args: array[0..FFIMaxParams] of Pointer; // and the hidden result
   Buffer: TFFIResBuffer;
 begin
+  // libffi takes each argument as the address of its value. Params^[i] points to Lape's value, so for nmRef the
+  // value is that pointer itself.
   for i := 0 to High(FParams) do
     with FParams[i] do
       if (Native = nmRef) then
@@ -700,12 +700,12 @@ begin
   if (FRes.HiddenIndex >= 0) then
     Args[FRes.HiddenIndex] := @Res;
 
-  if ({$IFNDEF FPC}@{$ENDIF}FRes.FromFFI = nil) then
+  if ({$IFNDEF FPC}@{$ENDIF}FRes.NarrowFromFFI = nil) then
     ffi_call(FCif, Func, Res, @Args[0])
   else
   begin
     ffi_call(FCif, Func, @Buffer, @Args[0]);
-    FRes.FromFFI(Res, @Buffer, nil);
+    FRes.NarrowFromFFI(Res, @Buffer, nil);
   end;
 end;
 
@@ -714,8 +714,10 @@ procedure TLapeFFISignature.CallLape(Runner: TLapeCodeRunner; CodePos: TCodePos;
 var
   i: Integer;
   Value: Pointer;
+  Dest: PByte;
   Buffer: TFFIResBuffer;
 begin
+  // libffi gives each argument as the address of its value, for nmRef a pointer to the real value.
   for i := 0 to High(FParams) do
     with FParams[i] do
     begin
@@ -726,15 +728,21 @@ begin
       if (Lape = lmRef) then
         Runner.Write(Value, SizeOf(Pointer))
       else
-        CopyToLape(FParams[i], Runner.Write(Value^, Size), Value);
+      begin
+        Dest := Runner.Write(Value^, Size);
+
+        // The method finalizes its by-value params, so it gets copies of them.
+        CopyManaged(FParams[i], Dest, Value);
+      end;
     end;
 
+  // The method writes its result through a pointer after the params.
   if FRes.Present then
   begin
     if (FRes.HiddenIndex >= 0) then
-      Value := PPointer(Args^[FRes.HiddenIndex])^
-    else if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
-      Value := @Buffer
+      Value := PPointer(Args^[FRes.HiddenIndex])^ // The native caller's hidden result pointer
+    else if ({$IFNDEF FPC}@{$ENDIF}FRes.WidenToFFI <> nil) then
+      Value := @Buffer // A small integer, widened to a full ffi_arg after the run
     else
       Value := Res;
     Runner.Write(Value, SizeOf(Pointer));
@@ -742,8 +750,8 @@ begin
 
   Runner.Run(CodePos);
 
-  if ({$IFNDEF FPC}@{$ENDIF}FRes.ToFFI <> nil) then
-    FRes.ToFFI(Res, @Buffer, nil);
+  if ({$IFNDEF FPC}@{$ENDIF}FRes.WidenToFFI <> nil) then
+    FRes.WidenToFFI(Res, @Buffer, nil);
 end;
 
 procedure ClosureBinder(var Cif: TFFICif; Res: Pointer; Args: PPointerArray; UserData: Pointer); cdecl;

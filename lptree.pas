@@ -1523,7 +1523,8 @@ begin
     Exit(False);
   end;
 
-  ToType := FCompiler.addManagedType(TLapeType_Set.Create(TLapeType_SubRange.Create(UInt8Range, FCompiler, FCompiler.getBaseType(ltUInt8)), FCompiler));
+  ToType := FCompiler.addManagedType(TLapeType_Set.Create(
+    TLapeType_SubRange(FCompiler.addManagedType(TLapeType_SubRange.Create(UInt8Range, FCompiler, FCompiler.getBaseType(ltUInt8)))), FCompiler));
 
   if NeedRebuild then
   begin
@@ -1594,7 +1595,8 @@ begin
     Exit(False);
   end;
 
-  ToType := FCompiler.addManagedType(TLapeType_Set.Create(TLapeType_SubRange.Create(CharRange, FCompiler, FCompiler.getBaseType(ltAnsiChar)), FCompiler));
+  ToType := FCompiler.addManagedType(TLapeType_Set.Create(
+    TLapeType_SubRange(FCompiler.addManagedType(TLapeType_SubRange.Create(CharRange, FCompiler, FCompiler.getBaseType(ltAnsiChar)))), FCompiler));
 
   if NeedRebuild then
   begin

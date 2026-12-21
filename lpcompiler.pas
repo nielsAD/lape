@@ -1687,6 +1687,7 @@ begin
     end;
 
   // Expr has no file of its own: an error in it is reported at the directive.
+  ExprBase := nil;
   OldState := getTempTokenizerState(Expr);
   try
     try
@@ -1703,6 +1704,7 @@ begin
         LapeException(E.Error, ADocPos, E.Hint);
     end;
   finally
+    ExprBase.Free();
     resetTokenizerState(OldState);
   end;
 end;

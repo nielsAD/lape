@@ -884,27 +884,36 @@ begin
     end
     else if (Typ is TLapeType_ArrayHelper_Low) then
       with TLapeTree_InternalMethod_Low.Create(FCompiler, Pos) do
-      try
+      begin
         addParam(TLapeTree_ResVar.Create(ALeft, FCompiler, Pos));
-        Result := FoldConstants(False).Compile();
-      finally
-        Free();
+        with FoldConstants() do
+        try
+          Result := Compile();
+        finally
+          Free();
+        end;
       end
     else if (Typ is TLapeType_ArrayHelper_High) then
       with TLapeTree_InternalMethod_High.Create(FCompiler, Pos) do
-      try
+      begin
         addParam(TLapeTree_ResVar.Create(ALeft, FCompiler, Pos));
-        Result := FoldConstants(False).Compile();
-      finally
-        Free();
+        with FoldConstants() do
+        try
+          Result := Compile();
+        finally
+          Free();
+        end;
       end
     else if (Typ is TLapeType_ArrayHelper_Length) then
       with TLapeTree_InternalMethod_Length.Create(FCompiler, Pos) do
-      try
+      begin
         addParam(TLapeTree_ResVar.Create(ALeft, FCompiler, Pos));
-        Result := FoldConstants(False).Compile();
-      finally
-        Free();
+        with FoldConstants() do
+        try
+          Result := Compile();
+        finally
+          Free();
+        end;
       end
     else if (Typ is TLapeType_ArrayHelper_IsEmpty) then
       Result := inherited Eval(op_cmp_Equal, ALeft, _ResVar.New(FCompiler.getConstant('nil', ltPointer)), Pos)
