@@ -2286,36 +2286,45 @@ end;
 
 function TLapeTree_InternalMethod_Inc.Compile: TResVar;
 var
-  OldVarParam, OldCountParam: TLapeTree_ExprBase;
-  Succ: TLapeTree_Operator;
+  VarType: TLapeType;
+  CountVar: TResVar;
+  Size: Integer;
 begin
   Result := NullResVar;
   if (not (FParams.Count in [1, 2])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+  if isEmpty(FParams[0]) then
+    LapeExceptionFmt(lpeNoDefaultForParam, [1], DocPos);
 
-  OldVarParam := FParams.Delete(0);
-  if (FParams.Count > 0) then
-    OldCountParam := FParams.Delete(0)
+  Result := FParams[0].Compile();
+  if (not Result.HasType()) or (not Result.VarType.IsOrdinal(True)) or (Result.VarType.BaseType in LapeBoolTypes) then
+    LapeException(lpeInvalidEvaluation, DocPos);
+  if (not Result.Writeable) then
+    LapeException(lpeCannotAssign, FParams[0].DocPos);
+
+  if (FParams.Count = 2) and (not isEmpty(FParams[1])) then
+    CountVar := FParams[1].Compile()
   else
-    OldCountParam := nil;
-  Succ := nil;
+    CountVar := _ResVar.New(FCompiler.getConstant(1));
+  if (not CountVar.HasType()) or (not (CountVar.VarType.BaseType in LapeIntegerTypes)) then
+    LapeException(lpeInvalidEvaluation, DocPos);
 
-  try
-    Result := OldVarParam.Compile();
-    Succ := TLapeTree_Operator.Create(op_Assign, Self);
-    Succ.Left := TLapeTree_ResVar.Create(Result, OldVarParam);
-    Succ.Right := TLapeTree_InternalMethod_Succ.Create(Self);
-    TLapeTree_InternalMethod_Succ(Succ.Right).addParam(TLapeTree_ResVar.Create(Result, OldVarParam));
-    if (OldCountParam <> nil) then
-      TLapeTree_InternalMethod_Succ(Succ.Right).addParam(OldCountParam);
-    Result := Succ.Compile();
-  finally
-    addParam(OldVarParam);
-    if (OldCountParam <> nil) then
-      addParam(OldCountParam);
-    if (Succ <> nil) then
-      Succ.Free();
+  // x += Count on x's bytes, which a pointer does in steps of what it points to
+  VarType := Result.VarType;
+  if (VarType.BaseType = ltPointer) then
+  begin
+    Size := 1;
+    if TLapeType_Pointer(VarType).HasType() then
+      Size := TLapeType_Pointer(VarType).PType.Size;
+
+    if (Size <> 1) then
+      if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
+        CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
+      else
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), [], DocPos);
   end;
+
+  FCompiler.Emitter._Eval(getEvalProc_Inc(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
 end;
 
 function TLapeTree_InternalMethod_Dec.resType: TLapeType;
@@ -2332,36 +2341,45 @@ end;
 
 function TLapeTree_InternalMethod_Dec.Compile: TResVar;
 var
-  OldVarParam, OldCountParam: TLapeTree_ExprBase;
-  Pred: TLapeTree_Operator;
+  VarType: TLapeType;
+  CountVar: TResVar;
+  Size: Integer;
 begin
   Result := NullResVar;
   if (not (FParams.Count in [1, 2])) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
+  if isEmpty(FParams[0]) then
+    LapeExceptionFmt(lpeNoDefaultForParam, [1], DocPos);
 
-  OldVarParam := FParams.Delete(0);
-  if (FParams.Count > 0) then
-    OldCountParam := FParams.Delete(0)
+  Result := FParams[0].Compile();
+  if (not Result.HasType()) or (not Result.VarType.IsOrdinal(True)) or (Result.VarType.BaseType in LapeBoolTypes) then
+    LapeException(lpeInvalidEvaluation, DocPos);
+  if (not Result.Writeable) then
+    LapeException(lpeCannotAssign, FParams[0].DocPos);
+
+  if (FParams.Count = 2) and (not isEmpty(FParams[1])) then
+    CountVar := FParams[1].Compile()
   else
-    OldCountParam := nil;
-  Pred := nil;
+    CountVar := _ResVar.New(FCompiler.getConstant(1));
+  if (not CountVar.HasType()) or (not (CountVar.VarType.BaseType in LapeIntegerTypes)) then
+    LapeException(lpeInvalidEvaluation, DocPos);
 
-  try
-    Result := OldVarParam.Compile();
-    Pred := TLapeTree_Operator.Create(op_Assign, Self);
-    Pred.Left := TLapeTree_ResVar.Create(Result, OldVarParam);
-    Pred.Right := TLapeTree_InternalMethod_Pred.Create(Self);
-    TLapeTree_InternalMethod_Pred(Pred.Right).addParam(TLapeTree_ResVar.Create(Result, OldVarParam));
-    if (OldCountParam <> nil) then
-      TLapeTree_InternalMethod_Pred(Pred.Right).addParam(OldCountParam);
-    Result := Pred.Compile();
-  finally
-    addParam(OldVarParam);
-    if (OldCountParam <> nil) then
-      addParam(OldCountParam);
-    if (Pred <> nil) then
-      Pred.Free();
+  // x -= Count on x's bytes, which a pointer does in steps of what it points to
+  VarType := Result.VarType;
+  if (VarType.BaseType = ltPointer) then
+  begin
+    Size := 1;
+    if TLapeType_Pointer(VarType).HasType() then
+      Size := TLapeType_Pointer(VarType).PType.Size;
+
+    if (Size <> 1) then
+      if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
+        CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
+      else
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), [], DocPos);
   end;
+
+  FCompiler.Emitter._Eval(getEvalProc_Dec(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
 end;
 
 // A goto's target is only known when the script runs, so it can't be checked against the tries it would enter or leave.

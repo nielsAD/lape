@@ -558,7 +558,7 @@ begin
     '        {$ENDIF} do                                      ' + LineEnding +
     '      begin                                              ' + LineEnding +
     '        Param0[j] := Param0[j - Gap];                    ' + LineEnding +
-    '        j := j - Gap;                                    ' + LineEnding +
+    '        Dec(j, Gap);                                     ' + LineEnding +
     '      end;                                               ' + LineEnding +
     '      Param0[j] := Temp;                                 ' + LineEnding +
     '    end;                                                 ' + LineEnding +
@@ -1034,7 +1034,7 @@ begin
     '    if IndexOf(Val, Param1) = -1 then ' + LineEnding +
     '    begin                             ' + LineEnding +
     '      Result[Count] := Val;           ' + LineEnding +
-    '      Count := Count + 1;             ' + LineEnding +
+    '      Inc(Count);                     ' + LineEnding +
     '    end;                              ' + LineEnding +
     '  SetLength(Result, Count);           ' + LineEnding +
     'end;'
@@ -1067,13 +1067,13 @@ begin
     '    if IndexOf(val, Param1) = -1 then                 ' + LineEnding +
     '    begin                                             ' + LineEnding +
     '      Result[Count] := Val;                           ' + LineEnding +
-    '      Count := Count + 1;                             ' + LineEnding +
+    '      Inc(Count);                                     ' + LineEnding +
     '    end;                                              ' + LineEnding +
     '  for Val in Param1 do                                ' + LineEnding +
     '    if IndexOf(val, Param0) = -1 then                 ' + LineEnding +
     '    begin                                             ' + LineEnding +
     '      Result[Count] := Val;                           ' + LineEnding +
-    '      Count := Count + 1;                             ' + LineEnding +
+    '      Inc(Count);                                     ' + LineEnding +
     '    end;                                              ' + LineEnding +
     '  SetLength(Result, Count);                           ' + LineEnding +
     'end;'
@@ -1106,7 +1106,7 @@ begin
     '    if IndexOf(Val, Param1) > -1 then                     ' + LineEnding +
     '    begin                                                 ' + LineEnding +
     '      Result[Count] := Val;                               ' + LineEnding +
-    '      Count := Count + 1;                                 ' + LineEnding +
+    '      Inc(Count);                                         ' + LineEnding +
     '    end;                                                  ' + LineEnding +
     '  SetLength(Result, Count);                               ' + LineEnding +
     'end;'

@@ -17,6 +17,7 @@ uses
 
 const
   LapePointerIndexEvalSizes = [4, 8, 16, 24, 32];
+  LapeIncDecEvalSizes = [1, 2, 4, 8];
 
 function getEvalProc_StringLength: TLapeEvalProc;
 function getEvalProc_StringHigh: TLapeEvalProc;
@@ -25,6 +26,8 @@ function getEvalProc_DynArrayHigh: TLapeEvalProc;
 
 function getEvalProc_DynArrayRangeCheck(IndexType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_PointerIndex(Size: Integer; IndexType: ELapeBaseType): TLapeEvalProc;
+function getEvalProc_Inc(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
+function getEvalProc_Dec(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
 
 implementation
 
@@ -331,6 +334,334 @@ begin
   PPointer(Dest)^ := PByte(PPointer(Left)^) + (PUInt64(Right)^ * 32);
 end;
 
+// inc by 1 byte
+procedure lpeIncSize1_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PInt8(Right)^;
+end;
+
+procedure lpeIncSize1_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PUInt8(Right)^;
+end;
+
+procedure lpeIncSize1_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PInt16(Right)^;
+end;
+
+procedure lpeIncSize1_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PUInt16(Right)^;
+end;
+
+procedure lpeIncSize1_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PInt32(Right)^;
+end;
+
+procedure lpeIncSize1_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PUInt32(Right)^;
+end;
+
+procedure lpeIncSize1_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PInt64(Right)^;
+end;
+
+procedure lpeIncSize1_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ + PUInt64(Right)^;
+end;
+
+// inc by 2 bytes
+procedure lpeIncSize2_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PInt8(Right)^;
+end;
+
+procedure lpeIncSize2_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PUInt8(Right)^;
+end;
+
+procedure lpeIncSize2_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PInt16(Right)^;
+end;
+
+procedure lpeIncSize2_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PUInt16(Right)^;
+end;
+
+procedure lpeIncSize2_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PInt32(Right)^;
+end;
+
+procedure lpeIncSize2_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PUInt32(Right)^;
+end;
+
+procedure lpeIncSize2_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PInt64(Right)^;
+end;
+
+procedure lpeIncSize2_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ + PUInt64(Right)^;
+end;
+
+// inc by 4 bytes
+procedure lpeIncSize4_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PInt8(Right)^;
+end;
+
+procedure lpeIncSize4_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PUInt8(Right)^;
+end;
+
+procedure lpeIncSize4_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PInt16(Right)^;
+end;
+
+procedure lpeIncSize4_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PUInt16(Right)^;
+end;
+
+procedure lpeIncSize4_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PInt32(Right)^;
+end;
+
+procedure lpeIncSize4_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PUInt32(Right)^;
+end;
+
+procedure lpeIncSize4_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PInt64(Right)^;
+end;
+
+procedure lpeIncSize4_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ + PUInt64(Right)^;
+end;
+
+// inc by 8 bytes
+procedure lpeIncSize8_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PInt8(Right)^;
+end;
+
+procedure lpeIncSize8_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PUInt8(Right)^;
+end;
+
+procedure lpeIncSize8_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PInt16(Right)^;
+end;
+
+procedure lpeIncSize8_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PUInt16(Right)^;
+end;
+
+procedure lpeIncSize8_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PInt32(Right)^;
+end;
+
+procedure lpeIncSize8_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PUInt32(Right)^;
+end;
+
+procedure lpeIncSize8_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PInt64(Right)^;
+end;
+
+procedure lpeIncSize8_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ + PUInt64(Right)^;
+end;
+
+// dec by 1 byte
+procedure lpeDecSize1_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PInt8(Right)^;
+end;
+
+procedure lpeDecSize1_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PUInt8(Right)^;
+end;
+
+procedure lpeDecSize1_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PInt16(Right)^;
+end;
+
+procedure lpeDecSize1_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PUInt16(Right)^;
+end;
+
+procedure lpeDecSize1_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PInt32(Right)^;
+end;
+
+procedure lpeDecSize1_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PUInt32(Right)^;
+end;
+
+procedure lpeDecSize1_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PInt64(Right)^;
+end;
+
+procedure lpeDecSize1_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt8(Dest)^ := PUInt8(Left)^ - PUInt64(Right)^;
+end;
+
+// dec by 2 bytes
+procedure lpeDecSize2_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PInt8(Right)^;
+end;
+
+procedure lpeDecSize2_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PUInt8(Right)^;
+end;
+
+procedure lpeDecSize2_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PInt16(Right)^;
+end;
+
+procedure lpeDecSize2_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PUInt16(Right)^;
+end;
+
+procedure lpeDecSize2_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PInt32(Right)^;
+end;
+
+procedure lpeDecSize2_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PUInt32(Right)^;
+end;
+
+procedure lpeDecSize2_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PInt64(Right)^;
+end;
+
+procedure lpeDecSize2_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt16(Dest)^ := PUInt16(Left)^ - PUInt64(Right)^;
+end;
+
+// dec by 4 bytes
+procedure lpeDecSize4_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PInt8(Right)^;
+end;
+
+procedure lpeDecSize4_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PUInt8(Right)^;
+end;
+
+procedure lpeDecSize4_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PInt16(Right)^;
+end;
+
+procedure lpeDecSize4_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PUInt16(Right)^;
+end;
+
+procedure lpeDecSize4_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PInt32(Right)^;
+end;
+
+procedure lpeDecSize4_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PUInt32(Right)^;
+end;
+
+procedure lpeDecSize4_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PInt64(Right)^;
+end;
+
+procedure lpeDecSize4_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt32(Dest)^ := PUInt32(Left)^ - PUInt64(Right)^;
+end;
+
+// dec by 8 bytes
+procedure lpeDecSize8_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PInt8(Right)^;
+end;
+
+procedure lpeDecSize8_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PUInt8(Right)^;
+end;
+
+procedure lpeDecSize8_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PInt16(Right)^;
+end;
+
+procedure lpeDecSize8_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PUInt16(Right)^;
+end;
+
+procedure lpeDecSize8_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PInt32(Right)^;
+end;
+
+procedure lpeDecSize8_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PUInt32(Right)^;
+end;
+
+procedure lpeDecSize8_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PInt64(Right)^;
+end;
+
+procedure lpeDecSize8_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  PUInt64(Dest)^ := PUInt64(Left)^ - PUInt64(Right)^;
+end;
+
 function getEvalProc_StringLength: TLapeEvalProc;
 begin
   Result := @lpeStringLength;
@@ -430,6 +761,123 @@ begin
         ltUInt32: Result := @lpePointerIndexBy32_WithUInt32;
         ltInt64:  Result  := @lpePointerIndexBy32_WithInt64;
         ltUInt64: Result := @lpePointerIndexBy32_WithUInt64;
+      end;
+  end;
+
+  if ({$IFNDEF FPC}@{$ENDIF}Result = nil) then
+    LapeException(lpeImpossible);
+end;
+
+
+function getEvalProc_Inc(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
+begin
+  Result := nil;
+
+  case Size of
+    1:
+      case CountType of
+        ltInt8:    Result := @lpeIncSize1_WithInt8;
+        ltUInt8:   Result := @lpeIncSize1_WithUInt8;
+        ltInt16:   Result := @lpeIncSize1_WithInt16;
+        ltUInt16:  Result := @lpeIncSize1_WithUInt16;
+        ltInt32:   Result := @lpeIncSize1_WithInt32;
+        ltUInt32:  Result := @lpeIncSize1_WithUInt32;
+        ltInt64:   Result := @lpeIncSize1_WithInt64;
+        ltUInt64:  Result := @lpeIncSize1_WithUInt64;
+      end;
+
+    2:
+      case CountType of
+        ltInt8:    Result := @lpeIncSize2_WithInt8;
+        ltUInt8:   Result := @lpeIncSize2_WithUInt8;
+        ltInt16:   Result := @lpeIncSize2_WithInt16;
+        ltUInt16:  Result := @lpeIncSize2_WithUInt16;
+        ltInt32:   Result := @lpeIncSize2_WithInt32;
+        ltUInt32:  Result := @lpeIncSize2_WithUInt32;
+        ltInt64:   Result := @lpeIncSize2_WithInt64;
+        ltUInt64:  Result := @lpeIncSize2_WithUInt64;
+      end;
+
+    4:
+      case CountType of
+        ltInt8:    Result := @lpeIncSize4_WithInt8;
+        ltUInt8:   Result := @lpeIncSize4_WithUInt8;
+        ltInt16:   Result := @lpeIncSize4_WithInt16;
+        ltUInt16:  Result := @lpeIncSize4_WithUInt16;
+        ltInt32:   Result := @lpeIncSize4_WithInt32;
+        ltUInt32:  Result := @lpeIncSize4_WithUInt32;
+        ltInt64:   Result := @lpeIncSize4_WithInt64;
+        ltUInt64:  Result := @lpeIncSize4_WithUInt64;
+      end;
+
+    8:
+      case CountType of
+        ltInt8:    Result := @lpeIncSize8_WithInt8;
+        ltUInt8:   Result := @lpeIncSize8_WithUInt8;
+        ltInt16:   Result := @lpeIncSize8_WithInt16;
+        ltUInt16:  Result := @lpeIncSize8_WithUInt16;
+        ltInt32:   Result := @lpeIncSize8_WithInt32;
+        ltUInt32:  Result := @lpeIncSize8_WithUInt32;
+        ltInt64:   Result := @lpeIncSize8_WithInt64;
+        ltUInt64:  Result := @lpeIncSize8_WithUInt64;
+      end;
+  end;
+
+  if ({$IFNDEF FPC}@{$ENDIF}Result = nil) then
+    LapeException(lpeImpossible);
+end;
+
+function getEvalProc_Dec(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
+begin
+  Result := nil;
+
+  case Size of
+    1:
+      case CountType of
+        ltInt8:    Result := @lpeDecSize1_WithInt8;
+        ltUInt8:   Result := @lpeDecSize1_WithUInt8;
+        ltInt16:   Result := @lpeDecSize1_WithInt16;
+        ltUInt16:  Result := @lpeDecSize1_WithUInt16;
+        ltInt32:   Result := @lpeDecSize1_WithInt32;
+        ltUInt32:  Result := @lpeDecSize1_WithUInt32;
+        ltInt64:   Result := @lpeDecSize1_WithInt64;
+        ltUInt64:  Result := @lpeDecSize1_WithUInt64;
+      end;
+
+    2:
+      case CountType of
+        ltInt8:    Result := @lpeDecSize2_WithInt8;
+        ltUInt8:   Result := @lpeDecSize2_WithUInt8;
+        ltInt16:   Result := @lpeDecSize2_WithInt16;
+        ltUInt16:  Result := @lpeDecSize2_WithUInt16;
+        ltInt32:   Result := @lpeDecSize2_WithInt32;
+        ltUInt32:  Result := @lpeDecSize2_WithUInt32;
+        ltInt64:   Result := @lpeDecSize2_WithInt64;
+        ltUInt64:  Result := @lpeDecSize2_WithUInt64;
+      end;
+
+    4:
+      case CountType of
+        ltInt8:    Result := @lpeDecSize4_WithInt8;
+        ltUInt8:   Result := @lpeDecSize4_WithUInt8;
+        ltInt16:   Result := @lpeDecSize4_WithInt16;
+        ltUInt16:  Result := @lpeDecSize4_WithUInt16;
+        ltInt32:   Result := @lpeDecSize4_WithInt32;
+        ltUInt32:  Result := @lpeDecSize4_WithUInt32;
+        ltInt64:   Result := @lpeDecSize4_WithInt64;
+        ltUInt64:  Result := @lpeDecSize4_WithUInt64;
+      end;
+
+    8:
+      case CountType of
+        ltInt8:    Result := @lpeDecSize8_WithInt8;
+        ltUInt8:   Result := @lpeDecSize8_WithUInt8;
+        ltInt16:   Result := @lpeDecSize8_WithInt16;
+        ltUInt16:  Result := @lpeDecSize8_WithUInt16;
+        ltInt32:   Result := @lpeDecSize8_WithInt32;
+        ltUInt32:  Result := @lpeDecSize8_WithUInt32;
+        ltInt64:   Result := @lpeDecSize8_WithInt64;
+        ltUInt64:  Result := @lpeDecSize8_WithUInt64;
       end;
   end;
 
