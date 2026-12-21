@@ -603,7 +603,7 @@ begin
       VarSetLength(PPointer(ALeft.Ptr)^, TLapeType_StaticArray(ARight.VarType).Range.Hi - TLapeType_StaticArray(ARight.VarType).Range.Lo + 1);
       Result := ALeft;
 
-      IndexVar := EvalConst(op_Index, ALeft, FCompiler.getConstant(0), [lefAssigning]);
+      IndexVar := EvalConst(op_Index, ALeft, FCompiler.getConstant(0), []);
       try
         IndexVar.VarType := ARight.VarType;
         IndexVar.VarType.EvalConst(op_Assign, IndexVar, ARight, []);
@@ -619,7 +619,7 @@ begin
     IndexVar := FCompiler.getConstant(Length(PCodeArray(Result.Ptr)^));
     VarSetLength(PPointer(Result.Ptr)^, IndexVar.AsInteger + 1);
 
-    IndexVar := EvalConst(op_Index, Result, IndexVar, [lefAssigning]);
+    IndexVar := EvalConst(op_Index, Result, IndexVar, []);
     try
       PType.EvalConst(op_Assign, IndexVar, ARight, []);
     finally
@@ -1355,7 +1355,7 @@ begin
 
   if (op = op_Index) and (Right <> nil) then
   begin
-    if (lefAssigning in Flags) then
+    if Left.Writeable then
       VarUnique(PPointer(Left.Ptr)^);
 
     if (Right <> nil) and Right.HasType() and Right.VarType.IsOrdinal() then
@@ -1378,7 +1378,21 @@ begin
   Assert(FCompiler <> nil);
   Assert(Left.VarType is TLapeType_Pointer);
 
-  if (op = op_Index) and (lefAssigning in Flags) then
+  // s[i] range checked, made unique when writeable (a WideString never needs it), and indexed by one eval proc
+  if (op = op_Index) and (BaseType in [ltAnsiString, ltUnicodeString, ltWideString]) and HasType() and
+     Right.HasType() and Right.VarType.IsOrdinal() and (Right.VarType.BaseIntType in LapeIntegerTypes) then
+  begin
+    CheckConstIndex(Left, Right);
+    Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
+    Result := _ResVar.New(FCompiler.getTempVar(FCompiler.getPointerType(FPType, PConst)));
+    FCompiler.Emitter._Eval(getEvalProc_StringIndex(BaseType, Left.Writeable and (BaseType <> ltWideString), Right.VarType.BaseType), Result, Left, Right, Pos);
+    Result.VarPos.MemPos := mpPVar;
+    Result.VarType := FPType;
+    Result.CopyFlags(Left);
+    Exit;
+  end;
+
+  if (op = op_Index) and Left.Writeable then
     VarUnique(Left, Pos);
   Result := inherited;
   if (op = op_Index) and HasType() then

@@ -231,7 +231,6 @@ type
     FOperatorType: EOperator;
     FLeft: TLapeTree_Base;
     FRight: TLapeTree_ExprBase;
-    FAssigning: TInitBool;
     FInvoking: TInitBool;
     FOverloadOp: Boolean;
 
@@ -249,7 +248,6 @@ type
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; override;
     function setExpectedType(ExpectType: TLapeType): TLapeTree_Base; override;
 
-    function isAssigning: Boolean; virtual;
     function isInvoking: Boolean; virtual;
     function isConstant: Boolean; override;
 
@@ -1232,7 +1230,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
         else if (FValues[i] is TLapeTree_ExprBase) then
         try
           try
-            FieldVar := FType.EvalConst(op_Index, Result, Counter, [lefAssigning]);
+            FieldVar := FType.EvalConst(op_Index, Result, Counter, []);
             FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate(), []);
           except on E: lpException do
             LapeException(lpString(E.Message), FValues[i].DocPos);
@@ -1247,7 +1245,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
           for ii := TLapeTree_Range(FValues[i]).Lo.Evaluate().AsInteger to TLapeTree_Range(FValues[i]).Hi.Evaluate().AsInteger do
           try
             try
-              FieldVar := FType.EvalConst(op_Index, Result, Counter, [lefAssigning]);
+              FieldVar := FType.EvalConst(op_Index, Result, Counter, []);
               FieldVar.VarType.EvalConst(op_Assign, FieldVar, tmpVar, []);
             except on E: lpException do
               LapeException(lpString(E.Message), FValues[i].DocPos);
@@ -1288,7 +1286,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
       try
         tmpVar := FCompiler.getConstant(TLapeType_Record(FType).FieldMap.Key[i], ltString);
         try
-          FieldVar := FType.EvalConst(op_Dot, Result, tmpVar, [lefAssigning]);
+          FieldVar := FType.EvalConst(op_Dot, Result, tmpVar, []);
           FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate(), []);
         except on E: lpException do
           LapeException(lpString(E.Message), FValues[i].DocPos);
@@ -2180,7 +2178,7 @@ var
     Slot := Args;
     Slot.VarType := Param.VarType;
     Slot.IncOffset(ArgPos);
-    Param.VarType.Eval(op_Assign, Slot, AVar, [lefAssigningParam], Self.DocPos);
+    Param.VarType.Eval(op_Assign, Slot, AVar, [], Self.DocPos);
     Inc(ArgPos, Param.VarType.Size);
   end;
 
@@ -2194,7 +2192,7 @@ var
     Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
     Temp.setConstant(False);
 
-    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, [lefAssigningParam], Self.DocPos);
+    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, [], Self.DocPos);
 
     SetLength(Temps, Length(Temps) + 1);
     Temps[High(Temps)] := ParamVar;
@@ -2274,7 +2272,7 @@ var
 
       SelfCopy := _ResVar.New(FCompiler.getTempVar(TLapeType_MethodOfType(Header).ObjectType));
       SelfCopy.VarType.Eval(op_Assign, SelfCopy,
-        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, [], SelfPos), [lefAssigning], SelfPos);
+        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, [], SelfPos), [], SelfPos);
       AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, [], SelfPos), IdentExpr.DocPos, False);
     end
     else
@@ -2580,7 +2578,6 @@ end;
 procedure TLapeTree_Operator.ClearCache;
 begin
   FRestructure := bUnknown;
-  FAssigning := bUnknown;
   FInvoking := bUnknown;
   inherited;
 end;
@@ -2627,29 +2624,6 @@ begin
     if (not isEmpty(Right)) then
       FRight := FRight.setExpectedType(ExpectType) as TLapeTree_ExprBase;
   end;
-end;
-
-function TLapeTree_Operator.isAssigning: Boolean;
-begin
-  if (FAssigning = bUnknown) then
-  begin
-    Result := (not isEmpty(FParent)) and (FParent is TLapeTree_Operator) and (
-      (
-        (TLapeTree_Operator(FParent).FLeft = Self) and
-        (TLapeTree_Operator(FParent).OperatorType in AssignOperators)
-      ) or (
-        (TLapeTree_Operator(FParent).FLeft <> Self) and
-        TLapeTree_Operator(FParent).isAssigning()
-      )
-    );
-
-    if Result then
-      FAssigning := bTrue
-    else
-      FAssigning := bFalse;
-  end;
-
-  Result := (FAssigning = bTrue);
 end;
 
 function TLapeTree_Operator.isInvoking: Boolean;
@@ -2706,8 +2680,6 @@ begin
   Result := [];
   if (lcoConstAddress in FCompilerOptions) then
     Include(Result, lefConstAddress);
-  if isAssigning() then
-    Include(Result, lefAssigning);
   if isInvoking() then
     Include(Result, lefInvoking);
 end;

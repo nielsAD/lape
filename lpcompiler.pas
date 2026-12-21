@@ -580,7 +580,7 @@ begin
   if (Sender = nil) or (Length(AParams) <> 3) or (not (AParams[0] is TLapeType_DynArray)) then
     Exit;
 
-  Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1], AParams[2]], [lptNormal, lptOut, lptOut], [TLapeGlobalVar(nil), TLapeGlobalVar(nil), TLapeGlobalVar(nil)], getBaseType(ltInt32))) as TLapeType_Method;
+  Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1], AParams[2]], [lptVar, lptOut, lptOut], [TLapeGlobalVar(nil), TLapeGlobalVar(nil), TLapeGlobalVar(nil)], getBaseType(ltInt32))) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayRange',
     'begin                                    ' + LineEnding +
     '  Result := Length(Param0);              ' + LineEnding +
@@ -1310,6 +1310,11 @@ begin
   addGlobalFunc('procedure _AStr_SetLen(var s: AnsiString; l: SizeInt);', @_LapeAStr_SetLen);
   addGlobalFunc('procedure _WStr_SetLen(var s: WideString; l: SizeInt);', @_LapeWStr_SetLen);
   addGlobalFunc('procedure _UStr_SetLen(var s: UnicodeString; l: SizeInt);', @_LapeUStr_SetLen);
+  addGlobalFunc('function _AStr_Length(constref s: AnsiString): SizeInt;', @_LapeAStr_Length);
+  addGlobalFunc('function _WStr_Length(constref s: WideString): SizeInt;', @_LapeWStr_Length);
+  addGlobalFunc('function _UStr_Length(constref s: UnicodeString): SizeInt;', @_LapeUStr_Length);
+  addGlobalFunc('function _ArrayLength(constref a): SizeInt;', @_LapeArrayLength);
+  addGlobalFunc('function _ArrayHigh(constref a): SizeInt;', @_LapeArrayHigh);
 
   addGlobalFunc('procedure _SStr_Copy(s: ShortString; Start: UInt8 = 1; Count: UInt8 = High(UInt8); out Result: AnsiString);', @_LapeSStr_Copy);
   addGlobalFunc('procedure _AStr_Copy(s: AnsiString; Start: SizeInt = 1; Count: SizeInt = High(SizeInt); out Result: AnsiString);', @_LapeAStr_Copy);

@@ -419,7 +419,7 @@ begin
       for ValueInt := FRange.Lo to FRange.Hi do
       try
         Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter, []);
-        Element.VarType.EvalConst(op_Assign, Element, Value, [lefAssigning]);
+        Element.VarType.EvalConst(op_Assign, Element, Value, []);
 
         Inc(CounterVar);
       finally
@@ -590,7 +590,7 @@ begin
           end;
 
           Element := FAsArray.VarType.EvalConst(op_Index, FAsArray, Counter, []);
-          Element.VarType.EvalConst(op_Assign, Element, Value, [lefAssigning]);
+          Element.VarType.EvalConst(op_Assign, Element, Value, []);
 
           Inc(CounterVar);
         finally

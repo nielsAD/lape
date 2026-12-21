@@ -153,7 +153,7 @@ begin
   Field := TLapeGlobalVar.Create(FieldType);
   Field.Name := AName;
   if (FieldValue <> nil) then
-    FieldType.EvalConst(op_Assign, Field, FieldValue, [lefAssigning]);
+    FieldType.EvalConst(op_Assign, Field, FieldValue, []);
   Field.isConstant := True;
 
   addSubDeclaration(Field);

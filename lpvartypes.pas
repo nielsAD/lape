@@ -203,7 +203,7 @@ type
     property AsInteger: Int64 read getAsInt;
   end;
 
-  ELapeEvalFlag = (lefAssigning, lefAssigningParam, lefInvoking, lefConstAddress);
+  ELapeEvalFlag = (lefInvoking, lefConstAddress);
   ELapeEvalFlags = set of ELapeEvalFlag;
 
   TLapeType = class(TLapeManagingDeclaration)

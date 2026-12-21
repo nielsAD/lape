@@ -20,45 +20,17 @@ const
   LapeIncDecEvalSizes = [1, 2, 4, 8];
   LapeDynArrayIndexEvalSizes = [1, 2, 4, 8, 12, 16, 24, 32];
 
-function getEvalProc_StringLength: TLapeEvalProc;
-function getEvalProc_StringHigh: TLapeEvalProc;
-function getEvalProc_DynArrayLength: TLapeEvalProc;
-function getEvalProc_DynArrayHigh: TLapeEvalProc;
-
 function getEvalProc_DynArrayRangeCheck(IndexType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_PointerIndex(Size: Integer; IndexType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_DynArrayIndex(Size: Integer; IndexType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_RangeCheck(IndexType: ELapeBaseType): TLapeEvalProc;
+function getEvalProc_StringIndex(StringType: ELapeBaseType; Unique: Boolean; IndexType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_Inc(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
 function getEvalProc_Dec(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc;
 
 implementation
 
 // Note: in dynarray headers FPC stores high and Delphi stores length
-
-procedure lpeStringLength(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-begin
-  if (PPointer(Left)^ = nil) then
-    PSizeInt(Dest)^ := 0
-  else
-    PSizeInt(Dest)^ := {$IFDEF FPC}PSizeInt{$ELSE}PInteger{$ENDIF}(PPointer(Left)^)[-1]; // Delphi's string length is an Integer
-end;
-
-procedure lpeDynArrayLength(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-begin
-  if (PPointer(Left)^ = nil) then
-    PSizeInt(Dest)^ := 0
-  else
-    PSizeInt(Dest)^ := PSizeInt(PPointer(Left)^)[-1] {$IFDEF FPC}+1{$ENDIF};
-end;
-
-procedure lpeDynArrayHigh(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
-begin
-  if (PPointer(Left)^ = nil) then
-    PSizeInt(Dest)^ := -1
-  else
-    PSizeInt(Dest)^ := PSizeInt(PPointer(Left)^)[-1] {$IFDEF DELPHI}-1{$ENDIF};
-end;
 
 procedure lpeDynArrayRangeCheck_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
@@ -1362,26 +1334,6 @@ begin
     LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Left)^), PSizeInt(Dest)^, PSizeInt(Right)^]);
 end;
 
-function getEvalProc_StringLength: TLapeEvalProc;
-begin
-  Result := @lpeStringLength;
-end;
-
-function getEvalProc_StringHigh: TLapeEvalProc; // Same as Length for a string
-begin
-  Result := @lpeStringLength;
-end;
-
-function getEvalProc_DynArrayLength: TLapeEvalProc;
-begin
-  Result := @lpeDynArrayLength;
-end;
-
-function getEvalProc_DynArrayHigh: TLapeEvalProc;
-begin
-  Result := @lpeDynArrayHigh;
-end;
-
 function getEvalProc_DynArrayRangeCheck(IndexType: ELapeBaseType): TLapeEvalProc;
 begin
   case IndexType of
@@ -1586,6 +1538,305 @@ begin
 end;
 
 
+// string index: Left is the string and Right the index, the Unique ones make the string unique first.
+// A WideString is never shared, so it has no Unique ones.
+
+procedure lpeAnsiStringIndex_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt8(Right)^) < 1) or (SizeInt(PInt8(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt8(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt8(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt8(Right)^) < 1) or (SizeInt(PUInt8(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt8(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt8(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt16(Right)^) < 1) or (SizeInt(PInt16(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt16(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt16(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt16(Right)^) < 1) or (SizeInt(PUInt16(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt16(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt16(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt32(Right)^) < 1) or (SizeInt(PInt32(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt32(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt32(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt32(Right)^) < 1) or (SizeInt(PUInt32(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt32(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt32(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt64(Right)^) < 1) or (SizeInt(PInt64(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt64(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt64(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringIndex_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt64(Right)^) < 1) or (SizeInt(PUInt64(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Right)^), 1, Length(PAnsiString(Left)^)]);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt64(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt8(Right)^) < 1) or (SizeInt(PInt8(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt8(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt8(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt8(Right)^) < 1) or (SizeInt(PUInt8(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt8(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt8(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt16(Right)^) < 1) or (SizeInt(PInt16(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt16(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt16(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt16(Right)^) < 1) or (SizeInt(PUInt16(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt16(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt16(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt32(Right)^) < 1) or (SizeInt(PInt32(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt32(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt32(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt32(Right)^) < 1) or (SizeInt(PUInt32(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt32(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt32(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt64(Right)^) < 1) or (SizeInt(PInt64(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt64(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PInt64(Right)^) - 1);
+end;
+
+procedure lpeAnsiStringUniqueIndex_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt64(Right)^) < 1) or (SizeInt(PUInt64(Right)^) > Length(PAnsiString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Right)^), 1, Length(PAnsiString(Left)^)]);
+  UniqueString(PAnsiString(Left)^);
+  PPointer(Dest)^ := PAnsiChar(PPointer(Left)^) + (SizeInt(PUInt64(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt8(Right)^) < 1) or (SizeInt(PInt8(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt8(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt8(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt8(Right)^) < 1) or (SizeInt(PUInt8(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt8(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt8(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt16(Right)^) < 1) or (SizeInt(PInt16(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt16(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt16(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt16(Right)^) < 1) or (SizeInt(PUInt16(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt16(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt16(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt32(Right)^) < 1) or (SizeInt(PInt32(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt32(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt32(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt32(Right)^) < 1) or (SizeInt(PUInt32(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt32(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt32(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt64(Right)^) < 1) or (SizeInt(PInt64(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt64(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt64(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringIndex_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt64(Right)^) < 1) or (SizeInt(PUInt64(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt64(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt8(Right)^) < 1) or (SizeInt(PInt8(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt8(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt8(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt8(Right)^) < 1) or (SizeInt(PUInt8(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt8(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt8(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt16(Right)^) < 1) or (SizeInt(PInt16(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt16(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt16(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt16(Right)^) < 1) or (SizeInt(PUInt16(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt16(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt16(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt32(Right)^) < 1) or (SizeInt(PInt32(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt32(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt32(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt32(Right)^) < 1) or (SizeInt(PUInt32(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt32(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt32(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt64(Right)^) < 1) or (SizeInt(PInt64(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt64(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt64(Right)^) - 1);
+end;
+
+procedure lpeUnicodeStringUniqueIndex_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt64(Right)^) < 1) or (SizeInt(PUInt64(Right)^) > Length(PUnicodeString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Right)^), 1, Length(PUnicodeString(Left)^)]);
+  UniqueString(PUnicodeString(Left)^);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt64(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt8(Right)^) < 1) or (SizeInt(PInt8(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt8(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt8(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithUInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt8(Right)^) < 1) or (SizeInt(PUInt8(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt8(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt8(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt16(Right)^) < 1) or (SizeInt(PInt16(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt16(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt16(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithUInt16(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt16(Right)^) < 1) or (SizeInt(PUInt16(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt16(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt16(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt32(Right)^) < 1) or (SizeInt(PInt32(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt32(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt32(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithUInt32(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt32(Right)^) < 1) or (SizeInt(PUInt32(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt32(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt32(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PInt64(Right)^) < 1) or (SizeInt(PInt64(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PInt64(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PInt64(Right)^) - 1);
+end;
+
+procedure lpeWideStringIndex_WithUInt64(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
+begin
+  if (SizeInt(PUInt64(Right)^) < 1) or (SizeInt(PUInt64(Right)^) > Length(PWideString(Left)^)) then
+    LapeExceptionFmt(lpeIndexOutOfRange, [SizeInt(PUInt64(Right)^), 1, Length(PWideString(Left)^)]);
+  PPointer(Dest)^ := PWideChar(PPointer(Left)^) + (SizeInt(PUInt64(Right)^) - 1);
+end;
+
 function getEvalProc_DynArrayIndex(Size: Integer; IndexType: ELapeBaseType): TLapeEvalProc;
 begin
   Result := nil;
@@ -1709,5 +1960,70 @@ begin
   end;
 end;
 
-end.
+function getEvalProc_StringIndex(StringType: ELapeBaseType; Unique: Boolean; IndexType: ELapeBaseType): TLapeEvalProc;
+begin
+  Result := nil;
+  case StringType of
+    ltAnsiString:
+      if Unique then
+        case IndexType of
+          ltInt8:    Result := @lpeAnsiStringUniqueIndex_WithInt8;
+          ltUInt8:   Result := @lpeAnsiStringUniqueIndex_WithUInt8;
+          ltInt16:   Result := @lpeAnsiStringUniqueIndex_WithInt16;
+          ltUInt16:  Result := @lpeAnsiStringUniqueIndex_WithUInt16;
+          ltInt32:   Result := @lpeAnsiStringUniqueIndex_WithInt32;
+          ltUInt32:  Result := @lpeAnsiStringUniqueIndex_WithUInt32;
+          ltInt64:   Result := @lpeAnsiStringUniqueIndex_WithInt64;
+          ltUInt64:  Result := @lpeAnsiStringUniqueIndex_WithUInt64;
+        end
+      else
+        case IndexType of
+          ltInt8:    Result := @lpeAnsiStringIndex_WithInt8;
+          ltUInt8:   Result := @lpeAnsiStringIndex_WithUInt8;
+          ltInt16:   Result := @lpeAnsiStringIndex_WithInt16;
+          ltUInt16:  Result := @lpeAnsiStringIndex_WithUInt16;
+          ltInt32:   Result := @lpeAnsiStringIndex_WithInt32;
+          ltUInt32:  Result := @lpeAnsiStringIndex_WithUInt32;
+          ltInt64:   Result := @lpeAnsiStringIndex_WithInt64;
+          ltUInt64:  Result := @lpeAnsiStringIndex_WithUInt64;
+        end;
+    ltUnicodeString:
+      if Unique then
+        case IndexType of
+          ltInt8:    Result := @lpeUnicodeStringUniqueIndex_WithInt8;
+          ltUInt8:   Result := @lpeUnicodeStringUniqueIndex_WithUInt8;
+          ltInt16:   Result := @lpeUnicodeStringUniqueIndex_WithInt16;
+          ltUInt16:  Result := @lpeUnicodeStringUniqueIndex_WithUInt16;
+          ltInt32:   Result := @lpeUnicodeStringUniqueIndex_WithInt32;
+          ltUInt32:  Result := @lpeUnicodeStringUniqueIndex_WithUInt32;
+          ltInt64:   Result := @lpeUnicodeStringUniqueIndex_WithInt64;
+          ltUInt64:  Result := @lpeUnicodeStringUniqueIndex_WithUInt64;
+        end
+      else
+        case IndexType of
+          ltInt8:    Result := @lpeUnicodeStringIndex_WithInt8;
+          ltUInt8:   Result := @lpeUnicodeStringIndex_WithUInt8;
+          ltInt16:   Result := @lpeUnicodeStringIndex_WithInt16;
+          ltUInt16:  Result := @lpeUnicodeStringIndex_WithUInt16;
+          ltInt32:   Result := @lpeUnicodeStringIndex_WithInt32;
+          ltUInt32:  Result := @lpeUnicodeStringIndex_WithUInt32;
+          ltInt64:   Result := @lpeUnicodeStringIndex_WithInt64;
+          ltUInt64:  Result := @lpeUnicodeStringIndex_WithUInt64;
+        end;
+    ltWideString:
+      case IndexType of
+        ltInt8:    Result := @lpeWideStringIndex_WithInt8;
+        ltUInt8:   Result := @lpeWideStringIndex_WithUInt8;
+        ltInt16:   Result := @lpeWideStringIndex_WithInt16;
+        ltUInt16:  Result := @lpeWideStringIndex_WithUInt16;
+        ltInt32:   Result := @lpeWideStringIndex_WithInt32;
+        ltUInt32:  Result := @lpeWideStringIndex_WithUInt32;
+        ltInt64:   Result := @lpeWideStringIndex_WithInt64;
+        ltUInt64:  Result := @lpeWideStringIndex_WithUInt64;
+      end;
+  end;
+  if (Result = nil) then
+    LapeException(lpeImpossible);
+end;
 
+end.

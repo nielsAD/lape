@@ -102,15 +102,17 @@ begin
   end;
 
   // The ones lpeval_extra gives, which getEvalProc doesn't
-  AddProc(getEvalProc_StringLength(), 'Length(String)');
-  AddProc(getEvalProc_DynArrayLength(), 'Length(DynArray)');
-  AddProc(getEvalProc_DynArrayHigh(), 'High(DynArray)');
   for t1 := Low(LapeIntegerTypeRange) to High(LapeIntegerTypeRange) do
   begin
     AddProc(getEvalProc_DynArrayRangeCheck(t1), 'RangeCheck(DynArray, ' + string(LapeTypeToString(t1)) + ')');
     for Size in LapePointerIndexEvalSizes do
       AddProc(getEvalProc_PointerIndex(Size, t1), 'Pointer + ' + IntToStr(Size) + '*' + string(LapeTypeToString(t1)));
     AddProc(getEvalProc_RangeCheck(t1), 'RangeCheck(Low, ' + string(LapeTypeToString(t1)) + ', High)');
+    AddProc(getEvalProc_StringIndex(ltAnsiString, False, t1), 'AnsiString[' + string(LapeTypeToString(t1)) + ']');
+    AddProc(getEvalProc_StringIndex(ltAnsiString, True, t1), 'Unique AnsiString[' + string(LapeTypeToString(t1)) + ']');
+    AddProc(getEvalProc_StringIndex(ltUnicodeString, False, t1), 'UnicodeString[' + string(LapeTypeToString(t1)) + ']');
+    AddProc(getEvalProc_StringIndex(ltUnicodeString, True, t1), 'Unique UnicodeString[' + string(LapeTypeToString(t1)) + ']');
+    AddProc(getEvalProc_StringIndex(ltWideString, False, t1), 'WideString[' + string(LapeTypeToString(t1)) + ']');
     for Size in LapeDynArrayIndexEvalSizes do
       AddProc(getEvalProc_DynArrayIndex(Size, t1), 'DynArray[' + IntToStr(Size) + '*' + string(LapeTypeToString(t1)) + ']');
     for Size in LapeIncDecEvalSizes do

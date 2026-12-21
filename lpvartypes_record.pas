@@ -206,7 +206,7 @@ begin
   Field := TLapeGlobalVar.Create(FieldType);
   Field.Name := AName;
   if (FieldValue <> nil) then
-    FieldType.EvalConst(op_Assign, Field, FieldValue, [lefAssigning]);
+    FieldType.EvalConst(op_Assign, Field, FieldValue, []);
   Field.isConstant := True;
 
   addSubDeclaration(Field);
@@ -435,7 +435,7 @@ begin
         LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
         RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
 
-        LeftVar := Eval(op_Dot, Left, LeftFieldName, [lefAssigning], Pos);
+        LeftVar := Eval(op_Dot, Left, LeftFieldName, [], Pos);
         RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, [], Pos);
         LeftVar.VarType.Eval(op_Assign, LeftVar, RightVar, [], Pos);
 

@@ -1513,14 +1513,26 @@ begin
     Result := Param;
     Result.VarType := FCompiler.getBaseType(ltUInt8);
   end else
+  if (Param.VarType.BaseType in LapeStringTypes) then
   begin
-    Result := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
+    // A string's High is its Length
+    with TLapeTree_InternalMethod_Length.Create(Self) do
+    try
+      addParam(TLapeTree_ResVar.Create(Param, Self));
+      Result := Compile();
+    finally
+      Free();
+    end;
+  end else
+  begin
+    with TLapeTree_Invoke.Create('_ArrayHigh', Self) do
+    try
+      addParam(TLapeTree_ResVar.Create(Param, Self));
+      Result := Compile();
+    finally
+      Free();
+    end;
     Result.isConstant := True;
-
-    if (Param.VarType.BaseType in LapeStringTypes) then
-      FCompiler.Emitter._Eval(getEvalProc_StringHigh(), Result, Param, Param, Self.DocPos)
-    else
-      FCompiler.Emitter._Eval(getEvalProc_DynArrayHigh(), Result, Param, Param, Self.DocPos);
   end;
 end;
 
@@ -1604,6 +1616,7 @@ end;
 function TLapeTree_InternalMethod_Length.Compile: TResVar;
 var
   Param: TResVar;
+  LengthFunc: lpString;
 begin
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
@@ -1634,13 +1647,21 @@ begin
 
      ltDynArray, ltAnsiString, ltWideString, ltUnicodeString:
       begin
-        Result := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-        Result.isConstant := True;
+        case Param.VarType.BaseType of
+          ltAnsiString:    LengthFunc := '_AStr_Length';
+          ltWideString:    LengthFunc := '_WStr_Length';
+          ltUnicodeString: LengthFunc := '_UStr_Length';
+          else             LengthFunc := '_ArrayLength';
+        end;
 
-        if (Param.VarType.BaseType in LapeStringTypes) then
-          FCompiler.Emitter._Eval(getEvalProc_StringLength(), Result, Param, Param, Self.DocPos)
-        else
-          FCompiler.Emitter._Eval(getEvalProc_DynArrayLength(), Result, Param, Param, Self.DocPos);
+        with TLapeTree_Invoke.Create(LengthFunc, Self) do
+        try
+          addParam(TLapeTree_ResVar.Create(Param, Self));
+          Result := Compile();
+        finally
+          Free();
+        end;
+        Result.isConstant := True;
       end;
 
      else
