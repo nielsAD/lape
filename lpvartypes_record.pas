@@ -419,11 +419,7 @@ begin
       else
       begin
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
-        FCompiler.setArg(tmpVar, 0, Right, True, Self.DocPos);
-        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Self.DocPos);
-        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Self.DocPos);
-        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Self.DocPos);
+        FCompiler.CallImported(_ResVar.New(FCompiler['!move']), NullResVar, [Right, Left, RightVar], NullResVar, Self.DocPos);
         Result := Left;
         Result.VarType := Self;
       end;
@@ -457,14 +453,8 @@ begin
         Assert(op in [op_cmp_Equal, op_cmp_NotEqual]);
 
         RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
-        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
-        FCompiler.setArg(tmpVar, 0, Left, True, Self.DocPos);
-        FCompiler.setArg(tmpVar, SizeOf(Pointer), Right, True, Self.DocPos);
-        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), RightVar, True, Self.DocPos);
-
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
-
-        FCompiler.Emitter._CallImportedFunc(_ResVar.New(FCompiler['!cmp']), Result, SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Self.DocPos);
+        FCompiler.CallImported(_ResVar.New(FCompiler['!cmp']), NullResVar, [Left, Right, RightVar], Result, Self.DocPos);
         if (op = op_cmp_NotEqual) then
           FCompiler.Emitter._Eval(getEvalProc(op_NOT, ltBoolean, ltUnknown), Result, Result, NullResVar, Self.DocPos);
       end;

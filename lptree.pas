@@ -2149,83 +2149,17 @@ var
   IdentExpr: TLapeTree_ExprBase;
   IdentVar: TResVar;
   Header: TLapeType_Method;
-  Args: TResVar;
-  ArgsOffset, ArgPos: Integer;
-  ParamVars: TResVarArray;
-  SelfCopy: TResVar;
-  Temps: TResVarArray;
-  i: Integer;
-
-  procedure AddArg(AVar: TResVar; DocPos: TDocPos; Addr: Boolean = True);
-  begin
-    if (AVar.VarPos.MemPos = NullResVar.VarPos.MemPos) or ((AVar.VarType = nil) and (not Addr)) then
-      LapeException(lpeImpossible, DocPos);
-
-    FCompiler.setArg(Args, ArgPos, AVar, Addr, DocPos);
-    Inc(ArgPos, SizeOf(Pointer));
-  end;
-
-  // Writes the next argument of a script method by value: AVar assigned to it as Param's type. The block starts
-  // zeroed, as a managed assignment needs, and the callee releases it.
-  procedure AddValueArg(AVar: TResVar; Param: TLapeParameter);
-  var
-    Slot: TResVar;
-  begin
-    Slot := Args;
-    Slot.VarType := Param.VarType;
-    Slot.IncOffset(ArgPos);
-    Param.VarType.Eval(op_Assign, Slot, AVar, Self.DocPos);
-    Inc(ArgPos, Param.VarType.Size);
-  end;
-
-  procedure AssignToTemp(var ParamVar: TResVar; Param: TLapeParameter);
-  var
-    Temp: TResVar;
-  begin
-    Temp := NullResVar;
-    Temp.VarType := Param.VarType;
-    Temp.VarPos.MemPos := mpVar;
-    Temp.VarPos.LocalVar := FCompiler.getTempVar(Param.VarType);
-    Temp.setConstant(False);
-
-    ParamVar := Param.VarType.Eval(op_Assign, Temp, ParamVar, Self.DocPos);
-
-    SetLength(Temps, Length(Temps) + 1);
-    Temps[High(Temps)] := ParamVar;
-  end;
 
   procedure CheckCall;
-  var
-    i: Integer;
-    Param: TLapeParameter;
   begin
-    if (FParams.Count > Header.Params.Count) then
+    if (FParams.Count > Header.Params.Count - Header.ImplicitParams) then
       if (FParams.Count > 0) then
-        LapeException(lpeTooMuchParameters, FParams[Header.Params.Count].DocPos)
+        LapeException(lpeTooMuchParameters, FParams[Header.Params.Count - Header.ImplicitParams].DocPos)
       else
         LapeException(lpeTooMuchParameters, Self.DocPos);
 
     if (Header is TLapeType_MethodOfType) and (FExpr is TLapeTree_GlobalVar) then
       LapeExceptionFmt(lpeStaticMethodExpected, [GetMethodName(TLapeTree_GlobalVar(FExpr).GlobalVar.VarType)], Expr.DocPos);
-
-    SetLength(ParamVars, Header.Params.Count);
-    for i := 0 to Header.Params.Count - 1 do
-    begin
-      Param := Header.Params[i];
-      ParamVars[i] := NullResVar;
-
-      if (i >= FParams.Count) or isEmpty(FParams[i]) then
-      begin
-        if (Param.Default = nil) then
-          LapeExceptionFmt(lpeNoDefaultForParam, [i + 1 - Header.ImplicitParams], [FParams[i], Self]);
-
-        Param.Default.Used := duTrue;
-        ParamVars[i] := _ResVar.New(Param.Default).InScope(FCompiler.Scope, Self.DocPos);
-        Continue;
-      end;
-
-      FParams[i] := FParams[i].setExpectedType(Param.VarType) as TLapeTree_ExprBase;
-    end;
   end;
 
   procedure CheckArg(Arg: TResVar; Param: TLapeParameter; ArgNode: TLapeTree_ExprBase);
@@ -2234,163 +2168,84 @@ var
       LapeException(lpeCannotInvoke, [ArgNode, Self]);
     if (not (Param.ParType in Lape_ValParams)) and (not Arg.Writeable) then
       LapeException(lpeVariableExpected, [ArgNode, Self]);
-    if (Param.VarType <> nil) and (not Param.VarType.Equals(Arg.VarType)) and
-       ((not (Param.ParType in Lape_ValParams)) or (not Param.VarType.CompatibleWith(Arg.VarType)))
-    then
+    if (Param.VarType <> nil) and (not Param.VarType.Equals(Arg.VarType)) and ((not (Param.ParType in Lape_ValParams)) or (not Param.VarType.CompatibleWith(Arg.VarType))) then
       LapeExceptionFmt(
         lpeVariableOfTypeExpected, [Param.VarType.AsString, Arg.VarType.AsString], [ArgNode, Self],
-        Format(lphExpectedParameters, [GetMethodName(IdentVar.VarType), MethodToString(IdentVar.VarType)])
+        Format(lphExpectedParameters, [GetMethodName(Header), MethodToString(Header)])
       );
   end;
 
-  procedure AddSelf;
+  function GetSelf: TResVar;
   var
-    SelfPtr: TResVar;
-    SelfPos: TDocPos;
+    SelfCopy: TResVar;
   begin
-    if (SelfCopy.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
-    begin
-      SelfPos := IdentExpr.DocPos;
-      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, SelfPos), IdentExpr.DocPos, False);
-      Exit;
-    end;
-
-    // IncOffset moves a global var itself (TLapeGlobalVar.FPtr), not only SelfPtr, so it's moved back below
-    SelfPtr := IdentVar;
-    SelfPtr.VarType := FCompiler.getBaseType(ltPointer);
-    SelfPtr.IncOffset(SizeOf(Pointer));
-
-    if (Header is TLapeType_MethodOfType) and
-       (not (TLapeType_MethodOfType(Header).SelfParam in Lape_ValParams)) and
-       (not IdentVar.Readable) then
-    begin
-      SelfPos := IdentExpr.DocPos;
-
-      SelfCopy := _ResVar.New(FCompiler.getTempVar(TLapeType_MethodOfType(Header).ObjectType));
-      SelfCopy.VarType.Eval(op_Assign, SelfCopy,
-        SelfPtr.VarType.Eval(op_Deref, SelfPtr, NullResVar, SelfPos), SelfPos);
-      AddArg(SelfCopy.VarType.Eval(op_Addr, SelfCopy, NullResVar, SelfPos), IdentExpr.DocPos, False);
-    end
+    Result := IdentVar;
+    Result.VarType := FCompiler.getBaseType(ltPointer);
+    if (Result.VarPos.MemPos = mpGlobal) then
+      Result.VarPos.GlobalVar := TLapeGlobalVar(FCompiler.addManagedDecl(Result.VarType.NewGlobalVarP(Pointer(PtrUInt(IdentVar.VarPos.GlobalVar.Ptr) + SizeOf(Pointer)))))
     else
-      AddArg(SelfPtr, IdentExpr.DocPos, False);
+      Result.IncOffset(SizeOf(Pointer));
 
-    SelfPtr.DecOffset(SizeOf(Pointer));
+    Result := Result.VarType.Eval(op_Deref, Result, NullResVar, IdentExpr.DocPos);
+
+    // A constant Self is copied when the method may change it
+    if (Header is TLapeType_MethodOfType) and (not (TLapeType_MethodOfType(Header).SelfParam in Lape_ValParams)) and (not IdentVar.Readable) then
+    begin
+      SelfCopy := _ResVar.New(FCompiler.getTempVar(TLapeType_MethodOfType(Header).ObjectType));
+      SelfCopy.VarType.Eval(op_Assign, SelfCopy, Result, IdentExpr.DocPos);
+      Result := SelfCopy;
+    end;
   end;
 
-  procedure AddParams(var Vars: TResVarArray; IsScriptMethod: Boolean);
+  // Each param's argument, or its default
+  // A nested method's implicit params (outer methods variables) come first
+  function GetParams: TResVarArray;
   var
-    i: Integer;
+    i, Arg: Integer;
     Param: TLapeParameter;
   begin
+    SetLength(Result, Header.Params.Count);
     for i := 0 to Header.Params.Count - 1 do
     begin
       Param := Header.Params[i];
-      if (Vars[i].VarPos.MemPos = NullResVar.VarPos.MemPos) then
-        Vars[i] := FParams[i].Compile();
-      CheckArg(Vars[i], Param, FParams[i]);
-
-      if IsScriptMethod and (Param.VarType <> nil) and (not (Param.ParType in Lape_RefParams)) then
+      Arg := i - Header.ImplicitParams;
+      if (Arg < 0) or isEmpty(FParams[Arg]) then
       begin
-        AddValueArg(Vars[i], Param);
-        Continue;
+        if (Param.Default = nil) then
+          LapeExceptionFmt(lpeNoDefaultForParam, [Arg + 1], [FParams[Arg], Self]);
+
+        Param.Default.Used := duTrue;
+        Result[i] := _ResVar.New(Param.Default).InScope(FCompiler.Scope, Self.DocPos);
+      end else
+      begin
+        FParams[Arg] := FParams[Arg].setExpectedType(Param.VarType) as TLapeTree_ExprBase;
+        Result[i] := FParams[Arg].Compile();
       end;
 
-      if (Param.VarType <> nil) and (not Param.VarType.Equals(Vars[i].VarType)) then
-        AssignToTemp(Vars[i], Param);
-      AddArg(Vars[i], Self.DocPos);
+      CheckArg(Result[i], Param, FParams[Arg]);
     end;
   end;
 
-  function CallScriptMethod: TResVar;
+  function GetResult: TResVar;
   begin
     Result := NullResVar;
-
-    if (Header.Res <> nil) then
-    begin
-      Result := ResultVar;
-      if (Result.VarPos.MemPos = NullResVar.VarPos.MemPos) then
-      begin
-        Result := _ResVar.New(FCompiler.getTempVar(Header.Res));
-        FCompiler.VarToDefault(Result, Self.DocPos);
-      end;
-
-      Result.isConstant := True;
-      AddArg(Result, Self.DocPos);
-    end;
-
-    FCompiler.Emitter._CallScript(IdentVar, Header.ParamSize, ArgsOffset, Self.DocPos);
-  end;
-
-  // An imported method gets the block as its PParamArray, and a function's Result apart: a new temporary, unless the
-  // call was given one (ResultVar). DoPointerToMethod gives it the script branch's.
-  function CallImportedMethod: TResVar;
-  begin
-    Result := NullResVar;
-
     if (Header.Res = nil) then
-    begin
-      FCompiler.Emitter._CallImportedProc(IdentVar, ArgPos, ArgsOffset, Self.DocPos);
       Exit;
-    end;
 
     Result := ResultVar;
     if (Result.VarPos.MemPos = NullResVar.VarPos.MemPos) then
     begin
       Result := _ResVar.New(FCompiler.getTempVar(Header.Res));
       FCompiler.VarToDefault(Result, Self.DocPos);
-      Result.isConstant := True;
     end;
-
-    FCompiler.Emitter._CallImportedFunc(IdentVar, Result, ArgPos, ArgsOffset, Self.DocPos);
+    Result.isConstant := True;
   end;
 
-  function DoMethod(var Vars: TResVarArray; IsScriptMethod: Boolean): TResVar;
-  var
-    i, Size: Integer;
-  begin
-    Assert(Length(Vars) = Header.Params.Count);
-
-    if IsScriptMethod then
-      Size := Header.ParamSize
-    else
-    begin
-      // A pointer to each param, and to Self. An imported function's Result is passed apart.
-      Size := Header.Params.Count * SizeOf(Pointer);
-      if (Header is TLapeType_MethodOfObject) then
-        Size := Size + SizeOf(Pointer);
-    end;
-
-    // A call without arguments has no block
-    Args := NullResVar;
-    ArgsOffset := 0;
-    if (Size > 0) then
-    begin
-      Args := FCompiler.getArgsBlock(Size);
-      ArgsOffset := Args.VarPos.LocalVar.Offset;
-    end;
-    ArgPos := 0;
-
-    if (Header is TLapeType_MethodOfObject) then
-      AddSelf();
-    Temps := nil;
-    AddParams(Vars, IsScriptMethod);
-    if IsScriptMethod then
-      Result := CallScriptMethod()
-    else
-      Result := CallImportedMethod();
-    Assert(ArgPos = Size);
-
-    for i := 0 to High(Temps) do
-      if Temps[i].VarType.NeedFinalization then
-        FCompiler.FinalizeVar(Temps[i], Self.DocPos);
-    Temps := nil;
-  end;
-
-  function DoPointerToMethod: TResVar;
+  // for callbacks, which could hold either
+  procedure CallEither(SelfArg: TResVar; const Args: TResVarArray; Res: TResVar);
   var
     IfJump, ElseJump: Integer;
-    IsScriptMethod, OldResultVar, ScriptResult: TResVar;
-    ScriptParamVars: TResVarArray;
+    IsScriptMethod: TResVar;
   begin
     with TLapeTree_InternalMethod_IsScriptMethod.Create(Self) do
     try
@@ -2401,24 +2256,18 @@ var
     end;
 
     IfJump := FCompiler.Emitter._JmpRIfNot(0, IsScriptMethod, DocPos);
-
-    ScriptParamVars := Copy(ParamVars);
-    ScriptResult := DoMethod(ScriptParamVars, True);
-    OldResultVar := ResultVar;
-    ResultVar := ScriptResult;
-
+    FCompiler.CallScript(IdentVar, SelfArg, Args, Res, DocPos);
     ElseJump := FCompiler.Emitter._JmpR(0, DocPos);
     FCompiler.Emitter.PatchJmp(IfJump, FCompiler.Emitter.CodeLen);
-    Result := DoMethod(ParamVars, False);
+    FCompiler.CallImported(IdentVar, SelfArg, Args, Res, DocPos);
     FCompiler.Emitter.PatchJmp(ElseJump, FCompiler.Emitter.CodeLen);
-    ResultVar := OldResultVar;
-
-    Assert(Result.VarPos.MemPos = ScriptResult.VarPos.MemPos);
   end;
 
+var
+  SelfArg: TResVar;
+  ParamVars: TResVarArray;
 begin
   Result := NullResVar;
-  SelfCopy := NullResVar;
 
   IdentExpr := RealIdent;
   if (IdentExpr = nil) then
@@ -2429,21 +2278,20 @@ begin
   CheckHints(IdentVar.VarType, IdentExpr.DocPos);
   Header := TLapeType_Method(IdentVar.VarType);
 
-  // A nested method's implicit params (its outer method's variables) come first, and the call never gives them
-  for i := 1 to Header.ImplicitParams do
-    FParams.Insert(nil, 0);
-
   CheckCall();
 
+  SelfArg := NullResVar;
+  if (Header is TLapeType_MethodOfObject) then
+    SelfArg := GetSelf();
+  ParamVars := GetParams();
+  Result := GetResult();
+
   case Header.BaseType of
-    ltScriptMethod:   Result := DoMethod(ParamVars, True);
-    ltImportedMethod: Result := DoMethod(ParamVars, False);
-    else              Result := DoPointerToMethod();
+    ltScriptMethod:   FCompiler.CallScript(IdentVar, SelfArg, ParamVars, Result, DocPos);
+    ltImportedMethod: FCompiler.CallImported(IdentVar, SelfArg, ParamVars, Result, DocPos);
+    else
+      CallEither(SelfArg, ParamVars, Result);
   end;
-
-  for i := 1 to Header.ImplicitParams do
-    FParams.Delete(0);
-
 end;
 
 function TLapeTree_InvokeProperty.Compile: TResVar;

@@ -1152,11 +1152,7 @@ begin
         Left.VarType := Self;
 
         IndexHigh := FCompiler.getConstant(Size, ltSizeInt);
-        tmpVar := FCompiler.getArgsBlock(3 * SizeOf(Pointer));
-        FCompiler.setArg(tmpVar, 0, Right, True, Pos);
-        FCompiler.setArg(tmpVar, SizeOf(Pointer), Left, True, Pos);
-        FCompiler.setArg(tmpVar, 2 * SizeOf(Pointer), _ResVar.New(IndexHigh), True, Pos);
-        FCompiler.Emitter._CallImportedProc(_ResVar.New(FCompiler['!move']), SizeOf(Pointer) * 3, tmpVar.VarPos.LocalVar.Offset, Pos);
+        FCompiler.CallImported(_ResVar.New(FCompiler['!move']), NullResVar, [Right, Left, _ResVar.New(IndexHigh)], NullResVar, Pos);
         Result := Left;
       end;
     end

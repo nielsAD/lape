@@ -160,6 +160,14 @@ type
     constructor Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; AList: TLapeDeclarationList = nil); override;
   end;
 
+  TLapeTempBytes = class(TLapeTempVar)
+  protected
+    FBytes: SizeInt;
+    function getSize: SizeInt; override;
+  public
+    constructor Create(ASize: SizeInt); reintroduce;
+  end;
+
   TLapeParameterVar = class(TLapeLocalVar)
   protected
     FParType: ELapeParameterType;
@@ -503,6 +511,7 @@ type
     function hasDeclaration(Decl: TLapeDeclaration; CheckParent: TInitBool; CheckWith: Boolean): Boolean; overload; virtual;
 
     function getTempVar(VarType: TLapeType): TLapeTempVar; virtual;
+    function getTempBytes(Size: SizeInt): TLapeTempVar; virtual;
     procedure addDeclaration(Decl: TLapeDeclaration); virtual;
     procedure Delete(Decl: TLapeDeclaration; DoFree: Boolean = False); virtual;
     function addVar(LocalVar: TLapeLocalVar): TLapeLocalVar; overload; virtual;
@@ -569,7 +578,6 @@ type
     FGlobalDeclarations: TLapeDeclarationList;
     FManagedDeclarations: TLapeDeclarationList;
     FCachedDeclarations: array[ELapeBaseType] of TLapeVarMap;
-    FArgsBlockTypes: array of TLapeType; // The types of blocks of arguments, one per size
 
     FBaseOptions: ECompilerOptionsSet;
     FBaseOptions_PackRecords: UInt8;
@@ -610,8 +618,8 @@ type
 
     function getTempVar(VarType: ELapeBaseType): TLapeTempVar; overload; virtual;
     function getTempVar(VarType: TLapeType): TLapeTempVar; overload; virtual;
-    function getArgsBlock(Size: Integer): TResVar; virtual;
-    procedure setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; const Pos: TDocPos); virtual;
+    procedure CallImported(Method, SelfVar: TResVar; const Args: array of TResVar; Res: TResVar; const Pos: TDocPos); virtual;
+    procedure CallScript(Method, SelfVar: TResVar; const Args: array of TResVar; Res: TResVar; const Pos: TDocPos); virtual;
 
     function getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
     function getPointerType(PType: TLapeType; PConst: Boolean): TLapeType_Pointer; overload; virtual;
@@ -942,10 +950,8 @@ end;
 
 procedure TResVar.IncOffset(Offset: Integer);
 begin
-  if (VarPos.MemPos = mpPVar) or ((VarPos.MemPos = mpVar) and (VarPos.LocalVar <> nil)) then
-    Inc(VarPos.Offset, Offset)
-  else if (VarPos.MemPos = mpGlobal) and (VarPos.GlobalVar <> nil) then
-    Inc(PtrInt(VarPos.GlobalVar.FPtr), Offset);
+  Assert((VarPos.MemPos = mpPVar) or ((VarPos.MemPos = mpVar) and (VarPos.LocalVar <> nil)));
+  Inc(VarPos.Offset, Offset);
 end;
 
 procedure TResVar.DecOffset(Offset: Integer);
@@ -1152,6 +1158,17 @@ constructor TLapeTempVar.Create(AVarType: TLapeType; AStack: TLapeLocalVarList; 
 begin
   inherited;
   isConstant := False;
+end;
+
+constructor TLapeTempBytes.Create(ASize: SizeInt);
+begin
+  inherited Create(nil, nil);
+  FBytes := ASize;
+end;
+
+function TLapeTempBytes.getSize: SizeInt;
+begin
+  Result := FBytes;
 end;
 
 function TLapeParameterVar.getSize: SizeInt;
@@ -3372,6 +3389,11 @@ begin
   Result := addVar(VarType) as TLapeTempVar;
 end;
 
+function TLapeScope.getTempBytes(Size: SizeInt): TLapeTempVar;
+begin
+  Result := addVar(TLapeTempBytes.Create(Size)) as TLapeTempVar;
+end;
+
 procedure TLapeScope.addDeclaration(Decl: TLapeDeclaration);
 begin
   if (Decl <> nil) then
@@ -3880,7 +3902,6 @@ begin
   FManagedDeclarations.ClearByClass(TLapeType_OverloadedMethod);
   FGlobalDeclarations.Clear();
   FManagedDeclarations.Clear();
-  FArgsBlockTypes := nil;
   for BaseType in LapeBaseTypes do
   begin
     FCachedDeclarations[BaseType].Clear();
@@ -4080,37 +4101,136 @@ begin
   Result := FScope.getTempVar(VarType);
 end;
 
-
-// A call's block of arguments, Size bytes, as an array of bytes. An imported method's holds pointers to them. A script
-// method's holds its by-value params as values, assigned into it, which needs it zeroed: the runner zeroes the frame
-// on entry, and CallScript zeroes the block once it has moved it to the new frame. Its type is made once per size.
-function TLapeCompilerBase.getArgsBlock(Size: Integer): TResVar;
+procedure TLapeCompilerBase.CallScript(Method, SelfVar: TResVar; const Args: array of TResVar; Res: TResVar; const Pos: TDocPos);
 var
-  Range: TLapeRange;
-  i: Integer;
-begin
-  for i := 0 to High(FArgsBlockTypes) do
-    if (FArgsBlockTypes[i].Size = Size) then
-      Exit(_ResVar.New(getTempVar(FArgsBlockTypes[i])));
+  Header: TLapeType_Method;
+  Block, Slot: TResVar;
+  Param: TLapeParameter;
+  ArgPos, i: Integer;
 
-  Range.Lo := 0;
-  Range.Hi := Size - 1;
-  SetLength(FArgsBlockTypes, Length(FArgsBlockTypes) + 1);
-  FArgsBlockTypes[High(FArgsBlockTypes)] := addManagedType(TLapeType_StaticArray.Create(Range, getBaseType(ltUInt8), Self));
-  Result := _ResVar.New(getTempVar(FArgsBlockTypes[High(FArgsBlockTypes)]));
+  // Writes Arg's address to the block.
+  // Arg of another type than Param's is assigned to a temp var first. (Like Int64 to Int32 param)
+  procedure Add(Arg: TResVar; const Param: TLapeParameter);
+  var
+    Slot, Temp: TResVar;
+  begin
+    Assert(Arg.VarPos.MemPos <> NullResVar.VarPos.MemPos);
+    Assert((Param.ParType in Lape_ValParams) or (Param.VarType = nil) or Param.VarType.Equals(Arg.VarType));
+
+    if (Param.VarType <> nil) and (not Param.VarType.Equals(Arg.VarType)) then
+    begin
+      Temp := TResVar.New(getTempVar(Param.VarType));
+      Temp.setConstant(False);
+      Arg := Param.VarType.Eval(op_Assign, Temp, Arg, Pos);
+    end;
+
+    Slot := Block;
+    Slot.VarType := getBaseType(ltPointer);
+    Slot.IncOffset(ArgPos);
+    Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), Slot, Arg, NullResVar, Pos);
+    Inc(ArgPos, SizeOf(Pointer));
+  end;
+
+begin
+  Header := TLapeType_Method(Method.VarType);
+  Assert(Method.VarType is TLapeType_Method);
+  Assert(Length(Args) = Header.Params.Count);
+
+  if (Header.ParamSize = 0) then
+    Block := NullResVar
+  else
+    Block := _ResVar.New(FScope.getTempBytes(Header.ParamSize));
+
+  ArgPos := 0;
+  if (SelfVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
+    Add(SelfVar, NullParameter);
+
+  for i := 0 to High(Args) do
+  begin
+    Param := Header.Params[i];
+    if (Param.VarType <> nil) and (not (Param.ParType in Lape_RefParams)) then
+    begin
+      Slot := Block;
+      Slot.VarType := Param.VarType;
+      Slot.IncOffset(ArgPos);
+      Param.VarType.Eval(op_Assign, Slot, Args[i], Pos);
+      Inc(ArgPos, Param.VarType.Size);
+    end
+    else
+      Add(Args[i], Param);
+  end;
+
+  if (Res.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
+    Add(Res, NullParameter);
+
+  Assert(ArgPos = Header.ParamSize);
+  if (Header.ParamSize = 0) then
+    ArgPos := 0
+  else
+    ArgPos := Block.VarPos.LocalVar.Offset;
+
+  Emitter._CallScript(Method, Header.ParamSize, ArgPos, Pos);
 end;
 
-procedure TLapeCompilerBase.setArg(Args: TResVar; ArgPos: Integer; AVar: TResVar; Addr: Boolean; const Pos: TDocPos);
-begin
-  Args.VarType := getBaseType(ltPointer);
-  Args.IncOffset(ArgPos);
-  if Addr then
-    Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), Args, AVar, NullResVar, Pos)
-  else
+procedure TLapeCompilerBase.CallImported(Method, SelfVar: TResVar; const Args: array of TResVar; Res: TResVar; const Pos: TDocPos);
+var
+  Header: TLapeType_Method;
+  Block: TResVar;
+  Size, ArgPos, i: Integer;
+
+  // Writes Arg's address to the block.
+  // Arg of another type than Param's is assigned to a temp var first. (Like Int64 to Int32 param)
+  procedure Add(Arg: TResVar; const Param: TLapeParameter);
+  var
+    Slot, Temp: TResVar;
   begin
-    AVar.VarType := Args.VarType;
-    Emitter._Eval(getEvalProc(op_Assign, ltPointer, ltPointer), Args, AVar, NullResVar, Pos);
+    Assert(Arg.VarPos.MemPos <> NullResVar.VarPos.MemPos);
+    Assert((Param.ParType in Lape_ValParams) or (Param.VarType = nil) or Param.VarType.Equals(Arg.VarType));
+
+    if (Param.VarType <> nil) and (not Param.VarType.Equals(Arg.VarType)) then
+    begin
+      Temp := TResVar.New(getTempVar(Param.VarType));
+      Temp.setConstant(False);
+      Arg := Param.VarType.Eval(op_Assign, Temp, Arg, Pos);
+    end;
+
+    Slot := Block;
+    Slot.VarType := getBaseType(ltPointer);
+    Slot.IncOffset(ArgPos);
+    Emitter._Eval(getEvalProc(op_Addr, ltUnknown, ltUnknown), Slot, Arg, NullResVar, Pos);
+    Inc(ArgPos, SizeOf(Pointer));
   end;
+
+begin
+  Assert(Method.VarType is TLapeType_Method);
+  Header := TLapeType_Method(Method.VarType);
+  Assert(Length(Args) = Header.Params.Count);
+
+  Size := Length(Args) * SizeOf(Pointer);
+  if (SelfVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
+    Size := Size + SizeOf(Pointer);
+
+  if (Size = 0) then
+    Block := NullResVar
+  else
+    Block := _ResVar.New(FScope.getTempBytes(Size));
+
+  ArgPos := 0;
+  if (SelfVar.VarPos.MemPos <> NullResVar.VarPos.MemPos) then
+    Add(SelfVar, NullParameter);
+
+  for i := 0 to High(Args) do
+    Add(Args[i], Header.Params[i]);
+
+  if (Size = 0) then
+    ArgPos := 0
+  else
+    ArgPos := Block.VarPos.LocalVar.Offset;
+
+  if (Res.VarPos.MemPos = NullResVar.VarPos.MemPos) then
+    Emitter._CallImportedProc(Method, Size, ArgPos, Pos)
+  else
+    Emitter._CallImportedFunc(Method, Res, Size, ArgPos, Pos);
 end;
 
 function TLapeCompilerBase.getPointerType(PType: ELapeBaseType; PConst: Boolean): TLapeType_Pointer;
