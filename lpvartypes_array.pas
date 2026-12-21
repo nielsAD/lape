@@ -1380,21 +1380,14 @@ begin
     CheckConstIndex(Left, Right);
     Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
     Result := _ResVar.New(FCompiler.getTempVar(FCompiler.getPointerType(FPType, PConst)));
-    FCompiler.Emitter._Eval(getEvalProc_StringIndex(BaseType, Left.Writeable and (BaseType <> ltWideString), Right.VarType.BaseType), Result, Left, Right, Pos);
+    FCompiler.Emitter._Eval(getEvalProc_StringIndex(BaseType, Left.Writeable, Right.VarType.BaseType), Result, Left, Right, Pos);
     Result.VarPos.MemPos := mpPVar;
     Result.VarType := FPType;
     Result.CopyFlags(Left);
     Exit;
   end;
 
-  if (op = op_Index) and Left.Writeable then
-    VarUnique(Left, Pos);
   Result := inherited;
-  if (op = op_Index) and HasType() then
-  begin
-    Assert(Result.VarPos.MemPos = mpPVar);
-    Result.DecOffset(FPType.Size);
-  end;
 end;
 
 procedure TLapeType_String.addArrayHelpers;

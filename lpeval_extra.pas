@@ -1963,6 +1963,12 @@ end;
 function getEvalProc_StringIndex(StringType: ELapeBaseType; Unique: Boolean; IndexType: ELapeBaseType): TLapeEvalProc;
 begin
   Result := nil;
+
+  {$IFDEF FPC_WIDESTRING_EQUAL_UNICODESTRING}
+  if (StringType = ltWideString) then
+    StringType := ltUnicodeString;
+  {$ENDIF}
+
   case StringType of
     ltAnsiString:
       if Unique then
