@@ -34,8 +34,9 @@ type
     procedure VarSetLength(AVar, ALen: TResVar; const Pos: TDocPos); overload; virtual;
     procedure VarSetLength(AVar: TLapeGlobalVar; ALen: SizeInt); overload; virtual;
 
-    procedure RangeCheck(AVar, AIndex: TLapeGlobalVar; Flags: ELapeEvalFlags); overload; virtual;
-    procedure RangeCheck(var AVar, AIndex: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos); overload; virtual;
+    procedure RangeCheck(AVar, AIndex: TLapeGlobalVar); overload; virtual;
+    function CheckConstIndex(var AVar, AIndex: TResVar): Boolean; virtual;
+    procedure RangeCheck(var AVar, AIndex: TResVar; const Pos: TDocPos); overload; virtual;
 
     function EvalRes(Op: EOperator; Right: TLapeGlobalVar; Flags: ELapeEvalFlags = []): TLapeType; override;
     function EvalRes(Op: EOperator; ARight: TLapeType = nil; Flags: ELapeEvalFlags = []): TLapeType; override;
@@ -404,7 +405,7 @@ begin
   PPointer(AVar.Ptr)^ := Arr;
 end;
 
-procedure TLapeType_DynArray.RangeCheck(AVar, AIndex: TLapeGlobalVar; Flags: ELapeEvalFlags);
+procedure TLapeType_DynArray.RangeCheck(AVar, AIndex: TLapeGlobalVar);
 var
   Idx: SizeInt;
   Lo, Hi: TLapeGlobalVar;
@@ -412,9 +413,7 @@ begin
   if (AVar = nil) or (not AIndex.HasType()) then
     LapeException(lpeInvalidEvaluation)
   else if (not AIndex.VarType.IsOrdinal()) then
-    LapeExceptionFmt(lpeInvalidIndex, [AIndex.VarType.AsString])
-  else if (not (lefConstRangeCheck in Flags)) then
-    Exit;
+    LapeExceptionFmt(lpeInvalidIndex, [AIndex.VarType.AsString]);
 
   Idx := AIndex.AsInteger;
   if (FBaseType in LapeStringTypes) then
@@ -431,17 +430,19 @@ begin
       LapeExceptionFmt(lpeIndexOutOfRangeHigh, [idx, Hi.AsInteger]);
 end;
 
-procedure TLapeType_DynArray.RangeCheck(var AVar, AIndex: TResVar; Flags: ELapeEvalFlags; const Pos: TDocPos);
+// The index checks done while compiling: its type, and a constant index against bounds that are known. True if it's in range.
+function TLapeType_DynArray.CheckConstIndex(var AVar, AIndex: TResVar): Boolean;
 var
   Idx: SizeInt;
   Lo, Hi: TLapeGlobalVar;
-  Check, Len: TLapeTree_Invoke;
 begin
+  Result := False;
   if (not AIndex.HasType()) then
     LapeException(lpeInvalidEvaluation)
   else if (not AIndex.VarType.IsOrdinal()) then
-    LapeExceptionFmt(lpeInvalidIndex, [AIndex.VarType.AsString])
-  else if (([lefRangeCheck, lefConstRangeCheck]) * Flags = []) then
+    LapeExceptionFmt(lpeInvalidIndex, [AIndex.VarType.AsString]);
+
+  if (not AVar.HasType()) or (not (AVar.VarType.BaseType in LapeArrayTypes)) or (not AIndex.isConstant) or (AIndex.VarPos.MemPos <> mpGlobal) then
     Exit;
 
   if AVar.isConstant and (AVar.VarPos.MemPos = mpGlobal) then
@@ -455,54 +456,69 @@ begin
     Hi := VarHi();
   end;
 
-  if (lefConstRangeCheck in Flags) and
-     AVar.HasType() and (AVar.VarType.BaseType in LapeArrayTypes) and
-     AIndex.isConstant and (AIndex.VarPos.MemPos = mpGlobal)
-  then
+  Idx := AIndex.VarPos.GlobalVar.AsInteger;
+  if ((Lo <> nil) and (Idx < Lo.AsInteger)) or ((Hi <> nil) and (Idx > Hi.AsInteger)) then
   begin
-    Idx := AIndex.VarPos.GlobalVar.AsInteger;
-
-    if ((Lo <> nil) and (Idx < Lo.AsInteger)) or ((Hi <> nil) and (Idx > Hi.AsInteger)) then
-    begin
-      if (Lo <> nil) and (Hi <> nil) then
-        LapeExceptionFmt(lpeIndexOutOfRange, [idx, Lo.AsInteger, Hi.AsInteger])
-      else if (Lo <> nil) then
-        LapeExceptionFmt(lpeIndexOutOfRangeLow,  [idx, Lo.AsInteger])
-      else if (Hi <> nil) then
-        LapeExceptionFmt(lpeIndexOutOfRangeHigh, [idx, Hi.AsInteger]);
-    end
-    else if (Lo <> nil) and (Hi <> nil) then
-      Exit;
+    if (Lo <> nil) and (Hi <> nil) then
+      LapeExceptionFmt(lpeIndexOutOfRange, [idx, Lo.AsInteger, Hi.AsInteger])
+    else if (Lo <> nil) then
+      LapeExceptionFmt(lpeIndexOutOfRangeLow,  [idx, Lo.AsInteger])
+    else if (Hi <> nil) then
+      LapeExceptionFmt(lpeIndexOutOfRangeHigh, [idx, Hi.AsInteger]);
   end;
 
-  if (not (lefRangeCheck in Flags)) then
+  Result := (Lo <> nil) and (Hi <> nil);
+end;
+
+procedure TLapeType_DynArray.RangeCheck(var AVar, AIndex: TResVar; const Pos: TDocPos);
+var
+  Lo, Hi: TLapeGlobalVar;
+  LoVar, HiVar: TResVar;
+begin
+  if CheckConstIndex(AVar, AIndex) then
     Exit;
 
   if (BaseType = ltDynArray) then
   begin
     AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
     FCompiler.Emitter._Eval(getEvalProc_DynArrayRangeCheck(AIndex.VarType.BaseIntType), AVar, AVar, AIndex, Pos);
-  end else
+  end
+  else
   begin
-    AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
-
-    Check := TLapeTree_Invoke.Create('_RangeCheck', FCompiler, Pos);
-    with Check do
-    try
-      addParam(TLapeTree_ResVar.Create(AIndex, Check));
-
-      Len := TLapeTree_InternalMethod_Low.Create(Check);
-      Len.addParam(TLapeTree_ResVar.Create(AVar, Check));
-      addParam(TLapeTree_ExprBase(Len.FoldConstants()));
-
-      Len := TLapeTree_InternalMethod_High.Create(Check);
-      Len.addParam(TLapeTree_ResVar.Create(AVar, Check));
-      addParam(TLapeTree_ExprBase(Len.FoldConstants()));
-
-      Compile();
-    finally
-      Free();
+    // Low <= Index <= High by one eval proc: Low is a constant, High too for a static array and the length for a string
+    if AVar.isConstant and (AVar.VarPos.MemPos = mpGlobal) then
+    begin
+      Lo := VarLo(AVar.VarPos.GlobalVar.Ptr);
+      Hi := VarHi(AVar.VarPos.GlobalVar.Ptr);
+    end
+    else
+    begin
+      Lo := VarLo();
+      Hi := VarHi();
     end;
+
+    if (Lo = nil) then
+      LapeException(lpeImpossible);
+    AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
+    LoVar := _ResVar.New(FCompiler.getConstant(Lo.AsInteger, ltSizeInt));
+
+    if (BaseType = ltStaticArray) and (Hi <> nil) then
+      HiVar := _ResVar.New(FCompiler.getConstant(Hi.AsInteger, ltSizeInt))
+    else
+    begin
+      with TLapeTree_InternalMethod_High.Create(FCompiler, Pos) do
+      try
+        addParam(TLapeTree_ResVar.Create(AVar, FCompiler, Pos));
+        HiVar := Compile();
+      finally
+        Free();
+      end;
+
+      if (HiVar.VarType.BaseType <> ltSizeInt) then
+        HiVar := FCompiler.getBaseType(ltSizeInt).Eval(op_Assign, _ResVar.New(FCompiler.getTempVar(ltSizeInt)), HiVar, [], Pos);
+    end;
+
+    FCompiler.Emitter._Eval(getEvalProc_RangeCheck(AIndex.VarType.BaseType), LoVar, AIndex, HiVar, Pos);
   end;
 end;
 
@@ -551,7 +567,7 @@ begin
   begin
     //Cache AsString before changing FBaseType
     GetAsString();
-    RangeCheck(ALeft, ARight, Flags);
+    RangeCheck(ALeft, ARight);
 
     tmpType := FBaseType;
     FBaseType := ltPointer;
@@ -628,11 +644,25 @@ begin
   IndexVar := NullResVar;
   tmpResVar := NullResVar;
 
-  if (op = op_Index) then
+  // a[i] range checked and indexed by one eval proc
+  if (op = op_Index) and (BaseType = ltDynArray) and HasType() and (FPType.Size in LapeDynArrayIndexEvalSizes) and
+     ARight.HasType() and ARight.VarType.IsOrdinal() and (ARight.VarType.BaseIntType in LapeIntegerTypes) then
+  begin
+    CheckConstIndex(ALeft, ARight);
+    ARight.VarType := FCompiler.getBaseType(ARight.VarType.BaseIntType);
+    Result := _ResVar.New(FCompiler.getTempVar(FCompiler.getPointerType(FPType, PConst)));
+    FCompiler.Emitter._Eval(getEvalProc_DynArrayIndex(FPType.Size, ARight.VarType.BaseType), Result, ALeft, ARight, Pos);
+    Result.VarPos.MemPos := mpPVar;
+    Result.VarType := FPType;
+    Result.CopyFlags(ALeft);
+  end
+  else if (op = op_Index) then
   begin
     //Cache AsString before changing FBaseType
     GetAsString();
-    RangeCheck(ALeft, ARight, Flags, Pos);
+    // A static array (and short string) is checked by its own Eval, which then indexes through here
+    if (not (Self is TLapeType_StaticArray)) then
+      RangeCheck(ALeft, ARight, Pos);
 
     tmpType := FBaseType;
     FBaseType := ltPointer;
@@ -716,7 +746,6 @@ begin
         Left := TLapeTree_ResVar.Create(ALeft, FCompiler, Pos);
         Right := TLapeTree_Integer.Create(0, Left);
 
-        CompilerOptions := CompilerOptions - [lcoRangeCheck];
         IndexVar := Compile();
       finally
         Free();
@@ -783,7 +812,6 @@ begin
       Left := TLapeTree_Operator.Create(op_Index, FCompiler, Pos);
       with TLapeTree_Operator(Left) do
       begin
-        CompilerOptions := CompilerOptions - [lcoRangeCheck];
         Left := TLapeTree_ResVar.Create(Result, FCompiler, Pos);
         Right := TLapeTree_ResVar.Create(IndexVar, Left);
       end;
@@ -835,7 +863,7 @@ begin
         end;
 
       Result := _ResVar.New(FCompiler.getTempVar(FPType));
-      Result := FPType.Eval(op_Assign, Result, Eval(op_Index, ALeft, IndexVar, [lefRangeCheck], Pos), [], Pos);
+      Result := FPType.Eval(op_Assign, Result, Eval(op_Index, ALeft, IndexVar, [], Pos), [], Pos);
       Result.isConstant := True;
 
       if (Typ is TLapeType_ArrayHelper_Pop) then
@@ -1027,7 +1055,7 @@ begin
   if (op = op_Index) and (Left <> nil) and (Right <> nil) then
   begin
     Assert(HasType());
-    RangeCheck(Left, Right, Flags);
+    RangeCheck(Left, Right);
 
     Result := FPType.NewGlobalVarP(Pointer(PtrInt(Left.Ptr) + (FPType.Size * (Right.AsInteger - FRange.Lo))));
     Result.CopyFlags(Left);
@@ -1068,7 +1096,7 @@ begin
 
   if (op = op_Index) then
   try
-    RangeCheck(Left, Right, Flags, Pos);
+    RangeCheck(Left, Right, Pos);
 
     wasConstant := not Left.Writeable;
     if wasConstant then
@@ -1084,7 +1112,7 @@ begin
     end;
 
     if (FRange.Lo = 0) then
-      Result := inherited Eval(Op, LeftVar, Right, Flags - [lefRangeCheck], Pos)
+      Result := inherited Eval(Op, LeftVar, Right, Flags, Pos)
     else
     begin
       if Right.isConstant and (Right.VarPos.MemPos = mpGlobal) then
@@ -1103,7 +1131,7 @@ begin
           Op,
           LeftVar,
           tmpVar,
-          Flags - [lefRangeCheck],
+          Flags,
           Pos
         );
     end;
@@ -1200,7 +1228,6 @@ begin
     IndexOp := TLapeTree_Operator.Create(op_Index, FCompiler, Pos);
     IndexOp.Left := TLapeTree_ResVar.Create(AVar, IndexOp);
     IndexOp.Right := TLapeTree_ResVar.Create(IndexVar, IndexOp);
-    IndexOp.CompilerOptions := IndexOp.CompilerOptions - [lcoRangeCheck];
 
     Body := TLapeTree_InternalMethod_Dispose.Create(FCompiler, Pos);
     TLapeTree_InternalMethod_Dispose(Body).FunctionOnly := True;

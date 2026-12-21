@@ -18,7 +18,6 @@ uses
 type
   ECompilerOption = (
     lcoAssertions,                     // {$C} {$ASSERTIONS}
-    lcoRangeCheck,                     // {$R} {$RANGECHECKS}
     lcoShortCircuit,                   // {$B} {$BOOLEVAL}
     lcoLooseSyntax,                    // {$X} {$EXTENDEDSYNTAX}
     lcoAutoInvoke,                     // {$F} {$AUTOINVOKE}
@@ -39,7 +38,7 @@ type
 
 
 const
-  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoRangeCheck, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
+  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoConstAddress, lcoInheritableRecords];
   Lape_PackRecordsDef = 8;
 
 type
@@ -204,7 +203,7 @@ type
     property AsInteger: Int64 read getAsInt;
   end;
 
-  ELapeEvalFlag = (lefAssigning, lefAssigningParam, lefInvoking, lefConstAddress, lefConstRangeCheck, lefRangeCheck);
+  ELapeEvalFlag = (lefAssigning, lefAssigningParam, lefInvoking, lefConstAddress);
   ELapeEvalFlags = set of ELapeEvalFlag;
 
   TLapeType = class(TLapeManagingDeclaration)

@@ -523,7 +523,6 @@ begin
     Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptVar, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)])) as TLapeType_Method;
 
   Method := addGlobalFunc(Header, '!ArraySort',
-    '{$RANGECHECKS OFF}                                       ' + LineEnding +
     'type                                                     ' + LineEnding +
     '  TType = PType(Param0);                                 ' + LineEnding +
     'const                                                    ' + LineEnding +
@@ -610,7 +609,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], TLapeType_DynArray(AParams[0]).PType)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayMin',
-    '{$RANGECHECKS OFF}                              ' + LineEnding +
     'type                                            ' + LineEnding +
     '  TType = PType(Param0);                        ' + LineEnding +
     'var                                             ' + LineEnding +
@@ -650,7 +648,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], TLapeType_DynArray(AParams[0]).PType)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayMax',
-    '{$RANGECHECKS OFF}                              ' + LineEnding +
     'type                                            ' + LineEnding +
     '  TType = PType(Param0);                        ' + LineEnding +
     'var                                             ' + LineEnding +
@@ -696,7 +693,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayUnique',
-    '{$RANGECHECKS OFF}                                 ' + LineEnding +
     'type                                               ' + LineEnding +
     '  TType = PType(Param0);                           ' + LineEnding +
     'var                                                ' + LineEnding +
@@ -743,7 +739,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], getBaseType(ltInt32))) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayIndexOf',
-    '{$RANGECHECKS OFF}                        ' + LineEnding +
     'var                                       ' + LineEnding +
     '  i: Int32;                               ' + LineEnding +
     'begin                                     ' + LineEnding +
@@ -771,7 +766,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], getGlobalType('TIntegerArray'))) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayIndicesOf',
-    '{$RANGECHECKS OFF}                        ' + LineEnding +
     'var                                       ' + LineEnding +
     '  i, Count, Size: Int32;                  ' + LineEnding +
     'begin                                     ' + LineEnding +
@@ -810,7 +804,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], TLapeType_DynArray(AParams[0]).PType)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayMode',
-    '{$RANGECHECKS OFF}                                      ' + LineEnding +
     'type                                                    ' + LineEnding +
     '  TType = PType(Param0);                                ' + LineEnding +
     'var                                                     ' + LineEnding +
@@ -867,7 +860,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArraySum',
-    '{$RANGECHECKS OFF}                                 ' + LineEnding +
     'type                                               ' + LineEnding +
     '  TType = PType(Param0);                           ' + LineEnding +
     'var                                                ' + LineEnding +
@@ -905,7 +897,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayMean',
-    '{$RANGECHECKS OFF}                                ' + LineEnding +
     'begin                                             ' + LineEnding +
     '  if (Length(Param0) > 0) then                    ' + LineEnding +
     '    Result := ArraySum(Param0) / Length(Param0)   ' + LineEnding +
@@ -936,7 +927,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], AResult)) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayMedian',
-    '{$RANGECHECKS OFF}                                     ' + LineEnding +
     'type                                                   ' + LineEnding +
     '  TType = PType(Param0);                               ' + LineEnding +
     'var                                                    ' + LineEnding +
@@ -968,7 +958,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0]], [lptNormal], [TLapeGlobalVar(nil)], getBaseType(ltDouble))) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayVariance',
-    '{$RANGECHECKS OFF}                             ' + LineEnding +
     'type                                           ' + LineEnding +
     '  TType = PType(Param0);                       ' + LineEnding +
     'var                                            ' + LineEnding +
@@ -1024,7 +1013,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], AParams[0])) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayDifference',
-    '{$RANGECHECKS OFF}                    ' + LineEnding +
     'var                                   ' + LineEnding +
     '  Val: PType(Param0);                 ' + LineEnding +
     '  Count: Int32 = 0;                   ' + LineEnding +
@@ -1057,7 +1045,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], AParams[0])) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArraySymDifference',
-    '{$RANGECHECKS OFF}                                    ' + LineEnding +
     'var                                                   ' + LineEnding +
     '  Val: PType(Param0);                                 ' + LineEnding +
     '  Count: Int32 = 0;                                   ' + LineEnding +
@@ -1096,7 +1083,6 @@ begin
 
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], AParams[0])) as TLapeType_Method;
   Method := addGlobalFunc(Header, '!ArrayIntersection',
-    '{$RANGECHECKS OFF}                                        ' + LineEnding +
     'var                                                       ' + LineEnding +
     '  Val: PType(Param0);                                     ' + LineEnding +
     '  Count: Int32 = 0;                                       ' + LineEnding +
@@ -1152,8 +1138,7 @@ begin
   Header := addManagedType(TLapeType_Method.Create(Self, [AParams[0], AParams[1]], [lptNormal, lptNormal], [TLapeGlobalVar(nil), TLapeGlobalVar(nil)], getBaseType(ltBoolean))) as TLapeType_Method;
 
   if IsMultiDimensional() then
-    Body := '{$RANGECHECKS OFF}'                                   + LineEnding +
-            'var i: SizeInt;'                                      + LineEnding +
+    Body := 'var i: SizeInt;'                                      + LineEnding +
             'begin'                                                + LineEnding +
             '  Result := False;'                                   + LineEnding +
             '  if (Length(Param0) = Length(Param1)) then'          + LineEnding +
@@ -1165,8 +1150,7 @@ begin
             '  end;'                                               + LineEnding +
             'end;'
   else if CanCompareMem() then
-    Body := '{$RANGECHECKS OFF}'                                                                          + LineEnding +
-            'var Len1 := Length(Param0);'                                                                 + LineEnding +
+    Body := 'var Len1 := Length(Param0);'                                                                 + LineEnding +
             'var Len2 := Length(Param1);'                                                                 + LineEnding +
             'begin'                                                                                       + LineEnding +
             '  if (Len1 = Len2) then'                                                                     + LineEnding +
@@ -1175,8 +1159,7 @@ begin
             '    Result := False;'                                                                        + LineEnding +
             'end;'
   else
-    Body := '{$RANGECHECKS OFF}'                                 + LineEnding +
-            'type'                                               + LineEnding +
+    Body := 'type'                                               + LineEnding +
             '  TType = PType(Param0);'                           + LineEnding +
             '  TOtherType = PType(Param1);'                      + LineEnding +
             'var'                                                + LineEnding +
@@ -1321,7 +1304,6 @@ begin
 
   addGlobalFunc('procedure _Assert(Expr: Boolean); overload;', @_LapeAssert);
   addGlobalFunc('procedure _Assert(Expr: Boolean; Msg: string); overload;', @_LapeAssertMsg);
-  addGlobalFunc('procedure _RangeCheck(Idx, Lo, Hi: SizeInt);', @_LapeRangeCheck);
   addGlobalFunc('function _DocPosToStr(Pos: Pointer): string;', @_LapeDocPosToStr);
 
   addGlobalFunc('procedure _SStr_SetLen(var s; l, m: UInt8);', @_LapeSStr_SetLen);
@@ -1775,9 +1757,6 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizer; Directive, Argume
     if (Name = 'assertions') then
       Result := (lcoAssertions in FOptions)
     else
-    if (Name = 'rangechecks') then
-      Result := (lcoRangeCheck in FOptions)
-    else
     if (Name = 'booleval') then
       Result := (lcoShortCircuit in FOptions)
     else
@@ -1956,9 +1935,6 @@ begin
     else
     if (Directive = 'c') or (Directive = 'assertions') then
       setOption(lcoAssertions)
-    else
-    if (Directive = 'r') or (Directive = 'rangechecks') then
-      setOption(lcoRangeCheck)
     else
     if (Directive = 'b') or (Directive = 'booleval') then
       setOption(lcoShortCircuit)

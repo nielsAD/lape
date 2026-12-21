@@ -1407,7 +1407,6 @@ function TLapeTree_OpenArray.Compile: TResVar;
         with TLapeTree_Operator.Create(op_Assign, FValues[i]) do
         try
           Left := TLapeTree_Operator.Create(op_Index, FValues[i]);
-          CompilerOptions := CompilerOptions - [lcoRangeCheck];
 
           with TLapeTree_Operator(Left) do
           begin
@@ -1468,7 +1467,6 @@ begin
   Result := _ResVar.New(FCompiler.getTempVar(FType));
   FCompiler.VarToDefault(Result, DocPos);
 
-  Exclude(FCompilerOptions, lcoRangeCheck);
   if (FType is TLapeType_StaticArray) then
     doStaticArray()
   else if (FType is TLapeType_Set) or (FType is TLapeType_DynArray) then
@@ -2705,9 +2703,7 @@ end;
 
 function TLapeTree_Operator.EvalFlags: ELapeEvalFlags;
 begin
-  Result := [lefConstRangeCheck];
-  if (lcoRangeCheck in FCompilerOptions) then
-    Include(Result, lefRangeCheck);
+  Result := [];
   if (lcoConstAddress in FCompilerOptions) then
     Include(Result, lefConstAddress);
   if isAssigning() then
@@ -4198,7 +4194,6 @@ begin
     Right := TLapeTree_Operator.Create(op_Index, FCounter);
     with TLapeTree_Operator(Right) do
     begin
-      CompilerOptions := CompilerOptions - [lcoRangeCheck];
       Left := TLapeTree_ResVar.Create(Container, FLimit);
       Right := TLapeTree_ResVar.Create(
         TLapeTree_Operator(FCondition).Left.Compile(), FCondition

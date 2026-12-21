@@ -20,6 +20,12 @@ type
   TCounter = record
     Count: Int64;
   end;
+  TFive = record
+    a, b, c, d, e: Int32;
+  end;
+  TFive64 = record
+    a, b, c, d, e: Int64;
+  end;
 
 // Array indexing: 1D and 2D, read and write
 procedure doIndexing();
@@ -293,6 +299,169 @@ begin
 end;
 
 
+// Records of 20 bytes, a size the fused index doesn't cover
+procedure doRecords20();
+var
+  Arr: array of TFive;
+  p: TFive;
+  i, Rep: Int32;
+  Sum: Int64;
+begin
+  SetLength(Arr, 1000);
+  for i := 0 to High(Arr) do
+  begin
+    Arr[i].a := i;
+    Arr[i].b := i mod 7 - 3;
+    Arr[i].c := i mod 5;
+  end;
+  for Rep := 1 to 13000 do
+    for i := 0 to High(Arr) do
+    begin
+      p := Arr[i];
+      p.a := p.a + p.b;
+      p.d := p.d + p.c;
+      if (p.a > 2000) or (p.a < -2000) then
+        p.b := -p.b;
+      p.e := p.a xor p.d;
+      Arr[i] := p;
+    end;
+  Sum := 0;
+  for i := 0 to High(Arr) do
+    Sum := Sum + Arr[i].a * 3 + Arr[i].b + Arr[i].d mod 1000 + Arr[i].e mod 7;
+  Assert(Sum = 228602, 'Records20');
+end;
+
+// Records of 40 bytes, a size the fused index doesn't cover
+procedure doRecords40();
+var
+  Arr: array of TFive64;
+  p: TFive64;
+  i, Rep: Int32;
+  Sum: Int64;
+begin
+  SetLength(Arr, 1000);
+  for i := 0 to High(Arr) do
+  begin
+    Arr[i].a := i;
+    Arr[i].b := i mod 7 - 3;
+    Arr[i].c := i mod 5;
+  end;
+  for Rep := 1 to 13000 do
+    for i := 0 to High(Arr) do
+    begin
+      p := Arr[i];
+      p.a := p.a + p.b;
+      p.d := p.d + p.c;
+      if (p.a > 2000) or (p.a < -2000) then
+        p.b := -p.b;
+      p.e := p.a xor p.d;
+      Arr[i] := p;
+    end;
+  Sum := 0;
+  for i := 0 to High(Arr) do
+    Sum := Sum + Arr[i].a * 3 + Arr[i].b + Arr[i].d mod 1000 + Arr[i].e mod 7;
+  Assert(Sum = 228602, 'Records40');
+end;
+
+// Static arrays, from 0 and from 1
+procedure doStaticArrays();
+var
+  Zero: array[0..999] of Int32;
+  One: array[1..1000] of Int32;
+  i, Rep: Int32;
+  Sum: Int64;
+begin
+  for i := 0 to 999 do
+    Zero[i] := i mod 13;
+  for i := 1 to 1000 do
+    One[i] := i mod 7;
+  Sum := 0;
+  for Rep := 1 to 15000 do
+    for i := 1 to 999 do
+    begin
+      Zero[i] := (Zero[i] + One[i]) mod 1000;
+      Sum := Sum + Zero[i - 1] + One[i + 1];
+    end;
+  Assert(Sum = 6470595000, 'StaticArrays');
+end;
+
+// Indexing a string and a short string
+procedure doStrings();
+var
+  s: String;
+  ss: String[255];
+  i, Rep, Count: Int32;
+begin
+  SetLength(s, 1000);
+  for i := 1 to Length(s) do
+    s[i] := Chr(65 + i mod 26);
+  ss := Copy(s, 1, 255);
+  Count := 0;
+  for Rep := 1 to 40000 do
+  begin
+    for i := 1 to Length(s) do
+      if (s[i] = 'E') then
+        Inc(Count);
+    for i := 1 to Length(ss) do
+      if (ss[i] < 'M') then
+        Inc(Count);
+    s[Rep mod 1000 + 1] := ss[Rep mod 255 + 1];
+  end;
+  Assert(Count = 6328700, 'Strings');
+end;
+
+// Indexing with UInt8, Int16, Int64 and UInt32 variables
+procedure doIndexTypes();
+var
+  Arr: array of Int32;
+  b: UInt8;
+  w: Int16;
+  q: Int64;
+  u: UInt32;
+  Rep: Int32;
+  Sum: Int64;
+begin
+  SetLength(Arr, 256);
+  for w := 0 to 255 do
+    Arr[w] := w mod 17;
+  Sum := 0;
+  for Rep := 1 to 70000 do
+  begin
+    for b := 0 to 254 do
+      Sum := Sum + Arr[b];
+    for w := 0 to 255 do
+      Sum := Sum + Arr[w];
+    for q := 0 to 255 do
+      Sum := Sum + Arr[q];
+    for u := 0 to 255 do
+      Sum := Sum + Arr[u];
+  end;
+  Assert(Sum = 571200000, 'IndexTypes');
+end;
+
+// Arithmetic on narrow integers, which is done as Int64 and assigned back
+procedure doNarrowInts();
+var
+  b: UInt8;
+  w: Int16;
+  x: Int32;
+  i: Int32;
+begin
+  b := 0;
+  w := 0;
+  x := 0;
+  for i := 1 to 36000000 do
+  begin
+    b := b + i;
+    w := w - b;
+    w := w * 3 + b;
+    x := x xor w;
+  end;
+  Assert(b = 128, 'NarrowInts: b');
+  Assert(w = 15104, 'NarrowInts: w');
+  Assert(x = -30464, 'NarrowInts: x');
+end;
+
 function Fib(n: Int32): Int32;
 begin
   if (n < 2) then
@@ -465,6 +634,12 @@ begin
   Bench('Records16', @doRecords16);
   Bench('Records24', @doRecords24);
   Bench('Records32', @doRecords32);
+  Bench('Records20', @doRecords20);
+  Bench('Records40', @doRecords40);
+  Bench('StaticArrays', @doStaticArrays);
+  Bench('Strings', @doStrings);
+  Bench('IndexTypes', @doIndexTypes);
+  Bench('NarrowInts', @doNarrowInts);
   Bench('Calls', @doCalls);
   Bench('Methods', @doMethods);
   Bench('ManagedCalls', @doManagedCalls);

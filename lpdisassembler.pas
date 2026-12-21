@@ -110,6 +110,9 @@ begin
     AddProc(getEvalProc_DynArrayRangeCheck(t1), 'RangeCheck(DynArray, ' + string(LapeTypeToString(t1)) + ')');
     for Size in LapePointerIndexEvalSizes do
       AddProc(getEvalProc_PointerIndex(Size, t1), 'Pointer + ' + IntToStr(Size) + '*' + string(LapeTypeToString(t1)));
+    AddProc(getEvalProc_RangeCheck(t1), 'RangeCheck(Low, ' + string(LapeTypeToString(t1)) + ', High)');
+    for Size in LapeDynArrayIndexEvalSizes do
+      AddProc(getEvalProc_DynArrayIndex(Size, t1), 'DynArray[' + IntToStr(Size) + '*' + string(LapeTypeToString(t1)) + ']');
     for Size in LapeIncDecEvalSizes do
     begin
       AddProc(getEvalProc_Inc(Size, t1), 'Inc(' + IntToStr(Size) + ' bytes, ' + string(LapeTypeToString(t1)) + ')');

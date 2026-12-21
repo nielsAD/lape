@@ -1660,7 +1660,6 @@ var
 begin
   Result := NullResVar;
   tmpVar := NullResVar;
-  Exclude(FCompilerOptions, lcoRangeCheck);
 
   if (FParams.Count < 2) or isEmpty(FParams[0]) or isEmpty(FParams[1]) then
     LapeExceptionFmt(lpeWrongNumberParams, [2], DocPos);
@@ -1839,7 +1838,7 @@ begin
         begin
           if not isEmpty(Start) then
           begin
-            TLapeType_StaticArray(ParRes.VarType).RangeCheck(ParRes, StartRes, [lefRangeCheck], DocPos);
+            TLapeType_StaticArray(ParRes.VarType).RangeCheck(ParRes, StartRes, DocPos);
 
             Lo := TLapeTree_InternalMethod_Low.Create(Self);
             Lo.AddParam(TLapeTree_ResVar.Create(ParRes, Self.FParams[0]));

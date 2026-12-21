@@ -1,5 +1,3 @@
-{$rangechecks off}
-
 {$I tests/bench/SciMark/Constants.pas}
 {$I tests/bench/SciMark/Stopwatch.pas}
 {$I tests/bench/SciMark/Random.pas}
