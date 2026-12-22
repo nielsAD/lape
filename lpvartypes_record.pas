@@ -339,8 +339,8 @@ begin
 
     for i := 0 to FFieldMap.Count - 1 do
     try
-      LeftFieldName := FCompiler.getConstant(FFieldMap.Key[i]);
-      RightFieldName := FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
+      LeftFieldName := FCompiler.getConstString(FFieldMap.Key[i]);
+      RightFieldName := FCompiler.getConstString(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
 
       LeftVar := EvalConst(op_Dot, Left, LeftFieldName);
       RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName);
@@ -361,8 +361,8 @@ begin
 
     for i := 0 to FFieldMap.Count - 1 do
     try
-      LeftFieldName := FCompiler.getConstant(FFieldMap.Key[i]);
-      RightFieldName := FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
+      LeftFieldName := FCompiler.getConstString(FFieldMap.Key[i]);
+      RightFieldName := FCompiler.getConstString(TLapeType_Record(Right.VarType).FieldMap.Key[i]);
 
       LeftVar := EvalConst(op_Dot, Left, LeftFieldName);
       RightVar := Right.VarType.EvalConst(op_Dot, Right, RightFieldName);
@@ -418,7 +418,7 @@ begin
       end
       else
       begin
-        RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
+        RightVar := _ResVar.New(FCompiler.getConstInt(Size, ltSizeInt));
         FCompiler.CallImported(_ResVar.New(FCompiler['!move']), NullResVar, [Right, Left, RightVar], NullResVar, Self.DocPos);
         Result := Left;
         Result.VarType := Self;
@@ -428,8 +428,8 @@ begin
     begin
       for i := 0 to FFieldMap.Count - 1 do
       begin
-        LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
-        RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
+        LeftFieldName := _ResVar.New(FCompiler.getConstString(FFieldMap.Key[i]));
+        RightFieldName := _ResVar.New(FCompiler.getConstString(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
 
         LeftVar := Eval(op_Dot, Left, LeftFieldName, Pos);
         RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, Pos);
@@ -452,7 +452,7 @@ begin
       begin
         Assert(op in [op_cmp_Equal, op_cmp_NotEqual]);
 
-        RightVar := _ResVar.New(FCompiler.getConstant(Size, ltSizeInt));
+        RightVar := _ResVar.New(FCompiler.getConstInt(Size, ltSizeInt));
         Result := _ResVar.New(FCompiler.getTempVar(ltBoolean));
         FCompiler.CallImported(_ResVar.New(FCompiler['!cmp']), NullResVar, [Left, Right, RightVar], Result, Self.DocPos);
         if (op = op_cmp_NotEqual) then
@@ -466,8 +466,8 @@ begin
       SetLength(LoopOffset, FFieldMap.Count);
       for i := 0 to FFieldMap.Count - 1 do
       begin
-        LeftFieldName := _ResVar.New(FCompiler.getConstant(FFieldMap.Key[i]));
-        RightFieldName := _ResVar.New(FCompiler.getConstant(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
+        LeftFieldName := _ResVar.New(FCompiler.getConstString(FFieldMap.Key[i]));
+        RightFieldName := _ResVar.New(FCompiler.getConstString(TLapeType_Record(Right.VarType).FieldMap.Key[i]));
 
         LeftVar := Eval(op_Dot, Left, LeftFieldName, Pos);
         RightVar := Right.VarType.Eval(op_Dot, Right, RightFieldName, Pos);

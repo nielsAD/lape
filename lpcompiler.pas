@@ -4889,47 +4889,56 @@ end;
 
 function TLapeCompiler.addGlobalVar(Value: Int32; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_Int32(FBaseTypes[ltInt32]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltInt32].NewGlobalVarP(nil), AName);
+  PInt32(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: UInt32; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_UInt32(FBaseTypes[ltUInt32]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltUInt32].NewGlobalVarP(nil), AName);
+  PUInt32(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: Int64; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_Int64(FBaseTypes[ltInt64]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltInt64].NewGlobalVarP(nil), AName);
+  PInt64(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: UInt64; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_UInt64(FBaseTypes[ltUInt64]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltUInt64].NewGlobalVarP(nil), AName);
+  PUInt64(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: Single; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_Single(FBaseTypes[ltSingle]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltSingle].NewGlobalVarP(nil), AName);
+  PSingle(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: Double; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_Double(FBaseTypes[ltDouble]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltDouble].NewGlobalVarP(nil), AName);
+  PDouble(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: AnsiString; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_AnsiString(FBaseTypes[ltAnsiString]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltAnsiString].NewGlobalVarP(nil), AName);
+  PAnsiString(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: UnicodeString; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_UnicodeString(FBaseTypes[ltUnicodeString]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltUnicodeString].NewGlobalVarP(nil), AName);
+  PUnicodeString(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: Variant; AName: lpString): TLapeGlobalVar;
 begin
-  Result := addGlobalVar(TLapeType_Variant(FBaseTypes[ltVariant]).NewGlobalVar(Value), AName);
+  Result := addGlobalVar(FBaseTypes[ltVariant].NewGlobalVarP(nil), AName);
+  PVariant(Result.Ptr)^ := Value;
 end;
 
 function TLapeCompiler.addGlobalVar(Value: Pointer; AName: lpString): TLapeGlobalVar;

@@ -52,7 +52,6 @@ type
   TLapeBaseTypes = array[ELapeBaseType] of TLapeType;
   TLapeTypeArray = array of TLapeType;
   TLapeLocalVarList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeLocalVar>;
-  TLapeVarMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeGlobalVar>;
 
   TVarPos = record
     Offset: Integer;
@@ -251,8 +250,6 @@ type
     function VarHi(AVar: Pointer = nil): TLapeGlobalVar; virtual;
 
     function NewGlobalVarP(Ptr: Pointer = nil; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
 
     procedure addSubDeclaration(ADecl: TLapeDeclaration); override;
     function CanHaveChild: Boolean; virtual;
@@ -324,7 +321,6 @@ type
     function VarToString(AVar: Pointer): lpString; override;
 
     function NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''; PtrAsValue: Boolean = True): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     function HasType: Boolean;
     function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
@@ -577,7 +573,6 @@ type
 
     FGlobalDeclarations: TLapeDeclarationList;
     FManagedDeclarations: TLapeDeclarationList;
-    FCachedDeclarations: array[ELapeBaseType] of TLapeVarMap;
 
     FBaseOptions: ECompilerOptionsSet;
     FBaseOptions_PackRecords: UInt8;
@@ -612,8 +607,8 @@ type
     function addManagedType(AType: TLapeType): TLapeType; virtual;
     function addStackVar(VarType: TLapeType; Name: lpString): TLapeLocalVar; virtual;
 
-    function getConstant(Value: lpString; BaseType: ELapeBaseType = ltString): TLapeGlobalVar; overload; virtual;
-    function getConstant(Value: Int64; BaseType: ELapeBaseType = ltUnknown): TLapeGlobalVar; overload; virtual;
+    function getConstInt(Value: Int64; BaseType: ELapeBaseType = ltUnknown): TLapeGlobalVar; virtual;
+    function getConstString(Value: lpString; BaseType: ELapeBaseType = ltString): TLapeGlobalVar; virtual;
     function getLabel(CodePos: Integer): TLapeGlobalVar; virtual;
 
     function getTempVar(VarType: ELapeBaseType): TLapeTempVar; overload; virtual;
@@ -1510,17 +1505,6 @@ begin
     Result := TLapeGlobalVar.Create(Self, Ptr, False, AName);
 end;
 
-function TLapeType.NewGlobalVarStr(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarStr(UnicodeString(Str), AName);
-end;
-
-function TLapeType.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := nil;
-  LapeException(lpeImpossible);
-end;
-
 procedure TLapeType.addSubDeclaration(ADecl: TLapeDeclaration);
 begin
   if (ADecl.Name <> '') then
@@ -1554,7 +1538,7 @@ begin
   if (not CanHaveChild()) or (FCompiler = nil) then
     Exit(False);
 
-  Result := HasSubDeclaration(AName, bTrue) or (EvalRes(op_Dot, Compiler.getConstant(AName)) <> nil);
+  Result := HasSubDeclaration(AName, bTrue) or (EvalRes(op_Dot, Compiler.getConstString(AName)) <> nil);
 end;
 
 function TLapeType.HasChild(ADecl: TLapeDeclaration): Boolean;
@@ -2102,7 +2086,7 @@ function TLapeType_TypeEnum.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar
 begin
   Assert((Left = nil) or (Left.VarType = Self));
   if (Op = op_Dot) and ValidFieldName(Right) and (FTType is TLapeType_Enum) and TLapeType_Enum(FTType).hasMember(PlpString(Right.Ptr)^) then
-    Result := FTType.NewGlobalVarStr(PlpString(Right.Ptr)^)
+    Result := TLapeType_Enum(FTType).NewGlobalVar(TLapeType_Enum(FTType).Range.Lo + TLapeType_Enum(FTType).MemberMap.IndexOf(PlpString(Right.Ptr)^))
   else
     Result := inherited;
 end;
@@ -2184,14 +2168,6 @@ begin
     Result := NewGlobalVarP(Ptr, AName);
 end;
 
-function TLapeType_Pointer.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  if LapeSameString(lpString(Str), 'nil') then
-    Result := NewGlobalVar(nil, AName)
-  else
-    Result := NewGlobalVar(Pointer(StrToInt64(string(Str))), AName);
-end;
-
 function TLapeType_Pointer.HasType: Boolean;
 begin
   Result := (FPType <> nil);
@@ -2238,9 +2214,9 @@ begin
       Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
     if HasType() then
-      TypeSize := FCompiler.getConstant(FPType.Size)
+      TypeSize := FCompiler.getConstInt(FPType.Size)
     else
-      TypeSize := FCompiler.getConstant(1);
+      TypeSize := FCompiler.getConstInt(1);
     IndexVar := nil;
     try
       if (TypeSize <> nil) and (TypeSize.AsInteger > 1) then
@@ -2302,13 +2278,13 @@ begin
     begin
       if HasType() and (FPType.Size <> 1) then
         if (Right.VarPos.MemPos = mpGlobal) and Right.Readable then
-          IndexVar := _ResVar.New(FCompiler.getConstant(Right.VarPos.GlobalVar.AsInteger * FPType.Size))
+          IndexVar := _ResVar.New(FCompiler.getConstInt(Right.VarPos.GlobalVar.AsInteger * FPType.Size))
         else
           IndexVar :=
             Right.VarType.Eval(
               op_Multiply,
               Right,
-              _ResVar.New(FCompiler.getConstant(FPType.Size)),
+              _ResVar.New(FCompiler.getConstInt(FPType.Size)),
               Pos
             );
 
@@ -2766,7 +2742,7 @@ begin
   begin
     MethodIndex := TLapeType_OverloadedMethod(Right.VarType).getMethodIndex(Self);
     if (MethodIndex >= 0) then
-      Right := Right.VarType.EvalConst(op_Index, Right, FCompiler.getConstant(MethodIndex));
+      Right := Right.VarType.EvalConst(op_Index, Right, FCompiler.getConstInt(MethodIndex));
   end;
 
   try
@@ -2805,7 +2781,7 @@ begin
     MethodIndex := TLapeType_OverloadedMethod(Right.VarType).getMethodIndex(Self);
     if (MethodIndex >= 0) then
     begin
-      Right := Right.VarType.Eval(op_Index, Right, _ResVar.New(FCompiler.getConstant(MethodIndex)), Pos);
+      Right := Right.VarType.Eval(op_Index, Right, _ResVar.New(FCompiler.getConstInt(MethodIndex)), Pos);
     end;
   end;
 
@@ -3848,8 +3824,6 @@ begin
 end;
 
 constructor TLapeCompilerBase.Create;
-var
-  BaseType: ELapeBaseType;
 begin
   inherited Create();
 
@@ -3863,23 +3837,17 @@ begin
 
   FGlobalDeclarations := TLapeDeclarationList.Create();
   FManagedDeclarations := TLapeDeclarationList.Create();
-  for BaseType in LapeBaseTypes do
-    FCachedDeclarations[BaseType] := TLapeVarMap.Create(nil, dupIgnore, True, '', True);
 
   LoadBaseTypes();
 end;
 
 destructor TLapeCompilerBase.Destroy;
-var
-  BaseType: ELapeBaseType;
 begin
   Clear();
   setEmitter(nil);
 
   FreeAndNil(FGlobalDeclarations);
   FreeAndNil(FManagedDeclarations);
-  for BaseType in LapeBaseTypes do
-    FreeAndNil(FCachedDeclarations[BaseType]);
 
   inherited;
 end;
@@ -3903,10 +3871,7 @@ begin
   FGlobalDeclarations.Clear();
   FManagedDeclarations.Clear();
   for BaseType in LapeBaseTypes do
-  begin
-    FCachedDeclarations[BaseType].Clear();
     FreeAndNil(FBaseTypes[BaseType]);
-  end;
 
   LoadBaseTypes();
   Reset();
@@ -4040,28 +4005,8 @@ begin
   Assert(not (Result is TLapeTempVar));
 end;
 
-function TLapeCompilerBase.getConstant(Value: lpString; BaseType: ELapeBaseType): TLapeGlobalVar;
-var
-  IntType: ELapeBaseType;
-begin
-  if (BaseType in LapeIntegerTypes + [ltUnknown]) then
-  begin
-    IntType := DetermineIntType(Value);
-    if (BaseType = ltUnknown) or (LapeTypeSize[IntType] >= LapeTypeSize[BaseType]) then
-      BaseType := IntType;
-    Assert(BaseType in LapeIntegerTypes);
-  end;
-
-  Result := FCachedDeclarations[BaseType][Value];
-  if (Result = nil) then
-  begin
-    Result := addManagedDecl(FBaseTypes[BaseType].NewGlobalVarStr(Value)) as TLapeGlobalVar;
-
-    FCachedDeclarations[BaseType].Add(Value, Result);
-  end;
-end;
-
-function TLapeCompilerBase.getConstant(Value: Int64; BaseType: ELapeBaseType): TLapeGlobalVar;
+// An integer, char, boolean or pointer. ltUnknown picks the smallest integer type that holds Value.
+function TLapeCompilerBase.getConstInt(Value: Int64; BaseType: ELapeBaseType): TLapeGlobalVar;
 var
   IntType: ELapeBaseType;
 begin
@@ -4071,7 +4016,7 @@ begin
     if (BaseType = ltUnknown) or (LapeTypeSize[IntType] >= LapeTypeSize[BaseType]) then
       BaseType := IntType;
   end;
-  Assert(BaseType in LapeOrdinalTypes);
+  Assert(BaseType in LapeOrdinalTypes + [ltPointer]);
 
   Result := addManagedDecl(FBaseTypes[BaseType].NewGlobalVarP(nil)) as TLapeGlobalVar;
   case Result.Size of
@@ -4081,6 +4026,19 @@ begin
     8: PUInt64(Result.Ptr)^ := UInt64(Value);
     else
       LapeException(lpeImpossible);
+  end;
+end;
+
+function TLapeCompilerBase.getConstString(Value: lpString; BaseType: ELapeBaseType): TLapeGlobalVar;
+begin
+  Assert(BaseType in LapeStringTypes);
+
+  Result := addManagedDecl(FBaseTypes[BaseType].NewGlobalVarP(nil)) as TLapeGlobalVar;
+  case BaseType of
+    ltShortString:   PShortString(Result.Ptr)^ := ShortString(Value);
+    ltAnsiString:    PAnsiString(Result.Ptr)^ := AnsiString(Value);
+    ltWideString:    PWideString(Result.Ptr)^ := WideString(Value);
+    ltUnicodeString: PUnicodeString(Result.Ptr)^ := UnicodeString(Value);
   end;
 end;
 

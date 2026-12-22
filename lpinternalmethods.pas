@@ -1284,7 +1284,7 @@ begin
     if (ParamType = nil) then
       LapeException(lpeInvalidEvaluation, DocPos);
 
-    FRes := FCompiler.getConstant(ParamType.Size, ltSizeInt);
+    FRes := FCompiler.getConstInt(ParamType.Size, ltSizeInt);
   end;
   Result := inherited;
 end;
@@ -1593,11 +1593,11 @@ begin
     case ParamType.BaseType of
       ltStaticArray:
         with TLapeType_StaticArray(ParamType) do
-          FRes := FCompiler.getConstant(Range.Hi - Range.Lo + 1, ltSizeInt);
+          FRes := FCompiler.getConstInt(Range.Hi - Range.Lo + 1, ltSizeInt);
 
       ltSmallEnum, ltLargeEnum:
         with TLapeType_Enum(ParamType) do
-          FRes := FCompiler.getConstant(MemberMap.Count - GapCount, ltSizeInt);
+          FRes := FCompiler.getConstInt(MemberMap.Count - GapCount, ltSizeInt);
     end;
   end;
 
@@ -1740,7 +1740,7 @@ begin
     begin
       Param.VarType := tmpType;
       Counter := FCompiler.getTempVar(ltSizeInt);
-      tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstant(0)), DocPos);
+      tmpVar := Counter.VarType.Eval(op_Assign, _ResVar.New(Counter), _ResVar.New(FCompiler.getConstInt(0)), DocPos);
 
       with TLapeTree_For.Create(Self) do
       try
@@ -2124,7 +2124,7 @@ begin
 
       CountParam := Params[1].Evaluate();
     end else
-      CountParam := FCompiler.getConstant(1);
+      CountParam := FCompiler.getConstInt(1);
 
     VarParam := FParams[0].Evaluate();
     if (VarParam = nil) or (not VarParam.HasType()) or (not VarParam.VarType.IsOrdinal(True)) then
@@ -2182,7 +2182,7 @@ begin
 
     CountParam := FParams[1].Compile();
   end else
-    CountParam := _ResVar.New(FCompiler.getConstant(1));
+    CountParam := _ResVar.New(FCompiler.getConstInt(1));
 
   try
     VarParam := FParams[0].Compile();
@@ -2230,7 +2230,7 @@ begin
     Negation := nil;
 
     if (FParams.Count < 2) then
-      addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstant(-1), Self))
+      addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(-1), Self))
     else if (not isEmpty(FParams[1])) and (FParams.Count = 2) then
     begin
       Negation := TLapeTree_Operator.Create(op_UnaryMinus, Self);
@@ -2261,7 +2261,7 @@ begin
   Negation := nil;
 
   if (FParams.Count < 2) then
-    addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstant(-1), Self))
+    addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(-1), Self))
   else if (not isEmpty(FParams[1])) and (FParams.Count = 2) then
   begin
     Negation := TLapeTree_Operator.Create(op_UnaryMinus, Self);
@@ -2316,7 +2316,7 @@ begin
   if (FParams.Count = 2) and (not isEmpty(FParams[1])) then
     CountVar := FParams[1].Compile()
   else
-    CountVar := _ResVar.New(FCompiler.getConstant(1));
+    CountVar := _ResVar.New(FCompiler.getConstInt(1));
   if (not CountVar.HasType()) or (not (CountVar.VarType.BaseType in LapeIntegerTypes)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
@@ -2330,9 +2330,9 @@ begin
 
     if (Size <> 1) then
       if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
-        CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
+        CountVar := _ResVar.New(FCompiler.getConstInt(CountVar.VarPos.GlobalVar.AsInteger * Size))
       else
-        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), DocPos);
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstInt(Size)), DocPos);
   end;
 
   FCompiler.Emitter._Eval(getEvalProc_Inc(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
@@ -2371,7 +2371,7 @@ begin
   if (FParams.Count = 2) and (not isEmpty(FParams[1])) then
     CountVar := FParams[1].Compile()
   else
-    CountVar := _ResVar.New(FCompiler.getConstant(1));
+    CountVar := _ResVar.New(FCompiler.getConstInt(1));
   if (not CountVar.HasType()) or (not (CountVar.VarType.BaseType in LapeIntegerTypes)) then
     LapeException(lpeInvalidEvaluation, DocPos);
 
@@ -2385,9 +2385,9 @@ begin
 
     if (Size <> 1) then
       if (CountVar.VarPos.MemPos = mpGlobal) and CountVar.isConstant then
-        CountVar := _ResVar.New(FCompiler.getConstant(CountVar.VarPos.GlobalVar.AsInteger * Size))
+        CountVar := _ResVar.New(FCompiler.getConstInt(CountVar.VarPos.GlobalVar.AsInteger * Size))
       else
-        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstant(Size)), DocPos);
+        CountVar := CountVar.VarType.Eval(op_Multiply, CountVar, _ResVar.New(FCompiler.getConstInt(Size)), DocPos);
   end;
 
   FCompiler.Emitter._Eval(getEvalProc_Dec(VarType.Size, CountVar.VarType.BaseType), Result, Result, CountVar, DocPos);
@@ -2668,7 +2668,7 @@ begin
     LapeException(lpeTooMuchParameters, DocPos);
 
   if isEmpty(FParams[0]) then
-    OffsetVar := _ResVar.New(FCompiler.getConstant(0, ltInt32))
+    OffsetVar := _ResVar.New(FCompiler.getConstInt(0, ltInt32))
   else
   begin
     ParamVar := FParams[0].Compile();

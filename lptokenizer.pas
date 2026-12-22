@@ -391,7 +391,6 @@ function StrToFloatDot(const Str: string): Extended;
 function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
 
 // The smallest whole number type that Str fits in
-function DetermineIntType(const Str: lpString): ELapeBaseType; overload;
 // The smallest integer type that holds Value.
 function DetermineIntType(Value: Int64): ELapeBaseType; overload;
 // The whole number type of Size bytes.
@@ -442,18 +441,6 @@ end;
 function StrToFloatDotDef(const Str: string; Default: Extended): Extended;
 begin
   Result := StrToFloatDef(Str, Default, LapeFormatSettings);
-end;
-
-function DetermineIntType(const Str: lpString): ELapeBaseType;
-var
-  i: Int64;
-begin
-  if (Str = '') then
-    Exit(ltUnknown);
-  if (not TryStrToInt64(Str, i)) then
-    Exit(ltUInt64);
-
-  Result := DetermineIntType(i);
 end;
 
 function DetermineIntType(Value: Int64): ELapeBaseType;

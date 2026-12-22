@@ -81,11 +81,6 @@ type
     function VarLo(AVar: Pointer = nil): TLapeGlobalVar; override;
     function VarHi(AVar: Pointer = nil): TLapeGlobalVar; override;
 
-    function NewGlobalVarStr(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar; override;
-    function NewGlobalVar(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar; reintroduce; overload; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
-    function NewGlobalVar(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; reintroduce; overload; virtual;
-
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
@@ -108,9 +103,6 @@ type
     function VarToString(AVar: Pointer): lpString; override;
     function VarLo(AVar: Pointer = nil): TLapeGlobalVar; override;
     function VarHi(AVar: Pointer = nil): TLapeGlobalVar; override;
-
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
-    function NewGlobalVar(Str: ShortString; AName: lpString = ''): TLapeGlobalVar; reintroduce; overload; virtual;
 
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
@@ -230,7 +222,7 @@ begin
   if (FCompiler = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(0, ltSizeInt);
+    Result := FCompiler.getConstInt(0, ltSizeInt);
 end;
 
 function TLapeType_DynArray.VarHi(AVar: Pointer = nil): TLapeGlobalVar;
@@ -238,7 +230,7 @@ begin
   if (FCompiler = nil) or (AVar = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(High(PCodeArray(AVar)^), ltSizeInt);
+    Result := FCompiler.getConstInt(High(PCodeArray(AVar)^), ltSizeInt);
 end;
 
 procedure TLapeType_DynArray.VarSetLength(var AVar: Pointer; ALen: SizeInt);
@@ -500,10 +492,10 @@ begin
     if (Lo = nil) then
       LapeException(lpeImpossible);
     AIndex.VarType := FCompiler.getBaseType(AIndex.VarType.BaseIntType);
-    LoVar := _ResVar.New(FCompiler.getConstant(Lo.AsInteger, ltSizeInt));
+    LoVar := _ResVar.New(FCompiler.getConstInt(Lo.AsInteger, ltSizeInt));
 
     if (BaseType = ltStaticArray) and (Hi <> nil) then
-      HiVar := _ResVar.New(FCompiler.getConstant(Hi.AsInteger, ltSizeInt))
+      HiVar := _ResVar.New(FCompiler.getConstInt(Hi.AsInteger, ltSizeInt))
     else
     begin
       with TLapeTree_InternalMethod_High.Create(FCompiler, Pos) do
@@ -601,7 +593,7 @@ begin
       VarSetLength(PPointer(ALeft.Ptr)^, TLapeType_StaticArray(ARight.VarType).Range.Hi - TLapeType_StaticArray(ARight.VarType).Range.Lo + 1);
       Result := ALeft;
 
-      IndexVar := EvalConst(op_Index, ALeft, FCompiler.getConstant(0));
+      IndexVar := EvalConst(op_Index, ALeft, FCompiler.getConstInt(0));
       try
         IndexVar.VarType := ARight.VarType;
         IndexVar.VarType.EvalConst(op_Assign, IndexVar, ARight);
@@ -614,7 +606,7 @@ begin
   else if (op = op_Plus) and (BaseType = ltDynArray) and (ALeft <> nil) and (ARight <> nil) and HasType() and FPType.CompatibleWith(ARight.VarType) then
   begin
     Result := EvalConst(op_Assign, NewGlobalVarP(nil, ''), ALeft);
-    IndexVar := FCompiler.getConstant(Length(PCodeArray(Result.Ptr)^));
+    IndexVar := FCompiler.getConstInt(Length(PCodeArray(Result.Ptr)^));
     VarSetLength(PPointer(Result.Ptr)^, IndexVar.AsInteger + 1);
 
     IndexVar := EvalConst(op_Index, Result, IndexVar);
@@ -686,7 +678,7 @@ begin
       try
         Condition := TLapeTree_Operator.Create(op_cmp_NotEqual, Self.FCompiler, Pos);
         TLapeTree_Operator(Condition).Left := TLapeTree_ResVar.Create(ALeft, Condition);
-        TLapeTree_Operator(Condition).Right := TLapeTree_GlobalVar.Create('nil', ltPointer, Condition);
+        TLapeTree_Operator(Condition).Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(0, ltPointer), Condition);
 
         Body := TLapeTree_InternalMethod_SetLength.Create(Condition);
         with TLapeTree_InternalMethod_SetLength(Body) do
@@ -710,7 +702,7 @@ begin
         with TLapeTree_Operator(TLapeTree_Operator(Condition).Left) do
         begin
           Left := TLapeTree_ResVar.Create(ALeft, Condition);
-          Right := TLapeTree_GlobalVar.Create('nil', ltPointer, Condition);
+          Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(0, ltPointer), Condition);
         end;
 
         TLapeTree_Operator(Condition).Right := TLapeTree_Operator.Create(op_cmp_NotEqual, Condition);
@@ -737,7 +729,7 @@ begin
     else if (ARight.VarType is TLapeType_StaticArray) then
     begin
       with TLapeType_StaticArray(ARight.VarType).Range do
-        VarSetLength(ALeft, _ResVar.New(FCompiler.getConstant(Hi - Lo + 1)), Pos);
+        VarSetLength(ALeft, _ResVar.New(FCompiler.getConstInt(Hi - Lo + 1)), Pos);
 
       with TLapeTree_Operator.Create(op_Index, FCompiler, Pos) do
       try
@@ -764,7 +756,7 @@ begin
       with TLapeTree_InternalMethod_SetLength.Create(FCompiler, Pos) do
       try
         addParam(TLapeTree_ResVar.Create(ALeft, FCompiler, Pos));
-        addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstant(0), FCompiler, Pos));
+        addParam(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(0), FCompiler, Pos));
 
         Compile();
       finally
@@ -916,7 +908,7 @@ begin
         end;
       end
     else if (Typ is TLapeType_ArrayHelper_IsEmpty) then
-      Result := inherited Eval(op_cmp_Equal, ALeft, _ResVar.New(FCompiler.getConstant('nil', ltPointer)), Pos)
+      Result := inherited Eval(op_cmp_Equal, ALeft, _ResVar.New(FCompiler.getConstInt(0, ltPointer)), Pos)
     else
       LapeException(lpeImpossible, DocPos);
 
@@ -1010,7 +1002,7 @@ begin
   if (FCompiler = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(FRange.Lo, ltSizeInt);
+    Result := FCompiler.getConstInt(FRange.Lo, ltSizeInt);
 end;
 
 function TLapeType_StaticArray.VarHi(AVar: Pointer = nil): TLapeGlobalVar;
@@ -1018,7 +1010,7 @@ begin
   if (FCompiler = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(FRange.Hi, ltSizeInt);
+    Result := FCompiler.getConstInt(FRange.Hi, ltSizeInt);
 end;
 
 function TLapeType_StaticArray.CreateCopy(DeepCopy: Boolean = False): TLapeType;
@@ -1123,13 +1115,13 @@ begin
     else
     begin
       if Right.isConstant and (Right.VarPos.MemPos = mpGlobal) then
-        tmpVar := _ResVar.New(FCompiler.getConstant(Right.VarPos.GlobalVar.AsInteger - FRange.Lo))
+        tmpVar := _ResVar.New(FCompiler.getConstInt(Right.VarPos.GlobalVar.AsInteger - FRange.Lo))
       else
       begin
         if Right.HasType() and Right.VarType.IsOrdinal() then
           Right.VarType := FCompiler.getBaseType(Right.VarType.BaseIntType);
 
-        IndexLow := FCompiler.getConstant(FRange.Lo, ltSizeInt);
+        IndexLow := FCompiler.getConstInt(FRange.Lo, ltSizeInt);
         tmpVar := Right.VarType.Eval(op_Minus, Right, _ResVar.New(IndexLow), Pos);
       end;
 
@@ -1160,7 +1152,7 @@ begin
       begin
         Left.VarType := Self;
 
-        IndexHigh := FCompiler.getConstant(Size, ltSizeInt);
+        IndexHigh := FCompiler.getConstInt(Size, ltSizeInt);
         FCompiler.CallImported(_ResVar.New(FCompiler['!move']), NullResVar, [Right, Left, _ResVar.New(IndexHigh)], NullResVar, Pos);
         Result := Left;
       end;
@@ -1170,12 +1162,12 @@ begin
       Assert(HasType());
 
       CounterVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-      CounterVar := CounterVar.VarType.Eval(op_Assign, CounterVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), Pos);
+      CounterVar := CounterVar.VarType.Eval(op_Assign, CounterVar, _ResVar.New(FCompiler.getConstInt(FRange.Lo)), Pos);
 
       with TLapeTree_For.Create(FCompiler, Pos) do
       try
         Counter := TLapeTree_ResVar.Create(CounterVar, FCompiler, Pos);
-        Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstant(FRange.Hi)), FCompiler, Pos);
+        Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstInt(FRange.Hi)), FCompiler, Pos);
 
         Body := TLapeTree_Operator.Create(op_Assign, FCompiler, Pos);
         with TLapeTree_Operator(Body) do
@@ -1219,13 +1211,13 @@ begin
     AVar.Writeable := True;
 
   IndexVar := _ResVar.New(FCompiler.getTempVar(ltSizeInt));
-  IndexVar := IndexVar.VarType.Eval(op_Assign, IndexVar, _ResVar.New(FCompiler.getConstant(FRange.Lo)), Pos);
+  IndexVar := IndexVar.VarType.Eval(op_Assign, IndexVar, _ResVar.New(FCompiler.getConstInt(FRange.Lo)), Pos);
 
   // for i := Lo to Hi do Compiler.FinalizeVar(AVar[i])
   with TLapeTree_For.Create(FCompiler, Pos) do
   try
     Counter := TLapeTree_ResVar.Create(IndexVar, FCompiler, Pos);
-    Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstant(FRange.Hi)), FCompiler, Pos);
+    Limit := TLapeTree_ResVar.Create(_ResVar.New(FCompiler.getConstInt(FRange.Hi)), FCompiler, Pos);
 
     IndexOp := TLapeTree_Operator.Create(op_Index, FCompiler, Pos);
     IndexOp.Left := TLapeTree_ResVar.Create(AVar, IndexOp);
@@ -1317,7 +1309,7 @@ begin
   if (FCompiler = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(1, ltSizeInt);
+    Result := FCompiler.getConstInt(1, ltSizeInt);
 end;
 
 function TLapeType_String.VarHi(AVar: Pointer = nil): TLapeGlobalVar;
@@ -1325,29 +1317,7 @@ begin
   if (FCompiler = nil) or (AVar = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(Length(PString(AVar)^), ltSizeInt);
-end;
-
-function TLapeType_String.NewGlobalVarStr(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PAnsiString(Result.Ptr)^ := Str;
-end;
-
-function TLapeType_String.NewGlobalVar(Str: AnsiString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarStr(Str, AName);
-end;
-
-function TLapeType_String.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PUnicodeString(Result.Ptr)^ := Str;
-end;
-
-function TLapeType_String.NewGlobalVar(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarStr(Str, AName);
+    Result := FCompiler.getConstInt(Length(PString(AVar)^), ltSizeInt);
 end;
 
 function TLapeType_String.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
@@ -1361,7 +1331,7 @@ begin
       VarUnique(PPointer(Left.Ptr)^);
 
     if (Right <> nil) and Right.HasType() and Right.VarType.IsOrdinal() then
-      Right := FCompiler.getConstant(Right.AsInteger - 1);
+      Right := FCompiler.getConstInt(Right.AsInteger - 1);
 
     Result := //Result := Pointer[Index - 1]^
       inherited EvalConst(
@@ -1452,29 +1422,15 @@ begin
   if (FCompiler = nil) then
     Result := nil
   else
-    Result := FCompiler.getConstant(1, ltUInt8);
+    Result := FCompiler.getConstInt(1, ltUInt8);
 end;
 
 function TLapeType_ShortString.VarHi(AVar: Pointer = nil): TLapeGlobalVar;
 begin
   if (AVar <> nil) then
-    Result := FCompiler.getConstant(Length(PShortString(AVar)^), ltUInt8)
+    Result := FCompiler.getConstInt(Length(PShortString(AVar)^), ltUInt8)
   else
-    Result := FCompiler.getConstant(FRange.Hi, ltUInt8);
-end;
-
-function TLapeType_ShortString.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  if (Length(Str) >= FRange.Hi) then
-    Delete(Str, FRange.Hi, Length(Str) - FRange.Hi + 1);
-  PShortString(Result.Ptr)^ := ShortString(Str);
-end;
-
-function TLapeType_ShortString.NewGlobalVar(Str: ShortString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PShortString(Result.Ptr)^ := Str;
+    Result := FCompiler.getConstInt(FRange.Hi, ltUInt8);
 end;
 
 function TLapeType_ShortString.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;

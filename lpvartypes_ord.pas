@@ -16,68 +16,46 @@ uses
   lptypes, lpvartypes;
 
 type
-  {$IFDEF FPC}generic{$ENDIF} TLapeType_Integer<_Type> = class(TLapeType)
-  protected type
-    PType = ^_Type;
-  var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
-  end;
+  TLapeType_Integer = class(TLapeType);
+  TLapeType_Float = class(TLapeType);
+  TLapeType_Char = class(TLapeType);
 
-  {$IFDEF FPC}generic{$ENDIF} TLapeType_Float<_Type> = class(TLapeType)
-  protected type
-    PType = ^_Type;
-  var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
-  end;
-
-  {$IFDEF FPC}generic{$ENDIF} TLapeType_Char<_Type> = class(TLapeType)
-  protected type
-    PType = ^_Type;
-  var public
-    function NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
-  end;
-
-  TLapeType_UInt8 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt8>)
+  TLapeType_UInt8 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Int8 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int8>)
+  TLapeType_Int8 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_UInt16 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt16>)
+  TLapeType_UInt16 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Int16 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int16>)
+  TLapeType_Int16 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_UInt32 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt32>)
+  TLapeType_UInt32 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Int32 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int32>)
+  TLapeType_Int32 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_UInt64 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<UInt64>)
+  TLapeType_UInt64 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Int64 = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Integer<Int64>)
+  TLapeType_Int64 = class(TLapeType_Integer)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
-  TLapeType_Single = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Single>)
+  TLapeType_Single = class(TLapeType_Float)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Double = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Double>)
+  TLapeType_Double = class(TLapeType_Float)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_Currency = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Currency>)
+  TLapeType_Currency = class(TLapeType_Float)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   {$IFNDEF Lape_NoExtended}
-  TLapeType_Extended = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Float<Extended>)
+  TLapeType_Extended = class(TLapeType_Float)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
   {$ENDIF}
 
-  TLapeType_AnsiChar = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Char<AnsiChar>)
+  TLapeType_AnsiChar = class(TLapeType_Char)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
-  TLapeType_WideChar = class({$IFDEF FPC}specialize{$ENDIF} TLapeType_Char<WideChar>)
+  TLapeType_WideChar = class(TLapeType_Char)
     public constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual; end;
 
   TLapeType_Variant = class(TLapeType)
   public
     constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
-    function NewGlobalVar(Val: Variant; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
   end;
 
   TLapeType_SubRange = class(TLapeType)
@@ -101,7 +79,6 @@ type
     function VarHi(AVar: Pointer = nil): TLapeGlobalVar; override;
 
     function NewGlobalVar(Value: Int64 = 0; AName: lpString = ''): TLapeGlobalVar; virtual;
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     property Range: TLapeRange read FRange;
     property VarType: TLapeType read FVarType;
@@ -134,8 +111,6 @@ type
 
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
     function VarToString(AVar: Pointer): lpString; override;
-
-    function NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar; override;
 
     function EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
@@ -203,92 +178,6 @@ implementation
 uses
   Variants,
   lptokenizer, lpeval, lpmessages, lpvartypes_array;
-
-function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PType(Result.Ptr)^ := Val;
-end;
-
-function TLapeType_Integer{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-{$IFNDEF FPC}
-var
-  i64: Int64;
-  ui64: UInt64;
-  t: PType;
-{$ENDIF}
-begin
-  if {(Length(Str) > 1) and (Str[1] <> '-')} (BaseType in LapeUnsignedIntegerTypes) then
-  begin
-    {$IFDEF FPC}
-    Result := NewGlobalVar(StrToUInt64(string(Str)), AName);
-    {$ELSE}
-    ui64 := StrToUInt64(string(Str)); t := @ui64;
-    Result := NewGlobalVar(t^ , AName);
-    {$ENDIF}
-  end
-  else
-  begin
-    {$IFDEF FPC}
-    Result := NewGlobalVar(StrToInt64(string(Str)), AName);
-    {$ELSE}
-    i64 := StrToInt64(string(Str)); t := @i64;
-    Result := NewGlobalVar(t^ , AName);
-    {$ENDIF}
-  end;
-end;
-
-function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PType(Result.Ptr)^ := Val;
-end;
-
-function TLapeType_Float{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-{$IFNDEF FPC}var a: Extended; b: PType;{$ENDIF}
-begin
-  {$IFDEF FPC}
-  Result := NewGlobalVar(StrToFloatDot(string(Str)), AName);
-  {$ELSE}
-  a := StrToFloatDot(string(Str)); b := @a;
-  Result := NewGlobalVar(b^ , AName);
-  {$ENDIF}
-end;
-
-function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVar(Val: _Type; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PType(Result.Ptr)^ := Val;
-end;
-
-function TLapeType_Char{$IFNDEF FPC}<_Type>{$ENDIF}.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-{$IFNDEF FPC}var a: WideChar; b: PType;{$ENDIF}
-var
-  c: Integer;
-begin
-  if (Length(Str) <> 1) then
-    try
-      if (Str[1] = '#') then
-        Delete(Str, 1, 1);
-      c := StrToInt(string(Str));
-      Result := NewGlobalVarP(nil, AName);
-      case Size of
-        SizeOf(UInt8):  PUInt8(Result.Ptr)^ := c;
-        SizeOf(UInt16): PUInt16(Result.Ptr)^ := c;
-        else LapeException(lpeImpossible);
-      end;
-      Exit;
-    except
-      LapeExceptionFmt(lpeInvalidValueForType, [AsString]);
-    end;
-
-  {$IFDEF FPC}
-  Result := NewGlobalVar(_Type(Str[1]), AName);
-  {$ELSE}
-  a := Str[1]; b := @a;
-  Result := NewGlobalVar(b^, AName);
-  {$ENDIF}
-end;
 
 constructor TLapeType_UInt8.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
@@ -365,17 +254,6 @@ end;
 constructor TLapeType_Variant.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
   inherited Create(ltVariant, ACompiler, AName);
-end;
-
-function TLapeType_Variant.NewGlobalVar(Val: Variant; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVarP(nil, AName);
-  PVariant(Result.Ptr)^ := Val;
-end;
-
-function TLapeType_Variant.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVar(Str, AName);
 end;
 
 procedure TLapeType_SubRange.ClearCache;
@@ -510,16 +388,6 @@ begin
     ltUInt32: PUInt32(Result.Ptr)^ := Value;
     ltInt64:  PInt64(Result.Ptr)^  := Value;
     ltUInt64: PUInt64(Result.Ptr)^ := Value;
-  end;
-end;
-
-function TLapeType_SubRange.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  with FVarType.NewGlobalVarStr(Str) do
-  try
-    Result := NewGlobalVar(AsInteger, AName);
-  finally
-    Free();
   end;
 end;
 
@@ -762,14 +630,6 @@ begin
     FGapCount := Self.GapCount;
     CopyHints(Self);
   end;
-end;
-
-function TLapeType_Enum.NewGlobalVarStr(Str: UnicodeString; AName: lpString = ''): TLapeGlobalVar;
-begin
-  if (Str <> '') and (AnsiChar(Str[1]) in ['-', '0'..'9']) then
-    Result := NewGlobalVar(StrToInt64(string(Str)), AName)
-  else
-    Result := NewGlobalVar(FRange.Lo + FMemberMap.IndexOf(string(Str)), AName);
 end;
 
 function TLapeType_Enum.EvalAsSubType(Op: EOperator; Right: TLapeType): Boolean;

@@ -285,8 +285,6 @@ type
   public
     constructor Create(AGlobalVar: TLapeGlobalVar; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload; virtual;
     constructor Create(AGlobalVar: TLapeGlobalVar; ASource: TLapeTree_Base); overload; virtual;
-    constructor Create(Ident: lpString; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); overload; virtual;
-    constructor Create(Ident: lpString; BaseType: ELapeBaseType; ASource: TLapeTree_Base); overload; virtual;
 
     function Compile: TResVar; override;
 
@@ -320,18 +318,14 @@ type
 
   TLapeTree_Integer = class(TLapeTree_GlobalVar)
   public
-    constructor Create(AStr: lpString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload;
-    constructor Create(AValue: Int64; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); overload;
-    constructor Create(AStr: lpString; ASource: TLapeTree_Base); overload;
+    constructor Create(AValue: Int64; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload;
     constructor Create(AValue: Int64; ASource: TLapeTree_Base); overload;
     constructor Create(AValue: UInt64; ASource: TLapeTree_Base); overload;
   end;
 
   TLapeTree_Float = class(TLapeTree_GlobalVar)
   public
-    constructor Create(AStr: lpString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload;
-    constructor Create(AValue: lpFloat; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); overload;
-    constructor Create(AStr: lpString; ASource: TLapeTree_Base); overload;
+    constructor Create(AValue: lpFloat; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload;
     constructor Create(AValue: lpFloat; ASource: TLapeTree_Base); overload;
   end;
 
@@ -668,7 +662,7 @@ begin
     Method := nil;
 
   if (Method = nil) then
-    Method := Compiler.getConstant('nil', ltPointer);
+    Method := Compiler.getConstInt(0, ltPointer);
 
   Result := _ResVar.New(Method);
   Result.VarType := Compiler.getBaseType(ltPointer);
@@ -1281,7 +1275,7 @@ function TLapeTree_OpenArray.Evaluate: TLapeGlobalVar;
     for i := 0 to FValues.Count - 1 do
       if (FValues[i] is TLapeTree_ExprBase) then
       try
-        tmpVar := FCompiler.getConstant(TLapeType_Record(FType).FieldMap.Key[i], ltString);
+        tmpVar := FCompiler.getConstString(TLapeType_Record(FType).FieldMap.Key[i]);
         try
           FieldVar := FType.EvalConst(op_Dot, Result, tmpVar);
           FieldVar.VarType.EvalConst(op_Assign, FieldVar, TLapeTree_ExprBase(FValues[i]).Evaluate());
@@ -1492,7 +1486,7 @@ var
 
   procedure Add(Expr: TLapeTree_ExprBase);
   begin
-    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstant(Expr.Evaluate.AsInteger, ltUInt8), Self));
+    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Expr.Evaluate.AsInteger, ltUInt8), Self));
   end;
 
   procedure AddRange(Expr: TLapeTree_Range);
@@ -1500,7 +1494,7 @@ var
     i: Integer;
   begin
     for i := Expr.Lo.Evaluate.AsInteger to Expr.Hi.Evaluate.AsInteger do
-      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstant(i, ltUInt8), Self));
+      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(i, ltUInt8), Self));
   end;
 
 const
@@ -1564,7 +1558,7 @@ var
 
   procedure Add(Expr: TLapeTree_ExprBase);
   begin
-    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstant(Expr.Evaluate.AsInteger, ltAnsiChar), Self));
+    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Expr.Evaluate.AsInteger, ltAnsiChar), Self));
   end;
 
   procedure AddRange(Expr: TLapeTree_Range);
@@ -1572,7 +1566,7 @@ var
     i: Integer;
   begin
     for i := Expr.Lo.Evaluate.AsInteger to Expr.Hi.Evaluate.AsInteger do
-      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstant(i, ltAnsiChar), Self));
+      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(i, ltAnsiChar), Self));
   end;
 
 const
@@ -2631,7 +2625,7 @@ begin
         if (Self.FOperatorType = op_AND) then
           Right := Self.FRight.FoldConstants(False) as TLapeTree_ExprBase
         else
-          Right := TLapeTree_GlobalVar.Create('True', ResVar.VarType.BaseType, Self);
+          Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Ord(True), ResVar.VarType.BaseType), Self);
       end;
 
       ElseBody := TLapeTree_Operator.Create(op_Assign, Self);
@@ -2641,7 +2635,7 @@ begin
         if (Self.FOperatorType = op_OR) then
           Right := Self.FRight.FoldConstants(False) as TLapeTree_ExprBase
         else
-          Right := TLapeTree_GlobalVar.Create('False', ResVar.VarType.BaseType, Self);
+          Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Ord(False), ResVar.VarType.BaseType), Self);
       end;
     end;
     setRight(nil);
@@ -2921,18 +2915,6 @@ begin
   FCompilerOptions := ASource.CompilerOptions;
 end;
 
-constructor TLapeTree_GlobalVar.Create(Ident: lpString; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
-begin
-  Assert(ACompiler <> nil);
-  Create(ACompiler.getConstant(Ident, BaseType), ACompiler, ADocPos);
-end;
-
-constructor TLapeTree_GlobalVar.Create(Ident: lpString; BaseType: ELapeBaseType; ASource: TLapeTree_Base);
-begin
-  Assert((ASource <> nil) and (ASource.Compiler <> nil));
-  Create(ASource.Compiler.getConstant(Ident, BaseType), ASource);
-end;
-
 function TLapeTree_GlobalVar.Compile: TResVar;
 begin
   Result := _ResVar.New(FGlobalVar);
@@ -2989,41 +2971,27 @@ begin
   FCompilerOptions := ASource.CompilerOptions;
 end;
 
-constructor TLapeTree_Integer.Create(AStr: lpString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
-begin
-  Assert(ACompiler <> nil);
-  if (Pos('_', AStr) > 0) then
-    AStr := lpString(StringReplace(AStr, lpString('_'), lpString(''), [rfReplaceAll]));
-  inherited Create(ACompiler.getConstant(AStr, ltNativeInt), ACompiler, ADocPos);
-end;
-
 constructor TLapeTree_Integer.Create(AValue: Int64; BaseType: ELapeBaseType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   Assert(ACompiler <> nil);
-  inherited Create(ACompiler.getConstant(AValue, BaseType), ACompiler, ADocPos);
-end;
-
-constructor TLapeTree_Integer.Create(AStr: lpString; ASource: TLapeTree_Base);
-begin
-  Assert(ASource <> nil);
-  Create(AStr, ASource.Compiler, ASource.DocPos);
-  FCompilerOptions := ASource.CompilerOptions;
+  inherited Create(ACompiler.getConstInt(AValue, BaseType), ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_Integer.Create(AValue: Int64; ASource: TLapeTree_Base);
 begin
-  Create(lpString(IntToStr(AValue)), ASource);
+  Assert(ASource <> nil);
+  Create(AValue, ltNativeInt, ASource.Compiler, ASource.DocPos);
+  FCompilerOptions := ASource.CompilerOptions;
 end;
 
 constructor TLapeTree_Integer.Create(AValue: UInt64; ASource: TLapeTree_Base);
 begin
-  Create(lpString(UIntToStr(AValue)), ASource);
-end;
-
-constructor TLapeTree_Float.Create(AStr: lpString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
-begin
-  Assert(ACompiler <> nil);
-  inherited Create(ACompiler.getConstant(StringReplace(AStr, lpString('_'), lpString(''), [rfReplaceAll]), ltFloat), ACompiler, ADocPos);
+  Assert(ASource <> nil);
+  if (AValue > UInt64(High(Int64))) then
+    Create(Int64(AValue), ltUInt64, ASource.Compiler, ASource.DocPos)
+  else
+    Create(Int64(AValue), ltNativeInt, ASource.Compiler, ASource.DocPos);
+  FCompilerOptions := ASource.CompilerOptions;
 end;
 
 constructor TLapeTree_Float.Create(AValue: lpFloat; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -3036,45 +3004,42 @@ begin
   inherited Create(Value, ACompiler, ADocPos);
 end;
 
-constructor TLapeTree_Float.Create(AStr: lpString; ASource: TLapeTree_Base);
-begin
-  Assert(ASource <> nil);
-  Create(AStr, ASource.Compiler, ASource.DocPos);
-  FCompilerOptions := ASource.CompilerOptions;
-end;
-
 constructor TLapeTree_Float.Create(AValue: lpFloat; ASource: TLapeTree_Base);
 begin
-  Create(lpString(FloatToStr(AValue, LapeFormatSettings)), ASource);
+  Assert(ASource <> nil);
+  Create(AValue, ASource.Compiler, ASource.DocPos);
+  FCompilerOptions := ASource.CompilerOptions;
 end;
 
 constructor TLapeTree_String.Create(AValue: AnsiString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
-  inherited Create(lpString(AValue), ltAnsiString, ACompiler, ADocPos);
+  inherited Create(ACompiler.getConstString(lpString(AValue), ltAnsiString), ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_String.Create(AValue: UnicodeString; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
-  inherited Create(lpString(AValue), ltUnicodeString, ACompiler, ADocPos);
+  inherited Create(ACompiler.getConstString(lpString(AValue), ltUnicodeString), ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_String.Create(AValue: lpString; ASource: TLapeTree_Base);
 begin
-  inherited Create(AValue, ltString, ASource);
+  Assert(ASource <> nil);
+  inherited Create(ASource.Compiler.getConstString(AValue), ASource);
 end;
 
 constructor TLapeTree_Char.Create(AValue: WideChar; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   Assert(ACompiler <> nil);
   if (AValue > #255) then
-    inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltWideChar, ACompiler, ADocPos)
+    inherited Create(ACompiler.getConstInt(Ord(AValue), ltWideChar), ACompiler, ADocPos)
   else
-    inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltChar, ACompiler, ADocPos);
+    inherited Create(ACompiler.getConstInt(Ord(AValue), ltChar), ACompiler, ADocPos);
 end;
 
 constructor TLapeTree_Char.Create(AValue: WideChar; ASource: TLapeTree_Base);
 begin
-  inherited Create(lpString('#' + IntToStr(Ord(AValue))), ltWideChar, ASource);
+  Assert(ASource <> nil);
+  inherited Create(ASource.Compiler.getConstInt(Ord(AValue), ltWideChar), ASource);
 end;
 
 procedure TLapeTree_Range.setLo(Node: TLapeTree_ExprBase);
@@ -3467,9 +3432,9 @@ begin
     try
       Left := TLapeTree_ResVar.Create(Result, Self);
       if (Result.VarType.BaseType in LapeIntegerTypes) then
-        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0), Self)
+        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(0), Self)
       else if (Result.VarType.BaseType = ltVariant) then
-        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstant(0, ltBoolean), Self)
+        Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(0, ltBoolean), Self)
       else
         Right := TLapeTree_GlobalVar.Create(Result.VarType.EmptyVar, Self);
 
