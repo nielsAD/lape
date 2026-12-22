@@ -53,6 +53,9 @@ const
   lpeCannotOverload2 = 'Cannot overload "%s" with a "%s"';
   lpeCannotOverloadOf = 'Cannot overload %s';
   lpeCannotOverloadOperator = 'Cannot overload operator "%s"';
+  lpeCannotOverloadNested = 'Cannot overload or override a nested method';
+  lpeCannotOverrideForward = 'Cannot override a method before its body';
+  lpeCannotOverrideImplicitParams = 'Cannot override a method with implicit parameters';
   lpeCannotOverrideOperator = 'Cannot override operator "%s" with types "%s" and "%s"';
   lpeClosingParenthesisExpected = 'Closing parenthesis expected';
   lpeClosingBracketExpected = 'Closing bracket expected';

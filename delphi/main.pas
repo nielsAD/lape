@@ -48,8 +48,8 @@ begin
 
   try
     Compiler := TLapeCompiler.Create(ScriptMemo.Lines.Text);
-    Compiler.addGlobalMethod('procedure _Write(s: String); override;', @_Write, Self);
-    Compiler.addGlobalMethod('procedure _WriteLn; override;', @_WriteLn, Self);
+    Compiler.addGlobalFunc('procedure _Write(s: String); override;', @_Write, [Self]);
+    Compiler.addGlobalFunc('procedure _WriteLn; override;', @_WriteLn, [Self]);
 
     try
       T := GetTickCount64();

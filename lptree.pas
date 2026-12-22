@@ -375,6 +375,19 @@ type
     property Statements: TLapeStatementList read FStatements;
   end;
 
+  // An override of a method in the same scope: Method's code is saved in InheritedMethod, for "inherited", and replaced
+  // by Replacement's, or by a script override's body, which writes into Method when it's compiled after this.
+  // As a delayed node it's compiled after the method bodies declared before it, so Method has its code by then.
+  TLapeTree_OverrideMethod = class(TLapeTree_Base)
+  public
+    Method: TLapeGlobalVar;
+    InheritedMethod: TLapeGlobalVar;
+    Replacement: TLapeGlobalVar;
+
+    constructor Create(AMethod, AInheritedMethod, AReplacement: TLapeGlobalVar; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce;
+    function Compile: TResVar; override;
+  end;
+
   TLapeTree_Method = class(TLapeTree_Base, ILapeTree_CanExit)
   protected
     FScope: TLapeScope;
@@ -891,9 +904,13 @@ destructor TLapeTree_OpenArray.Destroy;
 var
   i: Integer;
 begin
+  // Unparent first, so a freed value doesn't search the list to remove itself.
   for i := FValues.Count - 1 downto 0 do
     if (FValues[i] <> nil) and (FValues[i].Parent = Self) then
+    begin
+      FValues[i].FParent := nil;
       FValues[i].Free();
+    end;
   FreeAndNil(FValues);
   inherited;
 end;
@@ -3109,9 +3126,13 @@ destructor TLapeTree_StatementList.Destroy;
 var
   i: Integer;
 begin
+  // Unparent first, so a freed statement doesn't search the list to remove itself.
   for i := FStatements.Count - 1 downto 0 do
     if (FStatements[i] <> nil) and (FStatements[i].Parent = Self) then
+    begin
+      FStatements[i].FParent := nil;
       FStatements[i].Free();
+    end;
   FreeAndNil(FStatements);
 
   inherited;
@@ -3174,6 +3195,22 @@ begin
     FScope.Free();
   FExitStatements.Free();
   inherited;
+end;
+
+constructor TLapeTree_OverrideMethod.Create(AMethod, AInheritedMethod, AReplacement: TLapeGlobalVar; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
+begin
+  inherited Create(ACompiler, ADocPos);
+  Method := AMethod;
+  InheritedMethod := AInheritedMethod;
+  Replacement := AReplacement;
+end;
+
+function TLapeTree_OverrideMethod.Compile: TResVar;
+begin
+  Result := NullResVar;
+  Move(Method.Ptr^, InheritedMethod.Ptr^, InheritedMethod.VarType.Size);
+  if (Replacement <> nil) then
+    Move(Replacement.Ptr^, Method.Ptr^, Replacement.VarType.Size);
 end;
 
 function TLapeTree_Method.Compile: TResVar;

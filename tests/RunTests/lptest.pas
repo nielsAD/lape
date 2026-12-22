@@ -87,8 +87,8 @@ begin
   try
     Options := Options - [lcoHints];
 
-    addGlobalMethod('procedure _Write(s: string); override;', @_WriteWrap, @Output);
-    addGlobalMethod('procedure _WriteLn; override;', @_WriteLnWrap, @Output);
+    addGlobalFunc('procedure _Write(s: string); override;', @_WriteWrap, [@Output]);
+    addGlobalFunc('procedure _WriteLn; override;', @_WriteLnWrap, [@Output]);
 
     try
       if (not Compile()) then

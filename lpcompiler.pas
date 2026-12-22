@@ -51,6 +51,7 @@ type
     FTypeID: Integer;
     FTokenizer: TLapeTokenizer;
     FInternalMethodMap: TLapeInternalMethodMap;
+    FForwards: TLapeFuncForwards;
     FNodes: array of TLapeTree_Base;
     // Every method's body, compiled after the main block
     FDelayedNodes: array of TLapeTree_Base;
@@ -125,10 +126,13 @@ type
 
     function ParseIdentifierList(FirstNext: Boolean = False): TStringArray; virtual;
     function ParseBlockList(StopAfterBeginEnd: Boolean = True): TLapeTree_StatementList; virtual;
-    function ParseMethodHeader(out Name: lpString; addToScope: Boolean = True): TLapeType_Method; virtual;
-    function ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString; isExternal: Boolean): TLapeTree_Method; overload; virtual;
-    function ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString): TLapeTree_Method; overload; virtual;
-    function ParseMethod(FuncForwards: TLapeFuncForwards; isExternal: Boolean = False): TLapeTree_Method; overload; virtual;
+    function ParseMethodHeader: TLapeType_Method; virtual;
+    function ParseMethodDirectives(var Header: TLapeType_Method): EParserTokenSet; virtual;
+    function DeclareMethod(Method: TLapeTree_Method; Name: lpString; OfType: TLapeType; Directives: EParserTokenSet; const Pos: TDocPos): TLapeGlobalVar; virtual;
+    procedure ParseMethodBody(Method: TLapeTree_Method; Header: TLapeType_Method; OfType: TLapeType; InheritedMethod: TLapeGlobalVar); virtual;
+    function ParseMethod(Header: TLapeType_Method; FuncName: lpString): TLapeTree_Method; overload; virtual;
+    function ParseMethod: TLapeTree_Method; overload; virtual;
+    function ParseImportedMethod(AHeader: lpString; const Implicit: array of TLapeGlobalVar): TLapeGlobalVar; virtual;
     function ParseType(TypeForwards: TLapeTypeForwards; addToOuterScope: Boolean = False): TLapeType; virtual;
     procedure ParseTypeBlock; virtual;
     procedure ParseLabelBlock; virtual;
@@ -156,7 +160,6 @@ type
 
     function getTempTokenizerState(const AStr: lpString; const AFileName: lpString = ''): TLapeParseState; virtual;
     procedure resetTokenizerState(const State: TLapeParseState); virtual;
-
 
     function addNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
     function addDelayedNode(Node: TLapeTree_Base): TLapeTree_Base; virtual;
@@ -207,13 +210,10 @@ type
     function addGlobalType(Str: lpString; AName: lpString): TLapeType; overload; virtual;
 
     function addGlobalFunc(AHeader: lpString; Value: Pointer): TLapeGlobalVar; overload; virtual;
+    function addGlobalFunc(AHeader: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar; overload; virtual;
     function addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString): TLapeTree_Method; overload; virtual;
     function addGlobalFunc(AParams: array of TLapeType; AParTypes: array of ELapeParameterType; AParDefaults: array of TLapeGlobalVar; ARes: TLapeType; Value: Pointer; AName: lpString): TLapeGlobalVar; overload; virtual;
     function addGlobalFunc(AParams: array of TLapeType; AParTypes: array of ELapeParameterType; AParDefaults: array of TLapeGlobalVar; Value: Pointer; AName: lpString): TLapeGlobalVar; overload; virtual;
-
-    function addGlobalMethod(AFunc: TLapeGlobalVar; Value: TMethod; FreeFunc: Boolean = True): TLapeGlobalVar; overload; virtual;
-    function addGlobalMethod(AHeader: lpString; Value: TMethod): TLapeGlobalVar; overload; virtual;
-    function addGlobalMethod(AHeader: lpString; AMethod, ASelf: Pointer): TLapeGlobalVar; overload; virtual;
 
     function addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base; virtual;
 
@@ -2021,14 +2021,14 @@ end;
 
 function TLapeCompiler.ParseBlockList(StopAfterBeginEnd: Boolean = True): TLapeTree_StatementList;
 var
-  FuncForwards: TLapeFuncForwards;
+  ForwardsStart: Integer;
   Statement: TLapeTree_Base;
   DoBreak: Boolean;
 begin
 
   Result := TLapeTree_StatementList.Create(Self, Tokenizer.DocPos);
   try
-    FuncForwards := TLapeFuncForwards.Create(nil, dupError, True);
+    ForwardsStart := FForwards.Count;
 
     try
       DoBreak := False;
@@ -2046,7 +2046,7 @@ begin
             end;
           tk_kw_Const, tk_kw_Var: Statement := ParseVarBlock();
           tk_kw_Function, tk_kw_Procedure, tk_kw_Operator, tk_kw_Property:
-            addDelayedNode(ParseMethod(FuncForwards));
+            addDelayedNode(ParseMethod());
           tk_kw_Type: ParseTypeBlock();
 
           {$IFDEF Lape_PascalLabels}
@@ -2063,12 +2063,11 @@ begin
           Result.addStatement(Statement);
       until DoBreak;
 
-      if (FuncForwards.Count > 0) then
-        LapeExceptionFmt(lpeInvalidForward, [FuncForwards[0].Name], FuncForwards[0].VarType.DocPos);
+      if (FForwards.Count > ForwardsStart) then
+        LapeExceptionFmt(lpeInvalidForward, [FForwards[ForwardsStart].Name], FForwards[ForwardsStart].VarType.DocPos);
     finally
-      while (FuncForwards.Count > 0) do
-        FuncForwards.Delete(0).Free();
-      FuncForwards.Free();
+      while (FForwards.Count > ForwardsStart) do
+        FForwards.Delete(ForwardsStart).Free();
     end;
 
   except
@@ -2080,603 +2079,644 @@ begin
     FreeAndNil(Result);
 end;
 
-function TLapeCompiler.ParseMethodHeader(out Name: lpString; addToScope: Boolean = True): TLapeType_Method;
+function TLapeCompiler.ParseMethodHeader: TLapeType_Method;
+var
+  Pos: TDocPos;
+  MethodDef: EMethodDef;
+  Name: lpString;
+  Op: EOperator;
+  OfType: TLapeType;
 
-  procedure addVar(ParType: ELapeParameterType; VarType: TLapeType; AVar: lpString);
+  procedure ParseName;
   var
-    LocalVar: TLapeLocalVar;
+    Decl: TLapeDeclaration;
   begin
-    if addToScope then
-      if (FScope = nil) then
-        LapeException(lpeImpossible, Tokenizer.DocPos)
-      else if LapeSameString(Name, AVar) or hasDeclaration(AVar, True) then
-        LapeExceptionFmt(lpeDuplicateDeclaration, [AVar], Tokenizer.DocPos)
-      else
+    if (MethodDef = mdOperator) then
+    begin
+      Op := ParserTokenToOperator(Tokenizer.Tok);
+      if (not (Op in OverloadableOperators)) then
+        LapeExceptionFmt(lpeCannotOverloadOperator, [Tokenizer.TokString], Tokenizer.DocPos);
+      Name := '!op_' + op_name[Op];
+    end
+    else if (Tokenizer.Tok = tk_Identifier) then
+      Name := Tokenizer.TokString
+    else
+      Exit;
+
+    if (Tokenizer.Next() = tk_sym_Dot) then
+    begin
+      Tokenizer.Expect(tk_Identifier, True, False);
+      Decl := getDeclaration(Name);
+      Name := Tokenizer.TokString;
+      if (Decl is TLapeVar) then
+        Decl := TLapeVar(Decl).VarType;
+      if (not (Decl is TLapeType)) then
+        LapeException(lpeTypeExpected, [Tokenizer]);
+
+      OfType := TLapeType(Decl);
+      Tokenizer.Next();
+    end
+    else if (MethodDef = mdProperty) then
+      LapeException(lpeExpectedProperty, Tokenizer.DocPos);
+  end;
+
+  procedure CheckName(AName: lpString);
+  var
+    i: Integer;
+  begin
+    if LapeSameString(Name, AName) or ((OfType <> nil) and LapeSameString(AName, 'Self')) then
+      LapeExceptionFmt(lpeDuplicateDeclaration, [AName], Tokenizer.DocPos);
+    for i := 0 to Result.Params.Count - 1 do
+      if LapeSameString(Result.Params[i].Name, AName) then
+        LapeExceptionFmt(lpeDuplicateDeclaration, [AName], Tokenizer.DocPos);
+  end;
+
+  procedure ParseParamGroup(ParType: ELapeParameterType);
+  var
+    i: Integer;
+    Identifiers: TStringArray;
+    Param: TLapeParameter;
+    Default: TLapeTree_ExprBase;
+  begin
+    Param := NullParameter;
+    Param.ParType := ParType;
+
+    Identifiers := ParseIdentifierList(ParType <> lptNormal);
+    Tokenizer.Expect([tk_sym_Colon, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
+
+    if (Tokenizer.Tok <> tk_sym_Colon) then
+    begin
+      if (not (ParType in Lape_RefParams)) then
+        Tokenizer.Expect(tk_sym_Colon, False, False);
+    end
+    else
+    begin
+      Param.VarType := ParseType(nil, True);
+      if (Param.VarType = nil) then
+        LapeException(lpeTypeExpected, Tokenizer.DocPos);
+      Param.VarType.DocPos := Tokenizer.DocPos;
+
+      Tokenizer.Expect([tk_sym_Equals, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
+      if (Tokenizer.Tok = tk_sym_Equals) then
       begin
-        LocalVar := FScope.addVar(ParType, VarType, AVar);
-        if (lcoHints in FOptions) then
-          LocalVar.Used := duFalse;
+        if (MethodDef = mdProperty) then
+          LapeException(lpeDefaultParamInProperties, Tokenizer.DocPos);
+
+        Default := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose], True, False)).setExpectedType(Param.VarType) as TLapeTree_ExprBase;
+        try
+          Param.Default := Default.Evaluate();
+          if (not (ParType in Lape_ValParams)) and ((Param.Default = nil) or (not Param.Default.Writeable)) then
+            LapeException(lpeVariableExpected, Default.DocPos);
+        finally
+          Default.Free();
+        end;
+        Tokenizer.Expect([tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
       end;
+    end;
+
+    for i := 0 to High(Identifiers) do
+    begin
+      CheckName(Identifiers[i]);
+      Param.Name := Identifiers[i];
+      Param.DocPos := Tokenizer.DocPos;
+      Result.addParam(Param);
+    end;
+  end;
+
+  procedure ParseParams;
+  begin
+    repeat
+      case Tokenizer.Next() of
+        tk_NULL: Exit;
+        tk_sym_ParenthesisClose:
+          begin
+            if (Tokenizer.LastTok <> tk_sym_ParenthesisOpen) then
+              Tokenizer.Expect(tk_sym_SemiColon, False, False);
+            Break;
+          end;
+        tk_kw_Const:    ParseParamGroup(lptConst);
+        tk_kw_ConstRef: ParseParamGroup(lptConstRef);
+        tk_kw_Out:      ParseParamGroup(lptOut);
+        tk_kw_Var:      ParseParamGroup(lptVar);
+        else            ParseParamGroup(lptNormal);
+      end;
+    until (Tokenizer.Tok = tk_sym_ParenthesisClose);
+    Tokenizer.Next();
+  end;
+
+  procedure CheckOperator;
+  var
+    Left, Right: TLapeType;
+  begin
+    if (Result.Params.Count <> 2) then
+      LapeExceptionFmt(lpeInvalidOperator, [op_name[Op], 2], Pos);
+
+    Left := Result.Params[0].VarType;
+    Right := Result.Params[1].VarType;
+    if (Left.EvalRes(Op, Right) <> nil) then
+      LapeExceptionFmt(lpeCannotOverrideOperator, [op_name[Op], Left.AsString, Right.AsString], Pos);
   end;
 
 var
-  i: Integer;
-  Pos: TDocPos;
   ExpectResult: Boolean;
-  methodDef: EMethodDef;
-  Typ: TLapeDeclaration;
-  Identifiers: TStringArray;
-  Param: TLapeParameter;
-  Default: TLapeTree_ExprBase;
-  op: EOperator;
-  ltyp,rtyp:TLapeType;
 begin
   Pos := Tokenizer.DocPos;
-  Result := TLapeType_Method.Create(Self, nil, nil, '');
-  Result.DocPos := Pos;
   case Tokenizer.Tok of
-    tk_kw_Operator: Result.MethodDef := mdOperator;
-    tk_kw_Property: Result.MethodDef := mdProperty;
-    else            Result.MethodDef := mdUnspecified;
+    tk_kw_Operator: MethodDef := mdOperator;
+    tk_kw_Property: MethodDef := mdProperty;
+    else            MethodDef := mdUnspecified;
   end;
-  ExpectResult := Tokenizer.Tok in [tk_kw_Function, tk_kw_Operator];
+  ExpectResult := (Tokenizer.Tok in [tk_kw_Function, tk_kw_Operator]);
+  Name := '';
+  OfType := nil;
 
+  Result := nil;
   try
     Tokenizer.Next();
-    if (Tokenizer.Tok = tk_Identifier) or ((Result.MethodDef = mdOperator) and (Tokenizer.Tok in ParserToken_Operators)) then
-    begin
-      if Result.MethodDef <> mdOperator then
-        Name := Tokenizer.TokString
-      else begin
-        op := ParserTokenToOperator(Tokenizer.Tok);
-        if (op in OverloadableOperators) then
-          Name := '!op_'+op_name[op]
-        else
-          LapeExceptionFmt(lpeCannotOverloadOperator, [Tokenizer.TokString], Tokenizer.DocPos);
-      end;
+    ParseName();
 
-      if (Tokenizer.Next() = tk_sym_Dot) then
-      begin
-        Tokenizer.Expect(tk_Identifier, True, False);
-
-        Typ := getDeclaration(Name);
-        Name := Tokenizer.TokString;
-        if (Typ is TLapeVar) then
-          Typ := TLapeVar(Typ).VarType;
-
-        if (Typ is TLapeType) then
-        begin
-          if addToScope then
-            FScope.addSelfVar(Lape_SelfParam, TLapeType(Typ));
-          methodDef := Result.MethodDef;
-          Result.Free();
-          Result := TLapeType_MethodOfType.Create(Self, TLapeType(Typ), nil, nil, '');
-          Result.DocPos := Pos;
-          Result.MethodDef := methodDef;
-        end
-        else if (not (Typ is TLapeType_SystemUnit)) then
-          LapeException(lpeTypeExpected, [Tokenizer]);
-        Tokenizer.Next();
-      end
-      else if (Result.MethodDef = mdProperty) then
-        LapeException(lpeExpectedProperty, Tokenizer.DocPos);
-    end;
+    if (OfType <> nil) then
+      Result := TLapeType_MethodOfType.Create(Self, OfType, nil, nil, '')
+    else
+      Result := TLapeType_Method.Create(Self, nil, nil, '');
+    Result.DocPos := Pos;
+    Result.MethodDef := MethodDef;
 
     if (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
-    begin
-      repeat
-        Param := NullParameter;
-
-        case Tokenizer.Next() of
-          tk_NULL: Break;
-          tk_sym_ParenthesisClose:
-            begin
-              if (Tokenizer.LastTok <> tk_sym_ParenthesisOpen) then
-                Tokenizer.Expect(tk_sym_SemiColon, False, False);
-              Break;
-            end;
-          tk_kw_Const:    Param.ParType := lptConst;
-          tk_kw_ConstRef: Param.ParType := lptConstRef;
-          tk_kw_Out:   Param.ParType := lptOut;
-          tk_kw_Var:   Param.ParType := lptVar;
-        end;
-
-        Identifiers := ParseIdentifierList(Param.ParType <> NullParameter.ParType);
-        Tokenizer.Expect([tk_sym_Colon, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
-        if (Tokenizer.Tok = tk_sym_Colon) then
-        begin
-          Param.VarType := ParseType(nil, True);
-          Param.VarType.DocPos := Tokenizer.DocPos;
-          if (Param.VarType = nil) then
-            LapeException(lpeTypeExpected, Tokenizer.DocPos);
-          Tokenizer.Expect([tk_sym_Equals, tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
-
-          if (Tokenizer.Tok = tk_sym_Equals) then
-          begin
-             if (Result.MethodDef = mdProperty) then
-              LapeException(lpeDefaultParamInProperties, Tokenizer.DocPos);
-            Default := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose], True, False)).setExpectedType(Param.VarType) as TLapeTree_ExprBase;
-            try
-              Param.Default := Default.Evaluate();
-              if (not (Param.ParType in Lape_ValParams)) and ((Param.Default = nil) or (not Param.Default.Writeable)) then
-                LapeException(lpeVariableExpected, Default.DocPos);
-            finally
-              Default.Free();
-            end;
-            Tokenizer.Expect([tk_sym_SemiColon, tk_sym_ParenthesisClose], False, False);
-          end;
-        end
-        else if (not (Param.ParType in Lape_RefParams)) then
-          Tokenizer.Expect(tk_sym_Colon, False, False);
-
-        for i := 0 to High(Identifiers) do
-        begin
-          addVar(Param.ParType, Param.VarType, Identifiers[i]);
-          Result.addParam(Param);
-        end;
-      until (Tokenizer.Tok = tk_sym_ParenthesisClose);
-      Tokenizer.Next();
-    end
-    else if lcoMethodDeclarationParentheses in FOptions then
+      ParseParams()
+    else if (lcoMethodDeclarationParentheses in FOptions) then
       LapeException(lpeMethodDeclarationParenthesesExpected, Tokenizer.DocPos);
 
-    if (Result.MethodDef = mdOperator) then
-    begin
-      if (Result.Params.Count <> 2) then
-        LapeExceptionFmt(lpeInvalidOperator, [op_name[op], 2], Pos);
-      ltyp := Result.Params[0].VarType;
-      rtyp := Result.Params[1].VarType;
-      if ltyp.EvalRes(op, rtyp) <> nil then
-        LapeExceptionFmt(lpeCannotOverrideOperator, [op_name[op], ltyp.AsString, rtyp.AsString], Pos);
-    end;
+    if (MethodDef = mdOperator) then
+      CheckOperator();
 
-    if ExpectResult or ((Result.MethodDef = mdProperty) and (Tokenizer.Tok = tk_sym_Colon)) then
+    if ExpectResult or ((MethodDef = mdProperty) and (Tokenizer.Tok = tk_sym_Colon)) then
     begin
       Tokenizer.Expect(tk_sym_Colon, False, False);
       Result.Res := ParseType(nil);
-      Result.Res.DocPos := Tokenizer.DocPos;
       if (Result.Res = nil) then
         LapeException(lpeTypeExpected, Tokenizer.DocPos);
+      Result.Res.DocPos := Tokenizer.DocPos;
 
-      addVar(lptOut, Result.Res, 'Result');
+      CheckName('Result');
     end;
 
     Result.Name := Name;
     Result := addManagedType(Result) as TLapeType_Method;
-
   except
     Result.Free();
     raise;
   end;
 end;
 
-function TLapeCompiler.ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString; isExternal: Boolean): TLapeTree_Method;
+// "external" ends the directives, as OnHandleExternal parses its arguments.
+function TLapeCompiler.ParseMethodDirectives(var Header: TLapeType_Method): EParserTokenSet;
 var
-  Pos: TDocPos;
-  SelfWith: TLapeWithDeclRec;
-  OldDeclaration: TLapeDeclaration;
-  LocalDecl, ResetStack: Boolean;
-
-  procedure RemoveSelfVar;
-  begin
-    if (not isExternal) then
-    begin
-      Assert(FScope.Vars[0].Name = 'Self');
-      FScope.Delete(FScope.Vars[0], True);
-
-      // Add reference to the to reference static methods or class variables
-      if (FuncHeader is TLapeType_MethodOfType) and TLapeType_MethodOfType(FuncHeader).ObjectType.CanHaveChild() then
-        FScope.addDeclaration(
-          addManagedDecl(TLapeType_Type.Create(TLapeType_MethodOfType(FuncHeader).ObjectType, Self, 'Self'))
-        );
-    end;
-  end;
-
-  procedure AddSelfVar(Param: ELapeParameterType; VarType: TLapeType);
-  begin
-    if (not isExternal) then
-    begin
-      FScope.addSelfVar(Param, VarType);
-      FScope.Vars.MoveItem(FScope.Vars.Count - 1, 0);
-    end;
-  end;
-
-  procedure SwapMethodTree(varFrom, varTo: TLapeGlobalVar);
-  var
-    i: Integer;
-  begin
-    for i := 0 to High(FDelayedNodes) do
-      if (TLapeTree_Method(FDelayedNodes[i]).Method = varFrom) then
-      begin
-        TLapeTree_Method(FDelayedNodes[i]).Method := varTo;
-
-        Exit;
-      end;
-  end;
-
-  procedure InheritLocalVars(AMethod: TLapeType_Method; AScope: TLapeScope; Count: Integer; addToScope: Boolean);
-  var
-    i: Integer;
-    Param: TLapeParameter;
-    SVar: TLapeLocalVar;
-  begin
-    if (AMethod = nil) or (AScope = nil) or (AScope.Vars.Count < Count) then
-      Exit;
-
-    for i := 0 to Count - 1 do
-    begin
-      SVar := AScope.Vars[i];
-      if (SVar is TLapeTempVar) or (SVar.Name = '') then
-        Continue;
-
-      Param := NullParameter;
-      Param.VarType := SVar.VarType;
-      Param.Default := SVar;
-
-      if SVar.isConstant then
-        Param.ParType := lptConstRef
+  Directive: EParserToken;
+begin
+  Result := [];
+  repeat
+    Directive := Tokenizer.Tok;
+    case Directive of
+      tk_kw_Static, tk_kw_Overload, tk_kw_Override, tk_kw_Forward, tk_kw_External: ;
       else
-        Param.ParType := lptVar;
-
-      AMethod.Params.Insert(Param, i);
-      Inc(AMethod.ImplicitParams);
-
-      if addToScope then
-      begin
-        FScope.inheritVar(SVar);
-        FScope.Vars.MoveItem(FScope.Vars.Count - 1, i);
-      end;
+        Break;
     end;
-  end;
 
-  function InheritMethodStack(AMethod: TLapeType_Method; AScope: TLapeScope): TLapeType_Method;
+    // Operators and properties are always overloaded, without the keyword.
+    if (Directive in Result) or
+       ((Directive = tk_kw_Overload) and (Header.MethodDef in [mdOperator, mdProperty])) or
+       ((Directive in [tk_kw_Overload, tk_kw_Override]) and (Result * [tk_kw_Overload, tk_kw_Override] <> [])) or
+       ((Directive in [tk_kw_Forward, tk_kw_External]) and (Result * [tk_kw_Forward, tk_kw_External] <> []))
+    then
+      LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Tokenizer.Tok)], Tokenizer.DocPos);
+
+    Include(Result, Directive);
+    if (Directive = tk_kw_External) then
+      Break;
+    Tokenizer.Expect(tk_sym_SemiColon, True, True);
+  until False;
+
+  if (tk_kw_Static in Result) and MethodOfObject(Header) then
+    Header := TLapeType_Method(addManagedType(TLapeType_Method.Create(Header)));
+end;
+
+// Returns the overridden method, which the body calls as "inherited".
+function TLapeCompiler.DeclareMethod(Method: TLapeTree_Method; Name: lpString; OfType: TLapeType; Directives: EParserTokenSet;
+  const Pos: TDocPos): TLapeGlobalVar;
+var
+  Header: TLapeType_Method;
+  Decl: TLapeDeclaration;
+  DeclType: TLapeType;
+  IsInherited: Boolean;
+  Match, Declared: TLapeGlobalVar;
+
+  // Named after it's added, as a method of a type can hide its parent type's method of the same name.
+  procedure Add(Decl: TLapeGlobalVar);
   begin
-    if (AMethod = nil) or (AScope = nil) or (AScope.Vars.Count < 1) then
-      Exit(AMethod);
-
-    AMethod := TLapeType_Method.Create(AMethod);
-    InheritLocalVars(AMethod, AScope, AScope.Vars.Count, True);
-    Result := TLapeType_Method(addManagedType(AMethod));
+    if (OfType <> nil) then
+      OfType.addSubDeclaration(Decl)
+    else
+      addLocalDecl(Decl, FScope.Outer);
+    Decl.Name := Name;
+    Decl.DocPos := Method.DocPos;
   end;
 
-  procedure InheritMethodDefaults(AVar: TLapeGlobalVar; AMethod: TLapeType_Method);
+  procedure AddOverloaded;
   var
-    i: Integer;
-    Param: TLapeParameter;
-    NewMethod: TLapeType_Method;
+    Overloaded: TLapeType_OverloadedMethod;
   begin
-    if (AMethod = nil) or (FScope = nil) or (AMethod.ParamSize <= 0) then
-      Exit;
-
-    NewMethod := TLapeType_Method.Create(AMethod);
-
-    if MethodOfObject(AMethod) then
-      InheritLocalVars(NewMethod, FScope, 1, False);
-
-    for i := 0 to NewMethod.Params.Count - 1 do
-    begin
-      Param := NewMethod.Params[i];
-      Param.Default := FScope.Vars[i];
-      NewMethod.Params[i] := Param;
-    end;
-
-    AVar.VarType := addManagedType(NewMethod);
-  end;
-
-  function SetOuterScope(AScope: TLapeScope): TLapeScope;
-  begin
-    Result := FScope.Outer;
-    if (AScope = nil) then
-      FScope.Outer := Result.Outer
+    if (DeclType is TLapeType_OverloadedMethod) and (not IsInherited) then
+      Overloaded := TLapeType_OverloadedMethod(DeclType)
     else
     begin
-      AScope.Outer := FScope.Outer;
-      FScope.Outer := AScope;
+      Overloaded := TLapeType_OverloadedMethod(addManagedDecl(TLapeType_OverloadedMethod.Create(Self)));
+      Overloaded.MethodDef := Header.MethodDef;
+      // An inherited overloaded method's methods are copied by addMethod.
+      if IsInherited and (not (DeclType is TLapeType_OverloadedMethod)) then
+        Overloaded.addMethod(TLapeGlobalVar(Decl).CreateCopy(False))
+      else if (Decl <> nil) then
+        Overloaded.addMethod(Decl as TLapeGlobalVar);
+
+      Add(Overloaded.NewGlobalVar());
+    end;
+
+    if (Overloaded.MethodDef <> Header.MethodDef) then
+      LapeExceptionFmt(lpeCannotOverload2, [LapeMethodDefToString(Overloaded.MethodDef), LapeMethodDefToString(Header.MethodDef)], Pos);
+    try
+      Overloaded.addMethod(Method.Method, IsInherited);
+    except
+      on E: lpException do
+        LapeException(lpString(E.Message), Pos);
     end;
   end;
 
+  // Callers keep using Match, so the new code goes into it, like a slot in a table of methods. Match's own code is
+  // saved for "inherited" once its body is compiled, by a delayed node (TLapeTree_OverrideMethod). An imported
+  // method's value is set now, so it waits in its own var until the node puts it into Match.
+  function TakeOver: TLapeGlobalVar;
+  var
+    IsExternal: Boolean;
+    Replacement: TLapeGlobalVar;
+  begin
+    if FForwards.ExistsItem(Match) then
+      LapeException(lpeCannotOverrideForward, Pos);
+
+    // Its own type, so hints for the override aren't hints for "inherited".
+    Result := TLapeGlobalVar(addManagedDecl(addManagedType(Match.VarType.CreateCopy()).NewGlobalVarP()));
+    Result.setReadWrite(False, False);
+
+    IsExternal := (Method.Method.BaseType = ltImportedMethod);
+    Replacement := nil;
+    if IsExternal then
+    begin
+      // Named, as OnHandleExternal can use the name.
+      Replacement := TLapeGlobalVar(addManagedDecl(Method.Method));
+      Replacement.Name := Name;
+    end;
+    addDelayedNode(TLapeTree_OverrideMethod.Create(Match, Result, Replacement, Self, Pos));
+
+    // Calls are compiled for the kind of method Match becomes, and pass its implicit params.
+    if (Header.ImplicitParams > 0) then
+      Match.VarType := Header;
+    TLapeType_Method(Match.VarType).setImported(Match, IsExternal);
+    Declared := Match;
+    if (Replacement = nil) then
+    begin
+      Method.Method.Free();
+      Method.Method := Match;
+    end;
+  end;
 
 begin
   Result := nil;
-  Pos := Tokenizer.DocPos;
+  Declared := nil;
+  Header := Method.Method.VarType as TLapeType_Method;
 
-  if (FuncHeader = nil) or (FuncName = '') then
-    LapeException(lpeBlockExpected, Tokenizer.DocPos)
-  else if (FuncHeader is TLapeType_MethodOfType) and (not hasDeclaration(TLapeType_MethodOfType(FuncHeader).ObjectType, FScope.Outer, True, False)) then
-    LapeException(lpeParentOutOfScope, Tokenizer.DocPos);
-
-  if (FuncHeader is TLapeType_MethodOfType) then
-  begin
-    SetOuterScope(TLapeTypeScope.Create(Self, TLapeType_MethodOfType(FuncHeader).ObjectType));
-    ResetStack := True;
-  end
+  if (OfType <> nil) then
+    OfType.ManagedDeclarations.Get(Name, Decl, bTrue)
   else
-    ResetStack := False;
+    Decl := getDeclarationNoWith(Name, FScope.Outer, True);
+  IsInherited := (OfType <> nil) and (Decl <> nil) and (Decl.DeclarationList <> OfType.ManagedDeclarations);
+  if IsInherited and (not (Decl is TLapeGlobalVar)) then
+    Decl := nil;
 
-  Scope.FuncName := GetMethodName(FuncHeader);
+  DeclType := nil;
+  if (Decl is TLapeGlobalVar) then
+    DeclType := TLapeGlobalVar(Decl).VarType;
 
-  try
-    Tokenizer.Next();
-    OldDeclaration := getDeclarationNoWith(FuncName, FScope.Outer);
-    LocalDecl := (OldDeclaration <> nil) and hasDeclaration(OldDeclaration, FScope.Outer, True, False);
+  Match := nil;
+  if (DeclType is TLapeType_OverloadedMethod) then
+    Match := TLapeType_OverloadedMethod(DeclType).getMethod(Header)
+  else if (DeclType is TLapeType_Method) and TLapeType_Method(DeclType).EqualParams(Header, False, False, True) then
+    Match := TLapeGlobalVar(Decl);
 
-    if (OldDeclaration <> nil) and (FuncHeader is TLapeType_MethodOfType) and (not LocalDecl) and (not TLapeType_MethodOfType(FuncHeader).ObjectType.HasSubDeclaration(OldDeclaration, bTrue)) then
-      OldDeclaration := nil;
+  if (tk_kw_Override in Directives) then
+  begin
+    if (Match = nil) and (DeclType is TLapeType_Method) then
+      LapeException(lpeNoForwardMatch, Pos);
+    if (Match = nil) or Match.Readable or Match.Writeable then
+      LapeException(lpeUnknownParent, Pos);
 
-    if (Tokenizer.Tok = tk_kw_Static) then
-    begin
-      Tokenizer.Expect(tk_sym_SemiColon, True, True);
-      if MethodOfObject(FuncHeader) then
-      begin
-        RemoveSelfVar();
-        FuncHeader := TLapeType_Method(addManagedType(TLapeType_Method.Create(FuncHeader)));
-      end;
-    end
-    else if (not isExternal) and (not MethodOfObject(FuncHeader)) then
-      FuncHeader := InheritMethodStack(FuncHeader, FScope.Outer);
+    if (TLapeType_Method(Match.VarType).ImplicitParams > 0) and (Header.ImplicitParams = 0) then
+      LapeException(lpeCannotOverrideImplicitParams, Pos);
+    if (MethodOfObject(Match.VarType) <> MethodOfObject(Header)) then
+      LapeException(lpeNoForwardMatch, Pos);
 
-    if isExternal then
-      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(nil, ''), FScope.Outer)), FScope, Self, Pos)
+    if (not IsInherited) then
+      Result := TakeOver()
     else
     begin
-      Result := TLapeTree_Method.Create(TLapeGlobalVar(addLocalDecl(FuncHeader.NewGlobalVar(TCodePos(0), ''), FScope.Outer)), FScope, Self, Pos);
-
-      if (FuncHeader is TLapeType_MethodOfType) then
-      begin
-        Result.SelfVar := _ResVar.New(FScope.Vars[0]);
-
-        if (not (lcoExplicitSelf in FOptions)) then
-        begin
-          SelfWith.WithType := TLapeType_MethodOfType(FuncHeader).ObjectType;
-          SelfWith.WithVar := @Result.SelfVar;
-
-          FScope.Outer.addWith(SelfWith);
-        end;
-      end;
-    end;
-
-    Result.Method.setReadWrite(False, False);
-
-    try
-      if (Tokenizer.Tok = tk_kw_Overload) or ((FuncHeader.MethodDef in [mdOperator, mdProperty]) and (Tokenizer.Tok <> tk_kw_Override)) then
-      begin
-        if not(FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-          Tokenizer.Expect(tk_sym_SemiColon, True, False)
-        else if (Tokenizer.Tok = tk_kw_Overload) then
-          LapeExceptionFmt(lpeUnexpectedToken, [LapeTokenToString(Tokenizer.Tok)], DocPos);
-
-        if (OldDeclaration = nil) or (not LocalDecl) or ((OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_Method)) then
-          with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FScope.Outer)) do
-          begin
-            if (OldDeclaration <> nil) then
-            begin
-              if (not LocalDecl) and (OldDeclaration.DeclarationList <> nil) and
-                 (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod)) then
-                OldDeclaration := TLapeGlobalVar(OldDeclaration).CreateCopy(False);
-              addMethod(OldDeclaration as TLapeGlobalVar);
-            end;
-
-            MethodDef := FuncHeader.MethodDef;
-            OldDeclaration := addLocalDecl(NewGlobalVar(), FScope.Outer);
-            OldDeclaration.DocPos := Pos;
-            OldDeclaration.Name := FuncName;
-          end
-        else if (not (OldDeclaration is TLapeGlobalVar)) or (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod)) or (TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).getMethod(FuncHeader) <> nil) then
-          if (FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-            LapeExceptionFmt(lpeCannotOverloadOf, [LowerCase(LapeMethodDefToString(FuncHeader.MethodDef))], Tokenizer.DocPos)
-          else
-            LapeException(lpeCannotOverload, Tokenizer.DocPos);
-
-        try
-          if TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).MethodDef <> FuncHeader.MethodDef then
-             LapeExceptionFmt(lpeCannotOverload2, [LapeMethodDefToString(TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).MethodDef), LapeMethodDefToString(FuncHeader.MethodDef)], Tokenizer.DocPos);
-
-          TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).addMethod(Result.Method, not LocalDecl);
-        except on E: lpException do
-          LapeException(lpString(E.Message), Tokenizer.DocPos);
-        end;
-
-        if not(FuncHeader.MethodDef in [mdOperator, mdProperty]) then
-          Tokenizer.Next();
-      end
-      else if (Tokenizer.Tok = tk_kw_Override) then
-      begin
-        Tokenizer.Expect(tk_sym_SemiColon, True, False);
-
-        if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
-        begin
-          if (not LocalDecl) then
-            with TLapeType_OverloadedMethod(addLocalDecl(TLapeType_OverloadedMethod.Create(Self), FScope.Outer)) do
-            begin
-              addMethod(OldDeclaration as TLapeGlobalVar);
-              OldDeclaration := addLocalDecl(NewGlobalVar(), FScope.Outer);
-              OldDeclaration.DocPos := Pos;
-              OldDeclaration.Name := FuncName;
-            end;
-
-          if LocalDecl then
-            OldDeclaration := TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).getMethod(FuncHeader)
-          else
-            OldDeclaration := TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).overrideMethod(Result.Method)
-        end;
-
-        if (OldDeclaration = nil) or (not (OldDeclaration is TLapeGlobalVar)) or TLapeGlobalVar(OldDeclaration).Readable or TLapeGlobalVar(OldDeclaration).Writeable or (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_Method)) then
-          LapeException(lpeUnknownParent, Tokenizer.DocPos);
-        if (not TLapeType_Method(TLapeGlobalVar(OldDeclaration).VarType).EqualParams(FuncHeader, False)) then
-          LapeException(lpeNoForwardMatch, Tokenizer.DocPos);
-        if hasDeclaration('inherited', FScope, True) then
-          LapeExceptionFmt(lpeDuplicateDeclaration, ['inherited'], Tokenizer.DocPos);
-
-        if (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_MethodOfObject) and
-           (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_MethodOfType))
-        then
-        begin
-          Result.Method.VarType := addManagedType(TLapeType_MethodOfObject.Create(Result.Method.VarType as TLapeType_Method));
-          AddSelfVar(lptConstRef, getGlobalType('ConstPointer'));
-        end;
-
-        if (MethodOfObject(TLapeGlobalVar(OldDeclaration).VarType) <> MethodOfObject(Result.Method.VarType)) then
-          LapeException(lpeNoForwardMatch, Tokenizer.DocPos);
-
-        if LocalDecl then
-        begin
-          if (TLapeType_Method(TLapeGlobalVar(OldDeclaration).VarType).BaseType = ltScriptMethod) then
-            SwapMethodTree(TLapeGlobalVar(OldDeclaration), Result.Method);
-
-          TLapeType_Method(Result.Method.VarType).setImported(Result.Method, TLapeType_Method(TLapeGlobalVar(OldDeclaration).VarType).BaseType = ltImportedMethod);
-          Move(TLapeGlobalVar(OldDeclaration).Ptr^, Result.Method.Ptr^, FuncHeader.Size);
-
-          Result.Method.Name := 'inherited';
-          Result.Method.DeclarationList := nil;
-          InheritMethodDefaults(Result.Method, Result.Method.VarType as TLapeType_Method);
-          addLocalDecl(Result.Method, FScope);
-
-          Result.Method := OldDeclaration as TLapeGlobalVar;
-        end
-        else
-        begin
-          if (OldDeclaration.DeclarationList <> nil) then
-          begin
-            Result.Method.Name := FuncName;
-            OldDeclaration := TLapeGlobalVar(OldDeclaration).CreateCopy(False);
-          end;
-
-          OldDeclaration.Name := 'inherited';
-          InheritMethodDefaults(OldDeclaration as TLapeGlobalVar, TLapeGlobalVar(OldDeclaration).VarType as TLapeType_Method);
-          OldDeclaration := addLocalDecl(OldDeclaration);
-        end;
-
-        TLapeType_Method(Result.Method.VarType).setImported(Result.Method, isExternal);
-        Tokenizer.Next();
-      end
+      Result := Match;
+      if (DeclType is TLapeType_OverloadedMethod) then
+        AddOverloaded()
       else
-      begin
-        OldDeclaration := getDeclarationNoWith(FuncName, FScope.Outer, True);
-        if (OldDeclaration <> nil) and (OldDeclaration is TLapeGlobalVar) and (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod) then
-        begin
-          OldDeclaration := TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).getMethod(FuncHeader);
-          if (OldDeclaration = nil) then
-            LapeExceptionFmt(lpeDuplicateDeclaration, [FuncName], Pos)
-        end;
-        if (OldDeclaration <> nil) then
-          if (FuncForwards <> nil) and FuncForwards.ExistsItem(OldDeclaration as TLapeGlobalVar) then
-          begin
-            if (not TLapeGlobalVar(OldDeclaration).VarType.Equals(Result.Method.VarType, False)) then
-              LapeException(lpeNoForwardMatch, Pos);
-
-            Result.Method.Free();
-            Result.Method := TLapeGlobalVar(OldDeclaration);
-          end
-          else
-            LapeExceptionFmt(lpeDuplicateDeclaration, [FuncName], Pos);
-
-        Result.Method.Name := FuncName;
-      end;
-
-      if (Tokenizer.Tok = tk_kw_External) then
-        if ({$IFNDEF FPC}@{$ENDIF}FOnHandleExternal = nil) then
-          LapeException(lpeBlockExpected, Tokenizer.DocPos)
-        else
-        begin
-          if (not FOnHandleExternal(Self, Result.Method)) then
-            LapeException(lpeUnknownParent, Tokenizer.DocPos);
-
-          Tokenizer.Expect(tk_sym_SemiColon, False, True);
-
-          Result.FreeScope := False;
-          FreeAndNil(Result);
-          Exit;
-        end;
-
-      if (Tokenizer.Tok = tk_kw_Forward) then
-      begin
-        Tokenizer.Expect(tk_sym_SemiColon, True, True);
-        if (FuncForwards = nil) then
-          LapeException(lpeBlockExpected, Tokenizer.DocPos)
-        else if FuncForwards.ExistsItem(Result.Method) then
-          LapeExceptionFmt(lpeDuplicateDeclaration, [FuncName], Tokenizer.DocPos)
-        else
-          FuncForwards.Add(Result.Method);
-
-        Result.FreeScope := False;
-        FreeAndNil(Result);
-        Exit;
-      end;
-
-      while (Tokenizer.Tok in ParserToken_Hints) do
-      begin
-        ParseDeclHint(Result.Method.VarType);
-        Tokenizer.Expect(tk_sym_SemiColon, False, True);
-      end;
-
-      if isExternal then
-        Exit;
-
-      if (FuncForwards <> nil) and (OldDeclaration is TLapeGlobalVar) then
-        FuncForwards.DeleteItem(TLapeGlobalVar(OldDeclaration));
-
-      if (lcoExplicitSelf in FOptions) and ResetStack then
-      begin
-        SetOuterScope(nil).Free();
-
-        ResetStack := False;
-      end;
-
-      Result.Statements := ParseBlockList();
-
-      if (Result.Statements = nil) or (not (Result.Statements.Statements[Result.Statements.Statements.Count - 1] is TLapeTree_StatementList)) then
-        Tokenizer.Expect(tk_kw_Begin, False, False);
-    except
-      Result.FreeScope := False;
-      FreeAndNil(Result);
-      raise;
+        Add(Method.Method);
     end;
+  end
+  else if (tk_kw_Overload in Directives) or (Header.MethodDef in [mdOperator, mdProperty]) then
+  begin
+    if (Decl <> nil) and (not ((DeclType is TLapeType_Method) or (DeclType is TLapeType_OverloadedMethod))) then
+      LapeException(lpeCannotOverload, Pos);
+    if (Match <> nil) then
+      if (Header.MethodDef in [mdOperator, mdProperty]) then
+        LapeExceptionFmt(lpeCannotOverloadOf, [LowerCase(LapeMethodDefToString(Header.MethodDef))], Pos)
+      else
+        LapeException(lpeCannotOverload, Pos);
 
+    AddOverloaded();
+  end
+  else if (Decl <> nil) and (not IsInherited) then
+  begin
+    if (Match = nil) and (Decl is TLapeGlobalVar) and FForwards.ExistsItem(TLapeGlobalVar(Decl)) then
+      LapeException(lpeNoForwardMatch, Method.DocPos);
+    if (Match = nil) or (not FForwards.ExistsItem(Match)) then
+      LapeExceptionFmt(lpeDuplicateDeclaration, [Name], Method.DocPos);
+    if (not Match.VarType.Equals(Method.Method.VarType, False)) then
+      LapeException(lpeNoForwardMatch, Method.DocPos);
+
+    Method.Method.Free();
+    Method.Method := Match;
+  end
+  else
+    Add(Method.Method);
+
+  if (Declared = nil) then
+    Declared := Method.Method;
+
+  if (Directives * [tk_kw_Forward, tk_kw_External] = []) then
+    while (Tokenizer.Tok in ParserToken_Hints) do
+    begin
+      ParseDeclHint(Declared.VarType);
+      Tokenizer.Expect(tk_sym_SemiColon, False, True);
+    end;
+end;
+
+procedure TLapeCompiler.ParseMethodBody(Method: TLapeTree_Method; Header: TLapeType_Method; OfType: TLapeType; InheritedMethod: TLapeGlobalVar);
+var
+  i: Integer;
+  InheritedType: TLapeType_Method;
+  InheritedVar: TLapeGlobalVar;
+  Param: TLapeParameter;
+  SelfScope: TLapeScope;
+  SelfWith: TLapeWithDeclRec;
+
+  procedure AddVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString; const DocPos: TDocPos);
+  var
+    LocalVar: TLapeLocalVar;
+  begin
+    LocalVar := FScope.addVar(ParType, VarType, Name);
+    LocalVar.DocPos := DocPos;
+    if (lcoHints in FOptions) then
+      LocalVar.Used := duFalse;
+  end;
+
+begin
+  for i := 0 to Header.ImplicitParams - 1 do
+    FScope.inheritVar(Header.Params[i].Default as TLapeLocalVar);
+
+  if (Header is TLapeType_MethodOfType) then
+    Method.SelfVar := _ResVar.New(FScope.addSelfVar(TLapeType_MethodOfType(Header).SelfParam, TLapeType_MethodOfType(Header).ObjectType))
+  else if (OfType <> nil) then
+  begin
+    FScope.addDeclaration(addManagedDecl(TLapeType_Type.Create(OfType, Self, 'Self')));
+    Method.SelfVar := _ResVar.New(OfType.ValueVar);
+  end;
+
+  for i := Header.ImplicitParams to Header.Params.Count - 1 do
+  begin
+    Param := Header.Params[i];
+    if (Param.Name = '') then
+      Param.Name := lpString('Param' + IntToStr(i));
+    AddVar(Param.ParType, Param.VarType, Param.Name, Param.DocPos);
+  end;
+  if (Header.Res <> nil) then
+    AddVar(lptOut, Header.Res, 'Result', Header.Res.DocPos);
+
+  if (InheritedMethod <> nil) then
+  begin
+    InheritedVar := InheritedMethod.CreateCopy(False);
+    InheritedVar.Name := 'inherited';
+    if (TLapeType_Method(InheritedMethod.VarType).ParamSize > 0) then
+    begin
+      InheritedType := TLapeType_Method.Create(TLapeType_Method(InheritedMethod.VarType));
+      if MethodOfObject(InheritedMethod.VarType) then
+        InheritedType.addImplicitParam(FScope.Vars[0]);
+
+      for i := 0 to InheritedType.Params.Count - 1 do
+      begin
+        Param := InheritedType.Params[i];
+        Param.Default := FScope.Vars[i];
+        InheritedType.Params[i] := Param;
+      end;
+      InheritedVar.VarType := addManagedType(InheritedType);
+    end;
+    addLocalDecl(InheritedVar, FScope);
+  end;
+
+  SelfScope := nil;
+  if (OfType <> nil) and (not (lcoExplicitSelf in FOptions)) then
+  begin
+    SelfWith.WithType := Method.SelfVar.VarType;
+    SelfWith.WithVar := @Method.SelfVar;
+    SelfScope := TLapeScope.Create(Self, FScope.Outer);
+    SelfScope.addWith(SelfWith);
+    FScope.Outer := SelfScope;
+  end;
+
+  try
+    Method.Statements := ParseBlockList();
+    if (Method.Statements = nil) or (not (Method.Statements.Statements[Method.Statements.Statements.Count - 1] is TLapeTree_StatementList)) then
+      Tokenizer.Expect(tk_kw_Begin, False, False);
   finally
-    if ResetStack then
-      SetOuterScope(nil).Free();
+    if (SelfScope <> nil) then
+    begin
+      FScope.Outer := SelfScope.Outer;
+      SelfScope.Free();
+    end;
   end;
 end;
 
-function TLapeCompiler.ParseMethod(FuncForwards: TLapeFuncForwards; FuncHeader: TLapeType_Method; FuncName: lpString): TLapeTree_Method;
+function TLapeCompiler.ParseMethod(Header: TLapeType_Method; FuncName: lpString): TLapeTree_Method;
 var
+  Directives: EParserTokenSet;
+  Method: TLapeTree_Method;
+  InheritedMethod: TLapeGlobalVar;
+  Pos, DirectivePos: TDocPos;
+  OfType: TLapeType;
+  IsNested: Boolean;
   i: Integer;
 begin
   Result := nil;
-  PushScope();
+  if (Header = nil) or (FuncName = '') then
+    LapeException(lpeBlockExpected, Tokenizer.DocPos);
 
+  Pos := Tokenizer.DocPos;
+  OfType := nil;
+  if (Header is TLapeType_MethodOfType) then
+  begin
+    OfType := TLapeType_MethodOfType(Header).ObjectType;
+    if (not hasDeclaration(OfType, FScope.Outer, True, False)) then
+      LapeException(lpeParentOutOfScope, Tokenizer.DocPos);
+  end;
+  FScope.FuncName := GetMethodName(Header);
+  IsNested := not (FScope.Outer is TLapeGlobalScope);
+
+  Method := nil;
   try
-    if (FuncHeader <> nil) then
+    Tokenizer.Next();
+    DirectivePos := Tokenizer.DocPos;
+    Directives := ParseMethodDirectives(Header);
+
+    if IsNested and ((Directives * [tk_kw_Overload, tk_kw_Override] <> []) or (Header.MethodDef in [mdOperator, mdProperty])) then
+      LapeException(lpeCannotOverloadNested, DirectivePos);
+
+    if IsNested and (not (tk_kw_Static in Directives)) and (not MethodOfObject(Header)) then
     begin
-      if (FuncHeader is TLapeType_MethodOfType) then
-        FScope.addSelfVar(TLapeType_MethodOfType(FuncHeader).SelfParam, TLapeType_MethodOfType(FuncHeader).ObjectType)
-      else if (FuncHeader is TLapeType_MethodOfObject) then
-        FScope.addSelfVar(lptConstRef, getGlobalType('ConstPointer'));
-      for i := 0 to FuncHeader.Params.Count - 1 do
-        FScope.addVar(FuncHeader.Params[i].ParType, FuncHeader.Params[i].VarType, lpString('Param'+IntToStr(i)));
-      if (FuncHeader.Res <> nil) then
-        FScope.addVar(lptOut, FuncHeader.Res, 'Result');
+      Header := TLapeType_Method.Create(Header);
+      for i := 0 to FScope.Outer.Vars.Count - 1 do
+        if (not (FScope.Outer.Vars[i] is TLapeTempVar)) and (FScope.Outer.Vars[i].Name <> '') then
+          Header.addImplicitParam(FScope.Outer.Vars[i]);
+      Header := TLapeType_Method(addManagedType(Header));
     end;
-    Result := ParseMethod(FuncForwards, FuncHeader, FuncName, False);
+
+    if (tk_kw_External in Directives) then
+      Method := TLapeTree_Method.Create(Header.NewGlobalVar(nil, ''), FScope, Self, Pos)
+    else
+      Method := TLapeTree_Method.Create(Header.NewGlobalVar(TCodePos(0), ''), FScope, Self, Pos);
+    Method.Method.setReadWrite(False, False);
+
+    InheritedMethod := DeclareMethod(Method, FuncName, OfType, Directives, DirectivePos);
+
+    if (tk_kw_External in Directives) then
+    begin
+      if ({$IFNDEF FPC}@{$ENDIF}FOnHandleExternal = nil) then
+        LapeException(lpeBlockExpected, Tokenizer.DocPos);
+      if (not FOnHandleExternal(Self, Method.Method)) then
+        LapeException(lpeUnknownParent, Tokenizer.DocPos);
+      Tokenizer.Expect(tk_sym_SemiColon, False, True);
+    end
+    else if (tk_kw_Forward in Directives) then
+    begin
+      if FForwards.ExistsItem(Method.Method) then
+        LapeExceptionFmt(lpeDuplicateDeclaration, [FuncName], DirectivePos);
+      FForwards.Add(Method.Method);
+    end
+    else
+    begin
+      FForwards.DeleteItem(Method.Method);
+      ParseMethodBody(Method, Header, OfType, InheritedMethod);
+      Result := Method;
+    end;
+  finally
+    if (Result = nil) and (Method <> nil) then
+    begin
+      if (Method.Method.DeclarationList = nil) then
+        Method.Method.Free();
+      Method.FreeScope := False;
+      Method.Free();
+    end;
+  end;
+end;
+
+function TLapeCompiler.ParseMethod: TLapeTree_Method;
+var
+  Header: TLapeType_Method;
+begin
+  Result := nil;
+  PushScope();
+  try
+    Header := ParseMethodHeader();
+    Tokenizer.Expect(tk_sym_SemiColon, False, False);
+    Result := ParseMethod(Header, Header.Name);
   finally
     PopScope(Result = nil);
   end;
 end;
 
-function TLapeCompiler.ParseMethod(FuncForwards: TLapeFuncForwards; isExternal: Boolean = False): TLapeTree_Method;
+function TLapeCompiler.ParseImportedMethod(AHeader: lpString; const Implicit: array of TLapeGlobalVar): TLapeGlobalVar;
 var
-  FuncHeader: TLapeType_Method;
+  OldState: TLapeParseState;
+  Header: TLapeType_Method;
   FuncName: lpString;
+  Directives: EParserTokenSet;
+  Method: TLapeTree_Method;
+  Pos, DirectivePos: TDocPos;
+  OfType: TLapeType;
+  i: Integer;
 begin
   Result := nil;
+  Method := nil;
+  OldState := getTempTokenizerState(AHeader + ';', '!addGlobalFuncHdr');
   PushScope();
-
   try
-    FuncHeader := ParseMethodHeader(FuncName, not isExternal);
-    Tokenizer.Expect(tk_sym_SemiColon, False, False);
-    Result := ParseMethod(FuncForwards, FuncHeader, FuncName, isExternal);
-  finally
-    PopScope(Result = nil);
+    try
+      Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
+      Header := ParseMethodHeader();
+      FuncName := Header.Name;
+      Tokenizer.Expect(tk_sym_SemiColon, False, False);
+      Pos := Tokenizer.DocPos;
+      for i := 0 to High(Implicit) do
+        Header.addImplicitParam(Implicit[i]);
+
+      OfType := nil;
+      if (Header is TLapeType_MethodOfType) then
+        OfType := TLapeType_MethodOfType(Header).ObjectType;
+
+      Tokenizer.Next();
+      DirectivePos := Tokenizer.DocPos;
+      Directives := ParseMethodDirectives(Header);
+      if (Directives * [tk_kw_Forward, tk_kw_External] <> []) then
+        LapeException(lpeBlockExpected, DirectivePos);
+
+      Method := TLapeTree_Method.Create(Header.NewGlobalVar(nil, ''), FScope, Self, Pos);
+      Method.FreeScope := False;
+      Method.Method.setReadWrite(False, False);
+      try
+        DeclareMethod(Method, FuncName, OfType, Directives, DirectivePos);
+      except
+        if (Method.Method.DeclarationList = nil) then
+          Method.Method.Free();
+        raise;
+      end;
+
+      Result := Method.Method;
+      CheckAfterCompile();
+    finally
+      Method.Free();
+      PopScope(True);
+      resetTokenizerState(OldState);
+    end;
+  except
+    on e: Exception do
+    begin
+      if (e is lpException) then
+        with lpException(e) do
+          if DocPos.isInternal() then
+            LapeExceptionFmt(lpeExceptionIn, [Error, AHeader], TDocPos.Create(DocPos.Line, DocPos.Col, ''));
+
+      raise;
+    end;
   end;
 end;
 
@@ -2953,7 +2993,6 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScop
   procedure ParseMethodType;
   var
     BaseType: ELapeBaseType;
-    Name: lpString;
   begin
     BaseType := ltPointer;
     if (Tokenizer.Tok in [tk_kw_Property, tk_kw_Operator]) then
@@ -2969,8 +3008,8 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScop
       Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure{, tk_kw_Property, tk_kw_Operator}], True, False);
     end;
 
-    Result := ParseMethodHeader(Name, False);
-    if (Name <> '') or (Result = nil) then
+    Result := ParseMethodHeader();
+    if (Result.Name <> '') then
       LapeException(lpeTypeExpected, Tokenizer.DocPos);
 
     Result := Result.CreateCopy();
@@ -3761,7 +3800,7 @@ begin
         tk_kw_Type:
           begin
             Pos := Tokenizer.DocPos;
-            PushVarStack(TLapeTree_VarType.Create(parseType(nil), Self, Pos));
+            PushVarStack(TLapeTree_VarType.Create(ParseType(nil), Self, Pos));
             DoNext := False;
           end;
 
@@ -4351,6 +4390,7 @@ begin
   FPreprocessorMacros.Add('FUNC', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
 
   FInternalMethodMap := TLapeInternalMethodMap.Create(nil, dupIgnore, True, '', False);
+  FForwards := TLapeFuncForwards.Create(nil, dupError, True);
   FInternalMethodMap['Write'] := TLapeTree_InternalMethod_Write;
   FInternalMethodMap['WriteLn'] := TLapeTree_InternalMethod_WriteLn;
   FInternalMethodMap['ToStr'] := TLapeTree_InternalMethod_ToStr;
@@ -4452,6 +4492,7 @@ begin
   FreeAndNil(FPreprocessorMacros);
   FreeAndNil(FIncludes);
   FreeAndNil(FInternalMethodMap);
+  FreeAndNil(FForwards);
   inherited;
   // Freed last, as the inherited destructor resets the compiler
   FreeAndNil(FTokenizer);
@@ -4980,59 +5021,68 @@ begin
 end;
 
 function TLapeCompiler.addGlobalFunc(AHeader: lpString; Value: Pointer): TLapeGlobalVar;
-var
-  Method: TLapeTree_Method;
-  OldState: TLapeParseState;
 begin
-  Result := nil;
-  OldState := getTempTokenizerState(AHeader + ';', '!addGlobalFuncHdr');
+  Result := addGlobalFunc(AHeader, Value, []);
+end;
 
-  try
-    try
-      Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
-      Method := ParseMethod(nil, True);
-      CheckAfterCompile();
-
-      try
-        if (Method.Method = nil) or (not Method.Method.HasType()) or
-           (Method.Method.VarType.BaseType <> ltImportedMethod)
-        then
-          LapeException(lpeInvalidEvaluation);
-
-        Result := Method.Method;
-        PPointer(Result.Ptr)^ := Value;
-      finally
-        FreeAndNil(Method);
-      end;
-    finally
-      resetTokenizerState(OldState);
-    end;
-  except
-    on e: Exception do
-    begin
-      if (e is lpException) then
-        with lpException(e) do
-          if DocPos.isInternal() then
-            LapeExceptionFmt(lpeExceptionIn, [Error, AHeader], TDocPos.Create(DocPos.Line, DocPos.Col, ''));
-
-      raise;
-    end;
+// Implicit's pointers are passed to Value before the script's arguments: Params^[0] is Implicit[0] and so on.
+function TLapeCompiler.addGlobalFunc(AHeader: lpString; Value: Pointer; const Implicit: array of Pointer): TLapeGlobalVar;
+var
+  Vars: array of TLapeGlobalVar;
+  i: Integer;
+begin
+  // Each var's value is at the pointer, so passing the var by reference passes the pointer.
+  SetLength(Vars, Length(Implicit));
+  for i := 0 to High(Implicit) do
+  begin
+    Vars[i] := TLapeGlobalVar(addManagedDecl(TLapeGlobalVar.Create(getBaseType(ltPointer), Implicit[i], False)));
+    Vars[i].isConstant := True;
   end;
+
+  Result := ParseImportedMethod(AHeader, Vars);
+  PPointer(Result.Ptr)^ := Value;
 end;
 
 // Body's positions are in the file "!addGlobalFuncBdy::AName": an error at run time in it is reported where the script
-// called into it.
+// called into it. The body refers to the parameters as Param0, Param1 and so on, so names in the header are dropped.
 function TLapeCompiler.addGlobalFunc(AHeader: TLapeType_Method; AName, Body: lpString): TLapeTree_Method;
+
+  function HasNames: Boolean;
+  var
+    i: Integer;
+  begin
+    for i := 0 to AHeader.Params.Count - 1 do
+      if (AHeader.Params[i].Name <> '') then
+        Exit(True);
+    Result := False;
+  end;
+
 var
   OldState: TLapeParseState;
+  i: Integer;
+  Param: TLapeParameter;
 begin
-  OldState := getTempTokenizerState(Body, '!addGlobalFuncBdy::' + AName);
+  if HasNames() then
+  begin
+    AHeader := TLapeType_Method(AHeader.CreateCopy());
+    for i := 0 to AHeader.Params.Count - 1 do
+    begin
+      Param := AHeader.Params[i];
+      Param.Name := '';
+      AHeader.Params[i] := Param;
+    end;
+    AHeader := TLapeType_Method(addManagedType(AHeader));
+  end;
 
+  Result := nil;
+  OldState := getTempTokenizerState(Body, '!addGlobalFuncBdy::' + AName);
+  PushScope();
   try
-    Result := ParseMethod(nil, AHeader, AName);
+    Result := ParseMethod(AHeader, AName);
     CheckAfterCompile();
     addDelayedNode(Result);
   finally
+    PopScope(Result = nil);
     resetTokenizerState(OldState);
   end;
 end;
@@ -5046,40 +5096,6 @@ end;
 function TLapeCompiler.addGlobalFunc(AParams: array of TLapeType; AParTypes: array of ELapeParameterType; AParDefaults: array of TLapeGlobalVar; Value: Pointer; AName: lpString): TLapeGlobalVar;
 begin
   Result := addGlobalFunc(AParams, AParTypes, AParDefaults, nil, Value, AName);
-end;
-
-function TLapeCompiler.addGlobalMethod(AFunc: TLapeGlobalVar; Value: TMethod; FreeFunc: Boolean = True): TLapeGlobalVar;
-begin
-  Assert(AFunc <> nil);
-
-  Result := TLapeType_MethodOfObject(addManagedType(TLapeType_MethodOfObject.Create(AFunc.VarType as TLapeType_Method))).NewGlobalVar(Value, AFunc.Name);
-  Result.setReadWrite(False, False);
-  TLapeType_MethodOfObject(Result.VarType).HiddenSelf := not (AFunc.VarType is TLapeType_MethodOfObject);
-
-  if (AFunc.DeclarationList <> nil) then
-    Result.DeclarationList := AFunc.DeclarationList
-  else
-  begin
-    AFunc.Name := '';
-    Result := addGlobalVar(Result);
-  end;
-
-  if FreeFunc then
-    AFunc.Free();
-end;
-
-function TLapeCompiler.addGlobalMethod(AHeader: lpString; Value: TMethod): TLapeGlobalVar;
-begin
-  Result := addGlobalMethod(addGlobalFunc(AHeader, @Value.Code), Value);
-end;
-
-function TLapeCompiler.addGlobalMethod(AHeader: lpString; AMethod, ASelf: Pointer): TLapeGlobalVar;
-var
-  Val: TMethod;
-begin
-  Val.Code := AMethod;
-  Val.Data := ASelf;
-  Result := addGlobalMethod(AHeader, Val);
 end;
 
 function TLapeCompiler.addCode(ACode: lpString; AFileName: lpString = ''): TLapeTree_Base;

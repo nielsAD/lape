@@ -97,6 +97,8 @@ type
     ParType: ELapeParameterType;
     VarType: TLapeType;
     Default: TLapeVar;
+    Name: lpString;
+    DocPos: TDocPos;
   end;
   TLapeParameterList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeParameter>;
 
@@ -144,6 +146,7 @@ type
   TLapeLocalVar = class(TLapeVar)
   protected
     FStack: TLapeLocalVarList;
+    FOffset: Integer;
     procedure setStack(Stack: TLapeLocalVarList); virtual;
     function getOffset: Integer; virtual;
   public
@@ -370,8 +373,10 @@ type
     function Equals(Other: TLapeType; ContextOnly: Boolean = True): Boolean; override;
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
 
-    function EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False): Boolean; virtual;
+    function EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False;
+      IgnoreImplicit: Boolean = False): Boolean; virtual;
     procedure addParam(Param: TLapeParameter); virtual;
+    procedure addImplicitParam(AVar: TLapeVar); virtual;
     procedure setImported(AVar: TLapeGlobalVar; isImported: Boolean); virtual;
 
     function NewGlobalVar(Ptr: Pointer = nil; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
@@ -393,15 +398,10 @@ type
     function getAsString: lpString; override;
     function getParamSize: SizeInt; override;
   public
-    HiddenSelf: Boolean;
-
     constructor Create(ACompiler: TLapeCompilerBase; AParams: TLapeParameterList; ARes: TLapeType = nil; AName: lpString = ''); override;
-    function CreateCopy(DeepCopy: Boolean=False): TLapeType; override;
 
     function Equals(Other: TLapeType; ContextOnly: Boolean = True): Boolean; override;
     function VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString; override;
-
-    function NewGlobalVar(AMethod: TMethod; AName: lpString = ''): TLapeGlobalVar; overload; virtual;
 
     function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
@@ -421,7 +421,8 @@ type
     function CreateCopy(DeepCopy: Boolean = False): TLapeType; override;
 
     function Equals(Other: TLapeType; ContextOnly: Boolean = True): Boolean; override;
-    function EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False): Boolean; override;
+    function EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False;
+      IgnoreImplicit: Boolean = False): Boolean; override;
 
     property ObjectType: TLapeType read FObjectType;
   end;
@@ -431,8 +432,7 @@ type
 
   TLapeType_OverloadedMethod = class(TLapeType)
   protected
-    FOfObject: TInitBool;
-    FHiddenSelf: TInitBool;
+    FOfType: TInitBool;
 
     function getAsString: lpString; override;
   public
@@ -461,7 +461,7 @@ type
     function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
     function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
 
-    property MethodsOfObject: TInitBool read FOfObject;
+    property MethodsOfType: TInitBool read FOfType;
   end;
 
   TLapeWithDeclRec = record
@@ -666,7 +666,7 @@ const
 
   NullResVar:  TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpNone;  GlobalVar: nil));
 
-  NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil);
+  NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil; Name: ''; DocPos: (Line: 0; Col: 0; FileName: ''));
   NullWithDecl: TLapeWithDeclRec = (WithVar: nil; WithType: nil);
 
   Lape_RefParams   = [lptConstRef, lptOut, lptVar];
@@ -840,7 +840,7 @@ function MethodOfObject(VarType: TLapeType): Boolean;
 begin
   Result := (VarType is TLapeType_MethodOfObject) or
            ((VarType is TLapeType_OverloadedMethod) and
-            (TLapeType_OverloadedMethod(VarType).MethodsOfObject <> bFalse));
+            (TLapeType_OverloadedMethod(VarType).MethodsOfType <> bFalse));
 end;
 
 function ValidFieldName(Field: TLapeGlobalVar): Boolean; overload;
@@ -1107,34 +1107,35 @@ begin
   Writeable := Other.Writeable;
 end;
 
+// Vars are only added to the end of a stack, so the offset is set once here.
+// A var can only leave the stack if it was the last one added.
 procedure TLapeLocalVar.setStack(Stack: TLapeLocalVarList);
 begin
-  if (Stack <> FStack) then
+  if (Stack = FStack) then
+    Exit;
+
+  if (FStack <> nil) then
   begin
-    if (FStack <> nil) then
-      FStack.DeleteItem(Self);
-    FStack := Stack;
-    if (FStack <> nil) then
-      FStack.Add(Self);
+    Assert(FStack[FStack.Count - 1] = Self);
+    FStack.Delete(FStack.Count - 1);
+  end;
+
+  FStack := Stack;
+  if (FStack <> nil) then
+  begin
+    if (FStack.Count > 0) then
+      FOffset := FStack[FStack.Count - 1].FOffset + FStack[FStack.Count - 1].Size
+    else
+      FOffset := 0;
+    FStack.Add(Self);
   end;
 end;
 
 function TLapeLocalVar.getOffset: Integer;
-var
-  i: Integer;
 begin
-  Result := 0;
   if (FStack = nil) then
-    Exit;
-  for i := 0 to FStack.Count - 1 do
-    if (FStack[i] = Self) then
-      Exit
-    else
-    begin
-      Assert(FStack[i].Size > 0);
-      Result := Result + FStack[i].Size;
-    end;
-  Result := -1;
+    Exit(0);
+  Result := FOffset;
 end;
 
 constructor TLapeLocalVar.Create(AVarType: TLapeType; AStack: TLapeLocalVarList; AName: lpString = ''; AList: TLapeDeclarationList = nil);
@@ -2505,7 +2506,8 @@ begin
   Result := 'begin Result := '#39 + AsString + ' ('#39' + System.ToString(Pointer(Param0)) + '#39')'#39'; end;';
 end;
 
-function TLapeType_Method.EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False): Boolean;
+function TLapeType_Method.EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False;
+  IgnoreImplicit: Boolean = False): Boolean;
 
   function _EqualTypes(const Left, Right: TLapeType): Boolean;
   begin
@@ -2538,7 +2540,7 @@ begin
   if (Other = nil) or (not _EqualTypes(Res, Other.Res)) then
     Exit;
 
-  if ContextOnly then
+  if ContextOnly or IgnoreImplicit then
   begin
     ImplicitLeft  := ImplicitParams;
     ImplicitRight := Other.ImplicitParams;
@@ -2564,6 +2566,25 @@ begin
   if (Param.VarType = nil) and (not (Param.ParType in Lape_RefParams)) then
     LapeException(lpeImpossible);
   FParams.Add(Param);
+end;
+
+// An implicit parameter is passed AVar by reference when called. They come before the other parameters.
+procedure TLapeType_Method.addImplicitParam(AVar: TLapeVar);
+var
+  Param: TLapeParameter;
+begin
+  Param := NullParameter;
+  Param.VarType := AVar.VarType;
+  Param.Default := AVar;
+  Param.Name := AVar.Name;
+  Param.DocPos := AVar.DocPos;
+  if AVar.isConstant then
+    Param.ParType := lptConstRef
+  else
+    Param.ParType := lptVar;
+
+  FParams.Insert(Param, ImplicitParams);
+  Inc(ImplicitParams);
 end;
 
 procedure TLapeType_Method.setImported(AVar: TLapeGlobalVar; isImported: Boolean);
@@ -2679,12 +2700,6 @@ begin
   Assert(FMethodRecord <> nil);
 end;
 
-function TLapeType_MethodOfObject.CreateCopy(DeepCopy: Boolean): TLapeType;
-begin
-  Result := inherited CreateCopy(DeepCopy);
-  TLapeType_MethodOfObject(Result).HiddenSelf := HiddenSelf;
-end;
-
 function TLapeType_MethodOfObject.Equals(Other: TLapeType; ContextOnly: Boolean = True): Boolean;
 begin
   Result := (Other is TLapeType_MethodOfObject) and inherited;
@@ -2693,12 +2708,6 @@ end;
 function TLapeType_MethodOfObject.VarToStringBody(ToStr: TLapeType_OverloadedMethod = nil): lpString;
 begin
   Result := 'begin Result := '#39 + AsString + ' '#39' + System.ToString(TMethod(Param0)); end;';
-end;
-
-function TLapeType_MethodOfObject.NewGlobalVar(AMethod: TMethod; AName: lpString = ''): TLapeGlobalVar;
-begin
-  Result := NewGlobalVar(nil, AName);
-  TMethod(Result.Ptr^) := AMethod;
 end;
 
 function TLapeType_MethodOfObject.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
@@ -2870,7 +2879,8 @@ begin
     inherited;
 end;
 
-function TLapeType_MethodOfType.EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False): Boolean;
+function TLapeType_MethodOfType.EqualParams(Other: TLapeType_Method; ContextOnly: Boolean = True; IgnoreDefault: Boolean = False;
+  IgnoreImplicit: Boolean = False): Boolean;
 begin
   Result := inherited;
   if Result and (not ContextOnly) and (Other is TLapeType_MethodOfType) then
@@ -2894,8 +2904,7 @@ constructor TLapeType_OverloadedMethod.Create(ACompiler: TLapeCompilerBase; ANam
 begin
   inherited Create(ltUnknown, ACompiler, AName);
 
-  FOfObject := bUnknown;
-  FHiddenSelf := bUnknown;
+  FOfType := bUnknown;
   OnFunctionNotFound := nil;
   NeedFullMatch := False;
 end;
@@ -2908,8 +2917,7 @@ begin
   Result.inheritManagedDecls(Self, not DeepCopy);
   Result.TypeID := TypeID;
 
-  TLapeType_OverloadedMethod(Result).FOfObject := FOfObject;
-  TLapeType_OverloadedMethod(Result).FHiddenSelf := FHiddenSelf;
+  TLapeType_OverloadedMethod(Result).FOfType := FOfType;
   TLapeType_OverloadedMethod(Result).MethodDef := MethodDef;
 end;
 
@@ -2920,6 +2928,7 @@ end;
 
 procedure TLapeType_OverloadedMethod.addMethod(AMethod: TLapeGlobalVar; DoOverride: Boolean = False);
 var
+  OfType: Boolean;
   i: Integer;
 begin
   if (AMethod = nil) or (not AMethod.HasType()) or
@@ -2929,24 +2938,14 @@ begin
 
   AMethod.setReadWrite(False, False);
 
-  if (FHiddenSelf = bUnknown) then
-  begin
-    if MethodOfObject(AMethod.VarType) and TLapeType_MethodOfObject(AMethod.VarType).HiddenSelf then
-      FHiddenSelf := bTrue
-    else
-      FHiddenSelf := bFalse;
-  end;
-
-  if MethodOfObject(AMethod.VarType) then
-    case FOfObject of
-      bUnknown: FOfObject := bTrue;
-      bFalse: LapeException(lpeCannotMixStaticOverload);
-    end
+  OfType := (AMethod.VarType is TLapeType_MethodOfType) or
+            ((AMethod.VarType is TLapeType_OverloadedMethod) and (TLapeType_OverloadedMethod(AMethod.VarType).FOfType = bTrue));
+  if (FOfType <> bUnknown) and ((FOfType = bTrue) <> OfType) then
+    LapeException(lpeCannotMixStaticOverload);
+  if OfType then
+    FOfType := bTrue
   else
-    case FOfObject of
-      bUnknown: FOfObject := bFalse;
-      bTrue: if not (FHiddenSelf = bTrue) then LapeException(lpeCannotMixStaticOverload);
-    end;
+    FOfType := bFalse;
 
   if (AMethod.VarType is TLapeType_OverloadedMethod) then
     for i := 0 to AMethod.VarType.FManagedDecls.Count - 1 do

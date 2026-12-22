@@ -8,7 +8,7 @@ var
   b: Integer;
   z: Integer = 1;
 
-  procedure innerNest(c: Integer); overload;
+  procedure innerNest(c: Integer);
   var
     d: Integer;
     z: Integer = 1;
@@ -30,23 +30,15 @@ var
     b := c;
   end;
 
-  procedure innerNest(c: Integer); override;
-  var
-    z: Integer = 1;
-  begin
-    z := z + 1;
-    inherited(c+1);
-  end;
-
-  procedure innerNest(s: string); overload;
+  procedure innerNestStr(s: string);
   begin
     WriteLn(s);
   end;
 
 begin
   z := z + 1;
-  innerNest(a);
-  innerNest(ToStr(a, ' ', b, ' ', z));
+  innerNest(a + 1);
+  innerNestStr(ToStr(a, ' ', b, ' ', z));
 end;
 
 type

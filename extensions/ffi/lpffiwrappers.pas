@@ -312,7 +312,6 @@ type
 function _ParseMethodHeader(Compiler: TLapeCompiler; Header: lpString): TLapeType_Method;
 var
   c: __LapeCompiler absolute Compiler;
-  s: lpString;
   OldState: TLapeParseState;
 begin
   Assert(Compiler <> nil);
@@ -321,7 +320,7 @@ begin
   OldState := c.getTempTokenizerState(Header + ';', 'ffi');
   try
     c.Tokenizer.Expect([tk_kw_Function, tk_kw_Procedure, tk_kw_Property, tk_kw_Operator]);
-    Result := c.ParseMethodHeader(s, False);
+    Result := c.ParseMethodHeader();
 
     if (Result = nil) then
       LapeException(lpeInvalidEvaluation);

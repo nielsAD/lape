@@ -313,8 +313,8 @@ begin
   try
     InitializeFFI(Result);
 
-    Result.addGlobalMethod('procedure _Write(s: string); override;', @_LapeWrite, Self);
-    Result.addGlobalMethod('procedure _WriteLn; override;', @_LapeWriteLn, Self);
+    Result.addGlobalFunc('procedure _Write(s: string); override;', @_LapeWrite, [Self]);
+    Result.addGlobalFunc('procedure _WriteLn; override;', @_LapeWriteLn, [Self]);
   except
     Result.Free();
     raise;
