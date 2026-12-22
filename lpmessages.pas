@@ -51,6 +51,7 @@ const
   lpeCannotMixStaticOverload = 'Cannot mix static with non-static method overload';
   lpeCannotOverload = 'Cannot overload function';
   lpeCannotOverload2 = 'Cannot overload "%s" with a "%s"';
+  lpeCannotOverloadOf = 'Cannot overload %s';
   lpeCannotOverloadOperator = 'Cannot overload operator "%s"';
   lpeCannotOverrideOperator = 'Cannot override operator "%s" with types "%s" and "%s"';
   lpeClosingParenthesisExpected = 'Closing parenthesis expected';
@@ -132,6 +133,8 @@ const
   lpeIndexOutOfRangeLow  = 'Index out of range (index:%d, low:%d)';
   lpeIndexOutOfRangeHigh = 'Index out of range (index:%d, high:%d)';
   lpeParentOutOfScope = 'Parent declaration is out of scope';
+  lpePropertyReadOnly = 'Property "%s" is read-only';
+  lpePropertyWriteOnly = 'Property "%s" is write-only';
   lpeExpectedProperty = 'Property has to be of a type';
   lpeRuntime = 'Runtime error: "%s"';
   lpeStatementNotAllowed = 'Statement not allowed here';

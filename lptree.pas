@@ -1835,6 +1835,17 @@ begin
 end;
 
 procedure TLapeTree_Invoke.CheckIdent(VarType: TLapeType; const Pos: TDocPos);
+
+  function HasPropertyAccessor(Overloaded: TLapeType_OverloadedMethod; Reader: Boolean): Boolean;
+  var
+    i: Integer;
+  begin
+    for i := 0 to Overloaded.ManagedDeclarations.Count - 1 do
+      if ((TLapeType_Method(TLapeGlobalVar(Overloaded.ManagedDeclarations[i]).VarType).Res <> nil) = Reader) then
+        Exit(True);
+    Result := False;
+  end;
+
 var
   i: Integer;
   Overloaded: TLapeType_OverloadedMethod;
@@ -1862,8 +1873,15 @@ begin
       Available := '';
 
     if (Overloaded.MethodDef = mdProperty) then
-      Msg := lpeNoProperty
-    else
+    begin
+      if (Self is TLapeTree_InvokeProperty) then
+        case TLapeTree_InvokeProperty(Self).PropertyType of
+          ptRead:  if (not HasPropertyAccessor(Overloaded, True)) then LapeExceptionFmt(lpePropertyWriteOnly, [GetMethodName(VarType)], Pos);
+          ptWrite: if (not HasPropertyAccessor(Overloaded, False)) then LapeExceptionFmt(lpePropertyReadOnly, [GetMethodName(VarType)], Pos);
+        end;
+
+      Msg := lpeNoProperty;
+    end else
       Msg := lpeNoOverloadedMethod;
 
     if (Available <> '') then
@@ -2298,40 +2316,46 @@ end;
 
 function TLapeTree_InvokeProperty.Compile: TResVar;
 var
-  OldValue: TLapeTree_ExprBase;
-  ReadProp: TLapeTree_InvokeProperty;
+  Target, OldValue: TResVar;
+  Args: TResVarArray;
+  Value: TLapeTree_ExprBase;
   NewValue: TLapeTree_Operator;
-  ResVars: TResVarArray;
   i: Integer;
 begin
-  Assert(RealIdent <> nil);
-  Assert(RealIdent.resType() <> nil);
+  if (FPropertyType <> ptWrite) or (not (FAssignOp in CompoundOperators)) then
+    Exit(inherited);
 
-  if (FPropertyType = ptWrite) and (FAssignOp in CompoundOperators) then
-  begin
-    OldValue := FParams[FParams.Count-1];
-    FParams.Delete(FParams.Count-1);
+  Value := FParams[FParams.Count - 1];
+  Target := FExpr.Compile();
+  SetLength(Args, FParams.Count - 1);
+  for i := 0 to High(Args) do
+    Args[i] := FParams[i].Compile();
 
-    SetLength(ResVars, FParams.Count+1);
-    ResVars[FParams.Count] := FExpr.Compile();
-
-    ReadProp := TLapeTree_InvokeProperty.Create(TLapeTree_ResVar.Create(ResVars[FParams.Count], FExpr), Self);
-    SetLength(ResVars, FParams.Count);
-    for i:=0 to FParams.Count-1 do
-    begin
-      ResVars[i] := FParams[i].Compile();
-      ReadProp.addParam(TLapeTree_ResVar.Create(ResVars[i], FParams[i]));
-    end;
-
-    NewValue := TLapeTree_Operator.Create(ResolveCompoundOp(FAssignOp, OldValue.resType()), Self);
-    NewValue.Left  := ReadProp;
-    NewValue.Right := OldValue;
-
-    FParams.Add(NewValue);
-    NewValue.Parent := Self;
+  with TLapeTree_InvokeProperty.Create(TLapeTree_ResVar.Create(Target, FExpr), Self) do
+  try
+    PropertyType := ptRead;
+    for i := 0 to High(Args) do
+      addParam(TLapeTree_ResVar.Create(Args[i], Self.FParams[i]));
+    OldValue := Compile();
+  finally
+    Free();
   end;
-  Result := inherited;
 
+  with TLapeTree_InvokeProperty.Create(TLapeTree_ResVar.Create(Target, FExpr), Self) do
+  try
+    PropertyType := ptWrite;
+    for i := 0 to High(Args) do
+      addParam(TLapeTree_ResVar.Create(Args[i], Self.FParams[i]));
+
+    NewValue := TLapeTree_Operator.Create(ResolveCompoundOp(Self.FAssignOp, Value.resType()), Self);
+    addParam(NewValue);
+    NewValue.Left := TLapeTree_ResVar.Create(OldValue, Self);
+    NewValue.Right := Value;
+
+    Result := Compile();
+  finally
+    Free();
+  end;
 end;
 
 constructor TLapeTree_InternalMethod.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -2575,6 +2599,16 @@ begin
     FOverloadOp := True;
   end;
 
+  // a += b with an overloaded +
+  if (FResType = nil) and (FOperatorType in CompoundOperators) and (LeftType <> nil) and
+     HasOperatorOverload(FCompiler, ResolveCompoundOp(FOperatorType, LeftType), LeftType, RightType, Result) and
+     (LeftType.EvalRes(op_Assign, Result) <> nil) then
+  begin
+    Result := LeftType;
+    FResType := Result;
+    FOverloadOp := True;
+  end;
+
   if Restructure and (FRestructure = bTrue) then
   begin
     FRestructure := bFalse;
@@ -2709,6 +2743,29 @@ function TLapeTree_Operator.Compile: TResVar;
     end;
   end;
 
+  function doCompoundOverload(): TResVar;
+  var
+    Target: TResVar;
+    Value: TLapeTree_Operator;
+  begin
+    Target := TLapeTree_ExprBase(FLeft).Compile();
+    if (not Target.Writeable) then
+      LapeException(lpeCannotAssign, [FLeft, Self]);
+
+    Value := TLapeTree_Operator.Create(ResolveCompoundOp(FOperatorType, Target.VarType), Self);
+    Value.Left := TLapeTree_ResVar.Create(Target, FLeft);
+    Value.Right := Right;
+
+    with TLapeTree_Operator.Create(op_Assign, Self) do
+    try
+      Left := TLapeTree_ResVar.Create(Target, Self.FLeft);
+      Right := Value;
+      Result := Compile();
+    finally
+      Free();
+    end;
+  end;
+
 var
   LeftVar, RightVar: TResVar;
 begin
@@ -2719,6 +2776,8 @@ begin
   if (FLeft <> nil) then
     if (resType(True) <> nil) and (FLeft is TLapeTree_If) then
       Exit(doIf())
+    else if FOverloadOp and (FOperatorType in CompoundOperators) then
+      Exit(doCompoundOverload())
     else if FOverloadOp then
       Exit(doOperatorOverload())
     else

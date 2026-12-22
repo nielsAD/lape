@@ -2450,7 +2450,8 @@ begin
           begin
             if (OldDeclaration <> nil) then
             begin
-              if (not LocalDecl) and (OldDeclaration.DeclarationList <> nil) then
+              if (not LocalDecl) and (OldDeclaration.DeclarationList <> nil) and
+                 (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod)) then
                 OldDeclaration := TLapeGlobalVar(OldDeclaration).CreateCopy(False);
               addMethod(OldDeclaration as TLapeGlobalVar);
             end;
@@ -2461,7 +2462,10 @@ begin
             OldDeclaration.Name := FuncName;
           end
         else if (not (OldDeclaration is TLapeGlobalVar)) or (not (TLapeGlobalVar(OldDeclaration).VarType is TLapeType_OverloadedMethod)) or (TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).getMethod(FuncHeader) <> nil) then
-          LapeException(lpeCannotOverload, Tokenizer.DocPos);
+          if (FuncHeader.MethodDef in [mdOperator, mdProperty]) then
+            LapeExceptionFmt(lpeCannotOverloadOf, [LowerCase(LapeMethodDefToString(FuncHeader.MethodDef))], Tokenizer.DocPos)
+          else
+            LapeException(lpeCannotOverload, Tokenizer.DocPos);
 
         try
           if TLapeType_OverloadedMethod(TLapeGlobalVar(OldDeclaration).VarType).MethodDef <> FuncHeader.MethodDef then
@@ -3632,6 +3636,9 @@ var
       if IsProperty(Expr.resType(), IndexableProp) then
       begin
         PropInvoke := TLapeTree_InvokeProperty.Create(Expr, Self, Tokenizer.DocPos);
+        
+        VarStack.Pop();
+        VarStack.Push(PropInvoke);
 
         if IndexableProp then
         begin
@@ -3659,9 +3666,6 @@ var
 
           Result := True;
         end;
-
-        VarStack.Pop();
-        VarStack.Push(PropInvoke);
       end;
     end;
   end;

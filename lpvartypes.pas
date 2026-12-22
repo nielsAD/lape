@@ -874,7 +874,7 @@ var
 begin
   isIndexable := False;
 
-  Result := (Typ is TLapeType_OverloadedMethod) and (TLapeType_OverloadedMethod(Typ).MethodDef = mdProperty);
+  Result := IsProperty(Typ);
   if Result then
     with TLapeType_OverloadedMethod(Typ) do
       for i := 0 to ManagedDeclarations.Count - 1 do

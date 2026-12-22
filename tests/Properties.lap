@@ -44,6 +44,27 @@ begin
 end;
 
 
+var
+  Calls: Int32;
+
+function One(): Int32;
+begin
+  Inc(Calls);
+  Result := 1;
+end;
+
+begin
+  Foo.Width += 5;
+  Assert(Foo.Width = 105);
+
+  Foo.Index[1,1] := 5;
+  Calls := 0;
+  Foo.Index[One(), One()] += 10;
+  Assert(Calls = 2);
+  Assert(Foo.Index[1,1] = 15);
+end;
+
+
 //make sure converting to func pointers also work, as it's a bit sneaky :P
 var
   arrReadFunc: function(x,y: Int32): Int32 of object;
