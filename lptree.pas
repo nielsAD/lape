@@ -227,13 +227,12 @@ type
 
   TLapeTree_Operator = class(TLapeTree_ExprBase)
   protected
-    FRestructure: TInitBool;
     FOperatorType: EOperator;
-    FLeft: TLapeTree_Base;
+    FLeft: TLapeTree_ExprBase;
     FRight: TLapeTree_ExprBase;
     FOverloadOp: Boolean;
 
-    function getLeft: TLapeTree_ExprBase; virtual;
+    function isShortCircuit: Boolean; virtual;
     procedure setLeft(Node: TLapeTree_ExprBase); virtual;
     procedure setRight(Node: TLapeTree_ExprBase); virtual;
     procedure setParent(Node: TLapeTree_Base); override;
@@ -243,19 +242,17 @@ type
     constructor Create(AOperatorType: EOperator; ASource: TLapeTree_Base); overload; virtual;
     destructor Destroy; override;
 
-    procedure ClearCache; override;
     function FoldConstants(DoFree: Boolean = True): TLapeTree_Base; override;
     function setExpectedType(ExpectType: TLapeType): TLapeTree_Base; override;
 
     function isConstant: Boolean; override;
 
-    function resType(Restructure: Boolean): TLapeType; reintroduce; overload;
-    function resType: TLapeType; overload; override;
+    function resType: TLapeType; override;
     function Evaluate: TLapeGlobalVar; override;
     function Compile: TResVar; override;
 
     property OperatorType: EOperator read FOperatorType write FOperatorType;
-    property Left: TLapeTree_ExprBase read getLeft write setLeft;
+    property Left: TLapeTree_ExprBase read FLeft write setLeft;
     property Right: TLapeTree_ExprBase read FRight write setRight;
   end;
 
@@ -2380,12 +2377,11 @@ begin
   {nothing}
 end;
 
-function TLapeTree_Operator.getLeft: TLapeTree_ExprBase;
+function TLapeTree_Operator.isShortCircuit: Boolean;
 begin
-  if (FLeft is TLapeTree_ExprBase) then
-    Result := TLapeTree_ExprBase(FLeft)
-  else
-    Result := nil;
+  Result := (FOperatorType in [op_AND, op_OR]) and (FLeft <> nil) and (FRight <> nil) and (resType() <> nil) and (not FOverloadOp) and
+            (FLeft.resType() <> nil) and (FLeft.resType().BaseType in LapeBoolTypes) and
+            (FRight.resType() <> nil) and (FRight.resType().BaseType in LapeBoolTypes);
 end;
 
 procedure TLapeTree_Operator.setLeft(Node: TLapeTree_ExprBase);
@@ -2397,11 +2393,7 @@ begin
   end;
   FLeft := Node;
   if (Node <> nil) then
-  begin
     Node.Parent := Self;
-    if (FRestructure = bUnknown) and (not (Node is TLapeTree_ExprBase)) then
-      FRestructure := bFalse;
-  end;
 end;
 
 procedure TLapeTree_Operator.setRight(Node: TLapeTree_ExprBase);
@@ -2453,12 +2445,6 @@ destructor TLapeTree_Operator.Destroy;
 begin
   setLeft(nil);
   setRight(nil);
-  inherited;
-end;
-
-procedure TLapeTree_Operator.ClearCache;
-begin
-  FRestructure := bUnknown;
   inherited;
 end;
 
@@ -2537,28 +2523,14 @@ begin
   Result := inherited;
 end;
 
-// Restucture is for short-circuit where it's turned into if statements.
-// from:
-//   if (a=1) or (b=2) or (c=3) then
-// becomes:
-//   if (a=1) then
-//     if (b=2) then
-//       if (c=3) then
-//
-// Which could be improved to not have so many jumps
-function TLapeTree_Operator.resType(Restructure: Boolean): TLapeType;
+function TLapeTree_Operator.resType: TLapeType;
 var
   LeftType, RightType: TLapeType;
-  tmpLeft: TLapeTree_ExprBase;
-  ResVar: TResVar;
 begin
   if (FResType = nil) then
   try
     if (FLeft <> nil) then
-      if (FLeft is TLapeTree_If) then
-        Exit(FCompiler.getBaseType(ltBoolean))
-      else
-        LeftType := TLapeTree_ExprBase(FLeft).resType()
+      LeftType := FLeft.resType()
     else
       LeftType := nil;
 
@@ -2585,18 +2557,6 @@ begin
       Result := LeftType.EvalRes(FOperatorType, TLapeTree_GlobalVar(FRight).GlobalVar)
     else if (LeftType <> nil) then
       Result := LeftType.EvalRes(FOperatorType, RightType);
-
-    if (LeftType <> nil) and (FRight <> nil) and
-       (lcoShortCircuit in FCompilerOptions) and (Result <> nil) and (Result.BaseType in LapeBoolTypes) and (FOperatorType in [op_AND, op_OR]) and
-       (LeftType.BaseType in LapeBoolTypes) and (RightType <> nil) and (RightType.BaseType in LapeBoolTypes)
-    then
-    begin
-      FRestructure := bTrue;
-      if (Result = nil) then
-        Result := FCompiler.getBaseType(ltBoolean);
-    end
-    else
-      FRestructure := bFalse;
   finally
     FResType := Result;
   end;
@@ -2619,49 +2579,6 @@ begin
     FResType := Result;
     FOverloadOp := True;
   end;
-
-  if Restructure and (FRestructure = bTrue) then
-  begin
-    FRestructure := bFalse;
-
-    tmpLeft := FLeft.FoldConstants() as TLapeTree_ExprBase;
-    FLeft := TLapeTree_If.Create(Self);
-
-    with TLapeTree_If(FLeft) do
-    begin
-      Condition := tmpLeft;
-
-      // Placeholder: doIf gives both branches its result temporary when compiling
-      ResVar := NullResVar;
-      ResVar.VarType := Result;
-
-      Body := TLapeTree_Operator.Create(op_Assign, Self);
-      with TLapeTree_Operator(Body) do
-      begin
-        Left := TLapeTree_ResVar.Create(ResVar, Self);
-        if (Self.FOperatorType = op_AND) then
-          Right := Self.FRight.FoldConstants(False) as TLapeTree_ExprBase
-        else
-          Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Ord(True), ResVar.VarType.BaseType), Self);
-      end;
-
-      ElseBody := TLapeTree_Operator.Create(op_Assign, Self);
-      with TLapeTree_Operator(ElseBody) do
-      begin
-        Left := TLapeTree_ResVar.Create(ResVar, Self);
-        if (Self.FOperatorType = op_OR) then
-          Right := Self.FRight.FoldConstants(False) as TLapeTree_ExprBase
-        else
-          Right := TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Ord(False), ResVar.VarType.BaseType), Self);
-      end;
-    end;
-    setRight(nil);
-  end;
-end;
-
-function TLapeTree_Operator.resType: TLapeType;
-begin
-  Result := resType(False);
 end;
 
 function TLapeTree_Operator.Evaluate: TLapeGlobalVar;
@@ -2671,7 +2588,7 @@ var
 
   function canShort(Typ: TLapeType): Boolean;
   begin
-    Result := (lcoShortCircuit in FCompilerOptions) and (Typ <> nil) and (Typ.BaseType in LapeBoolTypes);
+    Result := (Typ <> nil) and (Typ.BaseType in LapeBoolTypes);
   end;
 
 begin
@@ -2727,17 +2644,26 @@ end;
 
 function TLapeTree_Operator.Compile: TResVar;
 
-  function doIf: TResVar;
+  function doShortCircuit: TResVar;
+  var
+    Cond: TResVar;
+    Decided: Integer;
   begin
-    with TLapeTree_If(FLeft) do
-    begin
-      Result := _ResVar.New(FCompiler.getTempVar(TLapeTree_Operator(Body).resType()));
-      TLapeTree_Operator(Body).Left := TLapeTree_ResVar.Create(Result, Self);
-      TLapeTree_Operator(ElseBody).Left := TLapeTree_ResVar.Create(Result, Self);
+    Result := _ResVar.New(FCompiler.getTempVar(resType()));
+    Result.VarType.Eval(op_Assign, Result, FLeft.Compile(), DocPos);
 
-      Result := Compile();
-      Result.Writeable := False;
-    end;
+    Cond := Result;
+    if (Cond.VarType.BaseType <> ltBoolean) then
+      Cond := Cond.VarType.Eval(op_cmp_NotEqual, Cond, _ResVar.New(FCompiler.getConstInt(0, Cond.VarType.BaseType)), DocPos);
+
+    if (FOperatorType = op_OR) then
+      Decided := FCompiler.Emitter._JmpRIf(0, Cond, DocPos)
+    else
+      Decided := FCompiler.Emitter._JmpRIfNot(0, Cond, DocPos);
+
+    Result.VarType.Eval(op_Assign, Result, FRight.Compile(), DocPos);
+    FCompiler.Emitter.PatchJmp(Decided, FCompiler.Emitter.CodeLen);
+    Result.Writeable := False;
   end;
 
   function doOperatorOverload(): TResVar;
@@ -2785,14 +2711,14 @@ begin
   LeftVar := NullResVar;
 
   if (FLeft <> nil) then
-    if (resType(True) <> nil) and (FLeft is TLapeTree_If) then
-      Exit(doIf())
+    if isShortCircuit() then
+      Exit(doShortCircuit())
     else if FOverloadOp and (FOperatorType in CompoundOperators) then
       Exit(doCompoundOverload())
     else if FOverloadOp then
       Exit(doOperatorOverload())
     else
-      LeftVar := TLapeTree_ExprBase(FLeft).Compile();
+      LeftVar := FLeft.Compile();
 
   if (FOperatorType in AssignOperators) and (not LeftVar.Writeable) then
     LapeException(lpeCannotAssign, [FLeft, Self]);

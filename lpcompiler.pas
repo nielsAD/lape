@@ -1755,9 +1755,6 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizer; Directive, Argume
     if (Name = 'assertions') then
       Result := (lcoAssertions in FOptions)
     else
-    if (Name = 'booleval') then
-      Result := (lcoShortCircuit in FOptions)
-    else
     if (Name = 'extendedsyntax') then
       Result := (lcoLooseSyntax in FOptions)
     else
@@ -1930,9 +1927,6 @@ begin
     else
     if (Directive = 'c') or (Directive = 'assertions') then
       setOption(lcoAssertions)
-    else
-    if (Directive = 'b') or (Directive = 'booleval') then
-      setOption(lcoShortCircuit)
     else
     if (Directive = 'x') or (Directive = 'extendedsyntax') then
       setOption(lcoLooseSyntax)
@@ -3309,30 +3303,19 @@ var
     end;
   end;
 
-var
-  wasShortCircuit: Boolean;
 begin
   ValidEnd := ValidEnd + ParserToken_Hints;
   isConstBlock := (Tokenizer.Tok = tk_kw_Const);
 
-  wasShortCircuit := isConstBlock and (lcoShortCircuit in FOptions);
-  if wasShortCircuit then
-    FOptions := FOptions - [lcoShortCircuit];
-
   VarList := TLapeTree_VarList.Create(Self, Tokenizer.DocPos);
   try
-    try
-      Tokenizer.Next();
+    Tokenizer.Next();
+    ParseDeclaration();
+    while (not OneOnly) and (Tokenizer.Next() = tk_Identifier) do
       ParseDeclaration();
-      while (not OneOnly) and (Tokenizer.Next() = tk_Identifier) do
-        ParseDeclaration();
-    except
-      VarList.Free();
-      raise;
-    end;
-  finally
-    if wasShortCircuit then
-      FOptions := FOptions + [lcoShortCircuit];
+  except
+    VarList.Free();
+    raise;
   end;
 
   Result := VarList;

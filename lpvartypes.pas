@@ -18,7 +18,6 @@ uses
 type
   ECompilerOption = (
     lcoAssertions,                     // {$C} {$ASSERTIONS}
-    lcoShortCircuit,                   // {$B} {$BOOLEVAL}
     lcoLooseSyntax,                    // {$X} {$EXTENDEDSYNTAX}
     lcoAutoInvoke,                     // {$F} {$AUTOINVOKE}
     lcoScopedEnums,                    // {$S} {$SCOPEDENUMS}
@@ -37,7 +36,7 @@ type
 
 
 const
-  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoHints, lcoShortCircuit, lcoAutoInvoke, lcoInheritableRecords];
+  Lape_OptionsDef = [lcoArrayHelpers, lcoCOperators, lcoHints, lcoAutoInvoke, lcoInheritableRecords];
   Lape_PackRecordsDef = 8;
 
 type
