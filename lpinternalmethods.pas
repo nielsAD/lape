@@ -196,7 +196,6 @@ type
 
   TLapeTree_InternalMethod_Label = class(TLapeTree_InternalMethod)
   public
-    constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     function Compile: TResVar; override;
   end;
 
@@ -2405,16 +2404,9 @@ begin
   Result := False;
 end;
 
-constructor TLapeTree_InternalMethod_Label.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
-begin
-  inherited;
-  FSpecialParam := spForce;
-end;
-
 function TLapeTree_InternalMethod_Label.Compile: TResVar;
 var
   ResVar: TResVar;
-  Lbl: TLapeGlobalVar;
 begin
   Result := NullResVar;
   if (FParams.Count <> 1) or isEmpty(FParams[0]) then
@@ -2423,29 +2415,12 @@ begin
     LapeException(lpeJumpInTry, DocPos);
 
   ResVar := FParams[0].Compile();
-
-  if (not ResVar.HasType()) or (ResVar.VarType.BaseType <> ltPointer) or (not (ResVar.VarType is TLapeType_Pointer)) then
+  if (not ResVar.HasType()) or (not (ResVar.VarType is TLapeType_Label)) or ResVar.Readable or
+     (ResVar.VarPos.MemPos <> mpGlobal) or (not ResVar.VarPos.GlobalVar.isNull()) then
     LapeException(lpeInvalidLabel, [FParams[0]]);
 
-  if (ResVar.VarType is TLapeType_Label) then
-  begin
-    if ResVar.Readable or (ResVar.VarPos.MemPos <> mpGlobal) or (not ResVar.VarPos.GlobalVar.isNull()) then
-      LapeException(lpeInvalidLabel, [FParams[0]]);
-
-    PCodePos(ResVar.VarPos.GlobalVar.Ptr)^ := FCompiler.Emitter.CodeLen;
-    ResVar.isConstant := True;
-  end
-  else with TLapeTree_Operator.Create(op_Assign, Self) do
-  try
-    Lbl := FCompiler.getLabel(FCompiler.Emitter.CodeLen);
-    Left := TLapeTree_ResVar.Create(ResVar, Self);
-    Right := TLapeTree_GlobalVar.Create(Lbl, Self);
-
-    Compile();
-    PCodePos(Lbl.Ptr)^ := FCompiler.Emitter.CodeLen;
-  finally
-    Free();
-  end;
+  PCodePos(ResVar.VarPos.GlobalVar.Ptr)^ := FCompiler.Emitter.CodeLen;
+  ResVar.isConstant := True;
 end;
 
 constructor TLapeTree_InternalMethod_Goto.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -2465,10 +2440,11 @@ begin
     LapeException(lpeJumpInTry, DocPos);
 
   Param := FParams[0].Compile();
-  if (not Param.HasType()) or (not (Param.VarType.BaseType in [ltPointer] + LapeProcTypes)) then
+  if (not Param.HasType()) or (not (Param.VarType is TLapeType_Label)) then
     LapeException(lpeInvalidLabel, [FParams[0]]);
+  Param.VarType := FCompiler.getGlobalType('ConstPointer');
 
-  ResVar := _ResVar.New(FCompiler.getTempVar(FCompiler.getGlobalType('ConstPointer')));
+  ResVar := _ResVar.New(FCompiler.getTempVar(Param.VarType));
   ResVar := ResVar.VarType.Eval(op_Assign, ResVar, Param, DocPos);
   FCompiler.Emitter._JmpVar(VarOffset(ResVar), DocPos);
 

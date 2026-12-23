@@ -631,7 +631,6 @@ const
   BinaryOperators = [op_AND, op_OR, op_XOR];
   CompareOperators = [op_cmp_Equal, op_cmp_GreaterThan, op_cmp_GreaterThanOrEqual, op_cmp_LessThan, op_cmp_LessThanOrEqual, op_cmp_NotEqual];
 
-  LabelOperators = CompareOperators;
 
   CompoundOperators = [op_AssignPlus, op_AssignMinus, op_AssignDiv, op_AssignMul];
   AssignOperators = [op_Assign] + CompoundOperators;

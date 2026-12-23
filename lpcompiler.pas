@@ -138,8 +138,8 @@ type
     procedure ParseLabelBlock; virtual;
     function ParseVarBlock(OneOnly: Boolean = False; ValidEnd: EParserTokenSet = [tk_sym_SemiColon]): TLapeTree_VarList; virtual;
 
-    function ParseExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True; DoFold: Boolean = True): TLapeTree_ExprBase; virtual;
-    function ParseTypeExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True; DoFold: Boolean = True): TLapeTree_Base; virtual;
+    function ParseExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True): TLapeTree_ExprBase; virtual;
+    function ParseTypeExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True): TLapeTree_Base; virtual;
     function ParseStatement(FirstNext: Boolean = True; ExprEnd: EParserTokenSet = ParserToken_ExpressionEnd): TLapeTree_Base; virtual;
     function ParseStatementList: TLapeTree_StatementList; virtual;
 
@@ -1245,11 +1245,6 @@ begin
   addBaseDefine('Sesquipedalian');
 
   addBaseDefine('Lape_CaseInsensitive');
-  {$IFDEF Lape_PascalLabels}
-  addBaseDefine('Lape_PascalLabels');
-  {$ELSE}
-  addBaseDefine('Lape_LapeLabels');
-  {$ENDIF}
   {$IFDEF Lape_Unicode}
   addBaseDefine('Lape_Unicode');
   {$ELSE}
@@ -2048,10 +2043,7 @@ begin
           tk_kw_Function, tk_kw_Procedure, tk_kw_Operator, tk_kw_Property:
             addDelayedNode(ParseMethod());
           tk_kw_Type: ParseTypeBlock();
-
-          {$IFDEF Lape_PascalLabels}
           tk_kw_Label: ParseLabelBlock();
-          {$ENDIF}
 
           else if (lcoLooseSyntax in FOptions) and (not StopAfterBeginEnd) and (not (Tokenizer.Tok in ParserToken_BlockEnd)) then
             Statement := ParseStatement(False)
@@ -2162,7 +2154,7 @@ var
         if (MethodDef = mdProperty) then
           LapeException(lpeDefaultParamInProperties, Tokenizer.DocPos);
 
-        Default := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose], True, False)).setExpectedType(Param.VarType) as TLapeTree_ExprBase;
+        Default := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose])).setExpectedType(Param.VarType) as TLapeTree_ExprBase;
         try
           Param.Default := Default.Evaluate();
           if (not (ParType in Lape_ValParams)) and ((Param.Default = nil) or (not Param.Default.Writeable)) then
@@ -2773,7 +2765,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScop
 
         if Tokenizer.Expect([tk_sym_SemiColon, tk_sym_Equals], False, False) = tk_sym_Equals then
         begin
-          Expression := EnsureExpression(ParseExpression([tk_sym_SemiColon], True, False)).setExpectedType(FieldType) as TLapeTree_ExprBase;
+          Expression := EnsureExpression(ParseExpression([tk_sym_SemiColon])).setExpectedType(FieldType) as TLapeTree_ExprBase;
           if (Expression <> nil) and (not Expression.isConstant()) then
             LapeException(lpeConstantExpected, Expression.DocPos);
 
@@ -2959,7 +2951,7 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScop
       Tokenizer.Expect([tk_sym_Comma, tk_sym_ParenthesisClose, tk_sym_Equals], True, False);
       if (Tokenizer.Tok = tk_cmp_Equal) then
       try
-        Member := ParseExpression([tk_sym_Comma, tk_sym_ParenthesisClose], True, False);
+        Member := ParseExpression([tk_sym_Comma, tk_sym_ParenthesisClose]);
         try
           if (Member <> nil) then
             Default := Member.Evaluate()
@@ -3079,8 +3071,6 @@ function TLapeCompiler.ParseType(TypeForwards: TLapeTypeForwards; addToOuterScop
           else
             LapeException(lpeOutOfTypeRange, Tokenizer.DocPos);
         end
-      else if (TypeExpr <> nil) and (TypeExpr is TLapeTree_InternalMethod_Label) then
-        Result := getGlobalType('!label')
       else if (TypeExpr <> nil) and (TypeExpr is TLapeTree_VarType) and (TLapeTree_VarType(TypeExpr).VarType <> nil) then
         Result := TLapeTree_VarType(TypeExpr).VarType
       else
@@ -3199,7 +3189,7 @@ var
   // `x = value` (must be) evaluated now.
   function ParseDefaultValue(VarType: TLapeType): TLapeGlobalVar;
   begin
-    with EnsureExpression(ParseExpression(ValidEnd, True, False)).setExpectedType(VarType) as TLapeTree_ExprBase do
+    with EnsureExpression(ParseExpression(ValidEnd)).setExpectedType(VarType) as TLapeTree_ExprBase do
     try
       if (not isConstant()) then
         LapeException(lpeConstantExpected, DocPos);
@@ -3348,365 +3338,95 @@ begin
   Result := VarList;
 end;
 
-function TLapeCompiler.ParseExpression(ReturnOn: EParserTokenSet; FirstNext: Boolean; DoFold: Boolean): TLapeTree_ExprBase;
+function TLapeCompiler.ParseExpression(ReturnOn: EParserTokenSet; FirstNext: Boolean): TLapeTree_ExprBase;
 const
-  ParenthesisOpen = Pointer(-1);
+  OperandTokens = [tk_Identifier, tk_typ_Float, tk_typ_Integer, tk_typ_Integer_Hex, tk_typ_Integer_Bin,
+                   tk_typ_String, tk_typ_HereString, tk_typ_Char, tk_kw_Type];
+  NoLimit = High(Byte);
 var
-  VarStack: TLapeTree_NodeStack;
-  OpStack: TLapeTree_OpStack;
-  Precedence: Byte;
-  _LastNode: (_None, _Var, _Op);
-  DoNext: Boolean;
+  // ReturnOn only ends the expression outside of parentheses
+  Depth: Integer;
 
-  procedure PopOpNode;
-  var
-    OpNode: TLapeTree_Operator;
-    DocPos: TDocPos;
+  function Ends: Boolean;
   begin
-    OpNode := OpStack.Pop();
-    try
-      with OpNode do
-      begin
-        if (not (OperatorType in UnaryOperators)) then
-          Right := VarStack.Pop();
-        Left := VarStack.Pop();
-      end;
-      VarStack.Push(OpNode);
-    except
-      DocPos := OpNode.DocPos;
-      OpNode.Free();
-      LapeException(lpeInvalidEvaluation, DocPos);
-    end;
+    Result := (Depth = 0) and (Tokenizer.Tok in ReturnOn);
   end;
 
-  procedure PopOpStack(op: EOperator = op_Unknown);
-  var
-    Associative: ShortInt;
+  function SkipAddr(Node: TLapeTree_ExprBase): TLapeTree_ExprBase;
   begin
-    if (OpStack.Cur >= 0) and (op <> op_Unknown) then
+    Result := Node;
+    if (Node is TLapeTree_Operator) and (TLapeTree_Operator(Node).OperatorType = op_Addr) and
+       IsMethod(TLapeTree_Operator(Node).Left.resType()) then
     begin
-      case OperatorAssociative[op] of
-        assocLeft: Associative := 0;
-        assocRight: Associative := 1;
-        assocNone: LapeException(lpeImpossible, Tokenizer.DocPos);
-      end;
-      Precedence := OperatorPrecedence[op];
-
-      while (OpStack.Cur >= 0) and (OpStack.Top <> TLapeTree_Operator(ParenthesisOpen)) do
-        if (Precedence >= OperatorPrecedence[OpStack.Top.OperatorType] + Associative) then
-          PopOpNode()
-        else
-          Break;
+      Result := TLapeTree_Operator(Node).Left;
+      Result.Parent := nil;
+      Node.Free();
     end;
   end;
 
-  function PushVarStack(Item: TLapeTree_ExprBase): Integer;
-  begin
-    try
-      if (_LastNode = _Var) then
-        LapeException(lpeOperatorExpected, Tokenizer.DocPos)
-      else
-        _LastNode := _Var;
-      Result := VarStack.Push(Item);
-    except
-      Item.Free();
-      raise;
-    end;
-  end;
-
-  function PushOpStack(Item: TLapeTree_Operator): Integer;
-  begin
-    try
-      if (Item = TLapeTree_Operator(ParenthesisOpen)) or (Item.OperatorType in AssignOperators) then
-        _LastNode := _None
-      else if (_LastNode <> _Var) and (not (Item.OperatorType in UnaryOperators)) then
-        LapeException(lpeExpressionExpected, Tokenizer.DocPos)
-      else if (Item.OperatorType = op_Deref) then
-        _LastNode := _Var
-      else
-        _LastNode := _Op;
-      Result := OpStack.Push(Item);
-    except
-      if (Item <> TLapeTree_Operator(ParenthesisOpen)) then
-        Item.Free();
-      raise;
-    end;
-  end;
-
-  function getString: lpString;
-  begin
-    Result := Tokenizer.TokString;
-    if (Length(Result) > 1) then
-    begin
-      Delete(Result, 1, 1);
-      Delete(Result, Length(Result), 1);
-    end;
-  end;
-
-  procedure ParseAndPushString(ForceString: Boolean = False);
+  function AsValue(Node: TLapeTree_ExprBase): TLapeTree_ExprBase;
   var
-    Str: lpString;
-    DocPos: TDocPos;
+    Prop: TLapeTree_InvokeProperty;
   begin
-    DocPos := Tokenizer.DocPos;
-    case Tokenizer.Tok of
-      tk_typ_String, tk_typ_HereString: Str := getString();
-      tk_typ_Char: Str := lpString(Tokenizer.TokChar);
-      else
-        LapeException(lpeImpossible);
-    end;
-    if (_LastNode = _Var) then
-      LapeException(lpeOperatorExpected, Tokenizer.DocPos);
-
-    while (Tokenizer.Next() in [tk_typ_String, tk_typ_HereString, tk_typ_Char]) do
-    begin
-      case Tokenizer.Tok of
-        tk_typ_String:
-          if (Tokenizer.LastTok = tk_typ_String) then
-            Str := Str + #39 + getString()
-          else
-            Str := Str + getString();
-        tk_typ_HereString:
-          if (Tokenizer.LastTok = tk_typ_HereString) then
-            Str := Str + #34 + getString()
-          else
-            Str := Str + getString();
-        tk_typ_Char:
-          Str := Str + lpString(Tokenizer.TokChar);
-        else
-          LapeException(lpeImpossible);
-      end;
-      ForceString := True;
-    end;
-    DoNext := False;
-
-    if (Length(Str) = 1) and (not ForceString) then
-      PushVarStack(TLapeTree_Char.Create(WideChar(Ord(Str[1])), Self, DocPos))
-    else
-      PushVarStack(TLapeTree_String.Create(Str, Self, DocPos));
-  end;
-
-  procedure ParseAndPushArray;
-  var
-    OpenArr: TLapeTree_OpenArray;
-  begin
-    OpenArr := TLapeTree_OpenArray.Create(Self, Tokenizer.DocPos);
-    try
-      if (Tokenizer.Next() <> tk_sym_BracketClose) then
-      begin
-        OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma], False)));
-        while True do
-          case Tokenizer.Tok of
-            tk_sym_BracketClose: Break;
-            tk_sym_Comma: OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma])));
-            else Tokenizer.Expect(tk_sym_BracketClose, False, False);
-          end;
-      end;
-    except
-      OpenArr.Free();
-      raise;
-    end;
-    PushVarStack(OpenArr);
-  end;
-
-  procedure ParseOperator(op: EOperator = op_Unknown);
-  begin
-    if (op = op_Unknown) and (_LastNode = _Var) then
-      if (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
-      begin
-        PushOpStack(TLapeTree_Operator(ParenthesisOpen));
-        Exit;
-      end;
-    if (op = op_Unknown) then
-      op := ParserTokenToOperator(Tokenizer.Tok);
-
-    if (op = op_Index) and (_LastNode <> _Var) then
-    begin
-      ParseAndPushArray();
+    Result := Node;
+    if (Node is TLapeTree_Invoke) then
       Exit;
-    end;
+    Node.Parent := nil; // Folding frees a node without telling its parent
 
-    //Unary minus and double negation
-    if (op in [op_Minus, op_Plus]) then
-      if (_LastNode = _None) or
-           ((Tokenizer.LastTok in ParserToken_Operators) and
-           (not (ParserTokenToOperator(Tokenizer.LastTok) in UnaryOperators)) and
-           (OperatorPrecedence[ParserTokenToOperator(Tokenizer.LastTok)] <> OperatorPrecedence[op]))
-      then
-        if (op = op_Minus) then
-          op := op_UnaryMinus
-        else
-          Exit
-      else if (op = op_Minus) and (Tokenizer.LastTok in [tk_op_Plus, tk_op_Minus]) then
-      begin
-        case opStack.Top.OperatorType of
-          op_Plus: opStack.Top.OperatorType := op_Minus;
-          op_Minus: opStack.Top.OperatorType := op_Plus;
-          op_UnaryPlus: opStack.Top.OperatorType := op_UnaryMinus;
-          op_UnaryMinus: opStack.Top.OperatorType := op_UnaryPlus;
-        end;
-        Exit;
-      end;
-
-    if (op = op_UnaryPlus) then
+    Result := SkipAddr(Node);
+    if (Result <> Node) then
       Exit;
 
-    if (_LastNode <> _Var) and (not (op in UnaryOperators)) then
-      LapeException(lpeExpressionExpected, Tokenizer.DocPos);
-
-    PopOpStack(op);
-    PushOpStack(TLapeTree_Operator.Create(op, Self, Tokenizer.DocPos));
-
-    if (op = op_Dot) then
+    Result := Node.FoldConstants() as TLapeTree_ExprBase;
+    if IsProperty(Result.resType()) then
     begin
-      if (Tokenizer.Next() <> tk_Identifier) then
-        LapeExceptionFmt(lpeExpected, [LapeTokenToString(tk_Identifier)], Tokenizer.DocPos);
-      PushVarStack(TLapeTree_Field.Create(Tokenizer.TokString, Self, Tokenizer.DocPos));
+      Prop := TLapeTree_InvokeProperty.Create(Result, Result);
+      Prop.PropertyType := ptRead;
+      Result := Prop;
     end
-    else if (op = op_Index) then
-    begin
-      PushVarStack(ParseExpression());
-      if (Tokenizer.Tok = tk_sym_Comma) then
-        ParseOperator(op_Index)
-      else
-        Tokenizer.Expect(tk_sym_BracketClose, False, False);
-    end;
+    else if (lcoAutoInvoke in Result.CompilerOptions) and IsMethod(Result.resType()) and
+            (not ((Result is TLapeTree_Operator) and (TLapeTree_Operator(Result).OperatorType in AssignOperators))) then
+      Result := TLapeTree_Invoke.Create(Result, Result);
   end;
 
-  function ResolveMethods(Node: TLapeTree_Base; SkipTop: Boolean): TLapeTree_Base;
+  function ResolveAssign(Node: TLapeTree_Operator): TLapeTree_ExprBase;
+  var
+    Prop: TLapeTree_InvokeProperty;
+  begin
+    Result := Node;
+    Node.Left := SkipAddr(Node.Left);
 
-    function Resolve(Node: TLapeTree_Base; Top, Recurse: Boolean; out HasChanged: Boolean): TLapeTree_Base;
-
-      function ResolveProperty(Node: TLapeTree_ExprBase): TLapeTree_ExprBase;
-      var
-        Changed: Boolean;
-      begin
-        if IsProperty(Node.resType()) then
-        begin
-          Result := TLapeTree_InvokeProperty.Create(Node, Node);
-          TLapeTree_InvokeProperty(Result).PropertyType := ptRead;
-        end else
-        begin
-          Result := TLapeTree_InvokeProperty.Create(TLapeTree_Operator(Node).Left, Node);
-          TLapeTree_InvokeProperty(Result).addParam(Resolve(TLapeTree_Operator(Node).Right, not (TLapeTree_Operator(Node).Right.resType() is TLapeType_Method), True, Changed) as TLapeTree_ExprBase);
-          TLapeTree_InvokeProperty(Result).PropertyType := ptWrite;
-          TLapeTree_InvokeProperty(Result).AssignOp := TLapeTree_Operator(Node).OperatorType;
-
-          Node.Free();
-        end;
-      end;
-
-      function ResolveMethod(Node: TLapeTree_ExprBase): TLapeTree_ExprBase;
-      var
-        Op: EOperator;
-      begin
-        Node := Node.FoldConstants() as TLapeTree_ExprBase;
-
-        if (Node is TLapeTree_Operator) then
-          Op := TLapeTree_Operator(Node).OperatorType
-        else
-          Op := op_Unknown;
-
-        if IsProperty(Node.resType) or ((Op in AssignOperators) and IsProperty(TLapeTree_Operator(Node).Left.resType())) then
-          Result := ResolveProperty(Node)
-        else if (lcoAutoInvoke in Node.CompilerOptions) and (not (Op in AssignOperators)) and IsMethod(Node.resType()) then
-          Result := TLapeTree_Invoke.Create(Node, Node)
-        else if (Op = op_Addr) and IsMethod(TLapeTree_Operator(Node).Left.resType()) then
-        begin
-          Result := TLapeTree_Operator(Node).Left;
-          Result.Parent := nil;
-          Node.Free();
-        end else
-          Result := Node;
-      end;
-
-    var
-      LeftChanged, RightChanged: Boolean;
+    if IsProperty(Node.Left.resType()) then
     begin
-      Result := Node;
-      HasChanged := False;
-
-      if TLapeTree_Base.isEmpty(Node) or (not (Node is TLapeTree_ExprBase)) or (Node is TLapeTree_Invoke) then
-        Exit;
-
-      if Top then
-        Result := ResolveMethod(TLapeTree_ExprBase(Node))
+      Prop := TLapeTree_InvokeProperty.Create(Node.Left, Node);
+      Prop.PropertyType := ptWrite;
+      Prop.AssignOp := Node.OperatorType;
+      if (Node.Right.resType() is TLapeType_Method) then
+        Prop.addParam(Node.Right)
       else
-        Result := Node;
+        Prop.addParam(AsValue(Node.Right));
+      Node.Free();
+      Result := Prop;
+    end else
+      Node.Right := AsValue(Node.Right);
+  end;
 
-      if (Result <> Node) then
-        HasChanged := Recurse
-      else if (Node is TLapeTree_Operator) then
-        with TLapeTree_Operator(Node) do
-        begin
-          if (not (OperatorType in AssignOperators)) or (not IsMethod(Left.resType())) then
-            Left := TLapeTree_ExprBase(Resolve(Left, True, not (OperatorType in [op_Addr, op_Assign]), LeftChanged))
+  procedure ParseArgs(Method: TLapeTree_Invoke; Close: EParserToken = tk_sym_ParenthesisClose);
+  begin
+    if (Tokenizer.Next() <> Close) then
+      while True do
+      begin
+        Method.addParam(EnsureExpression(ParseExpression([Close, tk_sym_Comma], False)));
+        if (Tokenizer.Tok = Close) then
+          Break
+        else if (Tokenizer.Tok <> tk_sym_Comma) then
+          if (Close = tk_sym_BracketClose) then
+            LapeException(lpeClosingBracketExpected, Tokenizer.DocPos)
           else
-            LeftChanged := False;
-          Right := TLapeTree_ExprBase(Resolve(Right, True, True, RightChanged));
-
-          HasChanged := LeftChanged or RightChanged;
-          if HasChanged and Recurse then
-            Result := ResolveMethod(TLapeTree_ExprBase(Node));
-        end;
-    end;
-
-  var
-    HasChanged: Boolean;
-  begin
-    Result := Resolve(Node, not SkipTop, not SkipTop, HasChanged);
-  end;
-
-  // return false = need parseOperator
-  function ParseIndex: Boolean;
-  var
-    Expr: TLapeTree_ExprBase;
-    IndexableProp: Boolean;
-    PropInvoke: TLapeTree_InvokeProperty;
-  begin
-    Result := False;
-
-    if (_LastNode = _Var) then
-    begin
-      PopOpStack(op_Index);
-
-      VarStack.Top := TLapeTree_ExprBase(VarStack.Top.FoldConstants());
-      Expr := ResolveMethods(VarStack.Top, True) as TLapeTree_ExprBase;
-      if IsProperty(Expr.resType(), IndexableProp) then
-      begin
-        PropInvoke := TLapeTree_InvokeProperty.Create(Expr, Self, Tokenizer.DocPos);
-        
-        VarStack.Pop();
-        VarStack.Push(PropInvoke);
-
-        if IndexableProp then
-        begin
-          if (Tokenizer.Next() <> tk_sym_BracketClose) then
-          begin
-            PropInvoke.addParam(EnsureExpression(ParseExpression([tk_sym_BracketClose, tk_sym_Comma], False)));
-            while True do
-              case Tokenizer.Tok of
-                tk_sym_BracketClose: Break;
-                tk_sym_Comma:        PropInvoke.addParam(EnsureExpression(ParseExpression([tk_sym_BracketClose, tk_sym_Comma])));
-              else
-                LapeException(lpeClosingBracketExpected, Tokenizer.DocPos);
-              end;
-
-            if (ParserTokenToOperator(Tokenizer.Next()) in AssignOperators) then
-            begin
-              PropInvoke.PropertyType := ptWrite;
-              PropInvoke.AssignOp := ParserTokenToOperator(Tokenizer.Tok);
-              PropInvoke.addParam(EnsureExpression(ParseExpression(ParserToken_ExpressionEnd, True)));
-            end else
-              PropInvoke.PropertyType := ptRead;
-            DoNext := False;
-          end else
-            LapeException(lpeExpectedIndexValue, Tokenizer.DocPos);
-
-          Result := True;
-        end;
+            LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
+        Tokenizer.Next();
       end;
-    end;
+    Tokenizer.Next();
   end;
 
   procedure ParseSpecialParam(Method: TLapeTree_InternalMethod);
@@ -3723,243 +3443,328 @@ var
       spTypeThenParams:
         begin
           Method.addParam(EnsureExpression(getExpression(Tokenizer.TokString, Tokenizer.DocPos)));
-          if Tokenizer.Expect([tk_sym_ParenthesisOpen, tk_sym_SemiColon]) = tk_sym_ParenthesisOpen then
-          begin
-            if (Tokenizer.Next() <> tk_sym_ParenthesisClose) then
-            begin
-              Method.AddParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True)));
-              while True do
-                case Tokenizer.Tok of
-                  tk_sym_ParenthesisClose: Break;
-                  tk_sym_Comma: Method.addParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], True, True)));
-                  else
-                    LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
-                end;
-            end;
-            Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
-          end;
+          if (Tokenizer.Expect([tk_sym_ParenthesisOpen, tk_sym_SemiColon]) = tk_sym_ParenthesisOpen) then
+            ParseArgs(Method);
         end;
 
       spType:
         begin
           Tokenizer.Expect(tk_cmp_LessThan, False, False);
-          Method.AddParam(EnsureExpression(ParseExpression([tk_cmp_GreaterThan, tk_sym_Comma], True, True)));
-          while True do
-            case Tokenizer.Tok of
-              tk_cmp_GreaterThan: Break;
-              tk_sym_Comma:
-                Method.AddParam(EnsureExpression(ParseExpression([tk_cmp_GreaterThan, tk_sym_Comma], True, True)));
-              else
-                LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
-            end;
-          Tokenizer.Expect(tk_cmp_GreaterThan, False, True);
+          ParseArgs(Method, tk_cmp_GreaterThan);
         end;
     end;
   end;
 
-var
-  IntValue: UInt64;
-  Cast: TLapeTree_Cast;
-  InExpr: Integer;
-  Expr: TLapeTree_ExprBase;
-  Method: TLapeTree_Invoke;
-  Pos: TDocPos;
-begin
-  Result := nil;
-  Method := nil;
-  VarStack := TLapeTree_NodeStack.Create(8);
-  OpStack := TLapeTree_OpStack.Create(16);
-  _LastNode := _None;
-  InExpr := 0;
-  DoNext := FirstNext;
-
-  try
-    while True do
+  procedure ParseIndex(var Left: TLapeTree_ExprBase);
+  var
+    IndexableProp: Boolean;
+    PropInvoke: TLapeTree_InvokeProperty;
+    Node: TLapeTree_Operator;
+  begin
+    if IsProperty(Left.resType(), IndexableProp) then
     begin
-      if ((DoNext and (Tokenizer.Next() in ReturnOn)) or ((not DoNext) and (Tokenizer.Tok in ReturnOn))) and (InExpr <= 0) then
-        Break;
-      DoNext := True;
+      PropInvoke := TLapeTree_InvokeProperty.Create(Left, Self, Tokenizer.DocPos);
+      Left := PropInvoke;
+      if IndexableProp then
+      begin
+        ParseArgs(PropInvoke, tk_sym_BracketClose);
+        if (PropInvoke.Params.Count = 0) then
+          LapeException(lpeExpectedIndexValue, PropInvoke.DocPos);
 
+        if (ParserTokenToOperator(Tokenizer.Tok) in AssignOperators) then
+        begin
+          PropInvoke.PropertyType := ptWrite;
+          PropInvoke.AssignOp := ParserTokenToOperator(Tokenizer.Tok);
+          PropInvoke.addParam(EnsureExpression(ParseExpression(ParserToken_ExpressionEnd, True)));
+        end else
+          PropInvoke.PropertyType := ptRead;
+        Exit;
+      end;
+    end;
+
+    // Indexing overloads picks one
+    if (not (Left.resType() is TLapeType_OverloadedMethod)) then
+      Left := AsValue(Left);
+    repeat
+      Node := TLapeTree_Operator.Create(op_Index, Self, Tokenizer.DocPos);
+      Node.Left := Left;
+      Left := Node;
+      Node.Right := ParseExpression();
+    until (Tokenizer.Tok <> tk_sym_Comma);
+    Tokenizer.Expect(tk_sym_BracketClose, False, True);
+  end;
+
+  function ParseString: TLapeTree_ExprBase;
+  var
+    Str, Part: lpString;
+    Count: Integer;
+    Pos: TDocPos;
+  begin
+    Pos := Tokenizer.DocPos;
+    Str := '';
+    Count := 0;
+    repeat
+      if (Tokenizer.Tok = tk_typ_Char) then
+        Part := lpString(Tokenizer.TokChar)
+      else
+        Part := Copy(Tokenizer.TokString, 2, Length(Tokenizer.TokString) - 2);
+
+      if (Count > 0) and (Tokenizer.Tok <> tk_typ_Char) and (Tokenizer.Tok = Tokenizer.LastTok) then
+        Str := Str + Tokenizer.TokString[1] + Part
+      else
+        Str := Str + Part;
+      Inc(Count);
+    until (not (Tokenizer.Next() in [tk_typ_String, tk_typ_HereString, tk_typ_Char]));
+
+    if (Count = 1) and (Length(Str) = 1) then
+      Result := TLapeTree_Char.Create(WideChar(Ord(Str[1])), Self, Pos)
+    else
+      Result := TLapeTree_String.Create(Str, Self, Pos);
+  end;
+
+  function ParsePrimary: TLapeTree_ExprBase;
+  var
+    Pos: TDocPos;
+    FloatValue: lpFloat;
+    IntValue: UInt64;
+    OpenArr: TLapeTree_OpenArray;
+    Cast: TLapeTree_Cast;
+  begin
+    Result := nil;
+    Pos := Tokenizer.DocPos;
+    case Tokenizer.Tok of
+      tk_typ_Float:
+        begin
+          FloatValue := Tokenizer.TokFloat;
+          Tokenizer.Next();
+          Result := TLapeTree_Float.Create(FloatValue, Self, Pos);
+        end;
+
+      tk_typ_Integer, tk_typ_Integer_Hex, tk_typ_Integer_Bin:
+        begin
+          IntValue := Tokenizer.TokUInt64;
+          Tokenizer.Next();
+          if (IntValue > UInt64(High(Int64))) then
+            Result := TLapeTree_Integer.Create(Int64(IntValue), ltUInt64, Self, Pos)
+          else
+            Result := TLapeTree_Integer.Create(Int64(IntValue), ltNativeInt, Self, Pos);
+        end;
+
+      tk_typ_String, tk_typ_HereString, tk_typ_Char:
+        Result := ParseString();
+
+      tk_kw_Type:
+        Result := TLapeTree_VarType.Create(ParseType(nil), Self, Pos);
+
+      tk_op_Index:
+        begin
+          OpenArr := TLapeTree_OpenArray.Create(Self, Pos);
+          Result := OpenArr;
+          try
+            if (Tokenizer.Next() <> tk_sym_BracketClose) then
+            begin
+              OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma], False)));
+              while True do
+                case Tokenizer.Tok of
+                  tk_sym_BracketClose: Break;
+                  tk_sym_Comma: OpenArr.addValue(EnsureTypeExpression(ParseTypeExpression([tk_sym_BracketClose, tk_sym_Comma])));
+                  else Tokenizer.Expect(tk_sym_BracketClose, False, False);
+                end;
+            end;
+            Tokenizer.Next();
+          except
+            Result.Free();
+            raise;
+          end;
+        end;
+
+      tk_Identifier:
+        begin
+          Result := getExpression(Tokenizer.TokString, Pos);
+          if (Result = nil) then
+            LapeExceptionFmt(lpeUnknownDeclaration, [Tokenizer.TokString], Pos);
+
+          try
+            Tokenizer.Next();
+            if (Result is TLapeTree_VarType) and (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
+            begin
+              Tokenizer.Next();
+              Cast := TLapeTree_Cast.Create(Self, Tokenizer.DocPos);
+              Cast.CastTo := Result;
+              Result := Cast;
+              Cast.Param := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False));
+              Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
+            end
+            else if (Result is TLapeTree_Invoke) and (Tokenizer.Tok = tk_sym_ParenthesisOpen) then
+              ParseArgs(TLapeTree_Invoke(Result))
+            else if (Result is TLapeTree_InternalMethod) and (TLapeTree_InternalMethod(Result).SpecialParam <> spNo) then
+              ParseSpecialParam(TLapeTree_InternalMethod(Result));
+          except
+            Result.Free();
+            raise;
+          end;
+        end;
+
+      else
+        if (Tokenizer.Tok in ParserToken_Operators) then
+          LapeException(lpeExpressionExpected, Pos);
+    end;
+  end;
+
+  // An operand and the operators after it that bind tighter than Limit, the precedence of the operator whose operand
+  // this is. An operator of the same precedence binds here only if it's right associative.
+  function ParseExpr(Limit: Integer): TLapeTree_ExprBase;
+  var
+    Op: EOperator;
+    Node: TLapeTree_Operator;
+    Expr: TLapeTree_ExprBase;
+    Pos: TDocPos;
+  begin
+    Result := nil;
+    if Ends() then
+      Exit;
+
+    Pos := Tokenizer.DocPos;
+    try
       case Tokenizer.Tok of
-        // The tokenizer decodes and checks the number, raising an error if it's invalid
-        tk_typ_Float:
-          PushVarStack(TLapeTree_Float.Create(Tokenizer.TokFloat, Self, Tokenizer.DocPos));
-
-        tk_typ_Integer, tk_typ_Integer_Hex, tk_typ_Integer_Bin:
+        tk_op_Minus, tk_op_Plus, tk_op_NOT, tk_op_Addr:
           begin
-            IntValue := Tokenizer.TokUInt64;
-            if (IntValue > UInt64(High(Int64))) then
-              PushVarStack(TLapeTree_Integer.Create(Int64(IntValue), ltUInt64, Self, Tokenizer.DocPos))
-            else
-              PushVarStack(TLapeTree_Integer.Create(Int64(IntValue), ltNativeInt, Self, Tokenizer.DocPos));
-          end;
+            case Tokenizer.Tok of
+              tk_op_Minus: Op := op_UnaryMinus;
+              tk_op_Plus:  Op := op_UnaryPlus;
+              else         Op := ParserTokenToOperator(Tokenizer.Tok);
+            end;
+            Tokenizer.Next();
+            Result := ParseExpr(OperatorPrecedence[Op]);
+            if (Result = nil) then
+              LapeException(lpeInvalidEvaluation, Pos);
 
-        tk_typ_String, tk_typ_HereString, tk_typ_Char:
-          ParseAndPushString();
-
-        tk_kw_Type:
-          begin
-            Pos := Tokenizer.DocPos;
-            PushVarStack(TLapeTree_VarType.Create(ParseType(nil), Self, Pos));
-            DoNext := False;
-          end;
-
-        tk_Identifier:
-          begin
-            Expr := getExpression(Tokenizer.TokString, Tokenizer.DocPos);
-            if (Expr = nil) then
-              LapeExceptionFmt(lpeUnknownDeclaration, [Tokenizer.TokString], Tokenizer.DocPos);
-
-            if (Expr is TLapeTree_VarType) then
+            if (Op <> op_UnaryPlus) then
             begin
-              DoNext := False;
-              // cast
-              if (Tokenizer.Next() = tk_sym_ParenthesisOpen) then
-              begin
-                _LastNode := _Var;
-                Tokenizer.Next();
-                Cast := TLapeTree_Cast.Create(Self, Tokenizer.DocPos);
-                Cast.CastTo := Expr;
-                Cast.Param := EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True));
-                VarStack.Push(Cast);
-                Tokenizer.Expect(tk_sym_ParenthesisClose, False, True);
-              end
-              else
-                PushVarStack(Expr);
-            end
-            // method
-            else if (Expr is TLapeTree_Invoke) then
-            begin
-              Method := Expr as TLapeTree_Invoke;
-              DoNext := False;
-              if (Tokenizer.Next() = tk_sym_ParenthesisOpen) then
-                _LastNode := _Var
-              else
-              begin
-                if (Method is TLapeTree_InternalMethod) and (TLapeTree_InternalMethod(Method).SpecialParam <> spNo) then
-                  ParseSpecialParam(Method as TLapeTree_InternalMethod);
-                VarStack.Push(Method);
-                Method := nil;
-              end;
-            end
-            else
-              PushVarStack(Expr);
+              if (Op <> op_Addr) then
+                Result := AsValue(Result);
+              Node := TLapeTree_Operator.Create(Op, Self, Pos);
+              Node.Left := Result;
+              Result := Node;
+            end;
           end;
 
         tk_sym_ParenthesisOpen:
           begin
-            if (_LastNode = _Var) then
-            begin
-              PopOpStack(op_Invoke);
-
-              if (Method = nil) then
-              begin
-                if IsProperty(VarStack.Top.resType()) then
-                  LapeException(lpeCannotInvokeProperty, Tokenizer.DocPos);
-
-                Expr := ResolveMethods(VarStack.Top.FoldConstants(), True) as TLapeTree_ExprBase;
-                if (Expr <> VarStack.Pop()) and (Expr is TLapeTree_InternalMethod) then
-                  Method := TLapeTree_Invoke(Expr)
-                else
-                  Method := TLapeTree_Invoke.Create(Expr, Self, Tokenizer.DocPos);
-              end;
-
-              if (Tokenizer.Next() <> tk_sym_ParenthesisClose) then
-              begin
-                Method.addParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], False, True)));
-                while True do
-                  case Tokenizer.Tok of
-                    tk_sym_ParenthesisClose: Break;
-                    tk_sym_Comma: Method.addParam(EnsureExpression(ParseExpression([tk_sym_ParenthesisClose, tk_sym_Comma], True, True)));
-                    else
-                      LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
-                  end;
-              end;
-              VarStack.Push(Method);
-              Method := nil;
-            end
-            else
-            begin
-              PushOpStack(TLapeTree_Operator(ParenthesisOpen));
-              Inc(InExpr);
-            end;
-          end;
-
-        tk_sym_ParenthesisClose:
-          begin
-            while (OpStack.Cur >= 0) and (OpStack.Top <> TLapeTree_Operator(ParenthesisOpen)) do
-              PopOpNode();
-            if (OpStack.Cur < 0) or (OpStack.Pop() <> TLapeTree_Operator(ParenthesisOpen)) then
-              LapeException(lpeLostClosingParenthesis, Tokenizer.DocPos);
-            Dec(InExpr);
-          end;
-
-        tk_sym_BracketOpen:
-          if (not ParseIndex()) then
-            ParseOperator();
-
-        {$IFDEF Lape_PascalLabels}
-        tk_sym_Colon:
-          begin
-            PopOpStack(op_Label);
-            if (VarStack.Count <> 1) then
-              LapeException(lpeInvalidLabel, Tokenizer.DocPos);
-            if (Method <> nil) then
-              LapeException(lpeCannotEvalConstProc, Tokenizer.DocPos);
-
-            Method := TLapeTree_InternalMethod_Label.Create(Self, Tokenizer.DocPos);
-            Method.addParam(VarStack.Pop());
-
-            VarStack.Push(Method);
-            Method := nil;
-
             Tokenizer.Next();
-            Break;
+            Inc(Depth);
+            try
+              Result := ParseExpr(NoLimit);
+            finally
+              Dec(Depth);
+            end;
+            if (Tokenizer.Tok <> tk_sym_ParenthesisClose) then
+              LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
+            Tokenizer.Next();
           end;
-        {$ENDIF}
 
         else
-          if Tokenizer.Tok in [ParserToken_FirstOperator..ParserToken_LastOperator] then
-            ParseOperator()
-          else
-            Break;
+          Result := ParsePrimary();
       end;
+      if (Result = nil) then
+        Exit;
+
+      while (not Ends()) do
+        case Tokenizer.Tok of
+          tk_sym_ParenthesisOpen:
+            begin
+              if IsProperty(Result.resType()) then
+                LapeException(lpeCannotInvokeProperty, Tokenizer.DocPos);
+
+              Expr := Result.FoldConstants() as TLapeTree_ExprBase;
+              if (Expr <> Result) and (Expr is TLapeTree_InternalMethod) then
+                Result := Expr
+              else
+                Result := TLapeTree_Invoke.Create(Expr, Self, Tokenizer.DocPos);
+              ParseArgs(TLapeTree_Invoke(Result));
+            end;
+
+          tk_op_Index:
+            ParseIndex(Result);
+
+          tk_op_Dot, tk_op_Deref:
+            begin
+              Result := AsValue(Result);
+              Node := TLapeTree_Operator.Create(ParserTokenToOperator(Tokenizer.Tok), Self, Tokenizer.DocPos);
+              Node.Left := Result;
+              Result := Node;
+
+              if (Node.OperatorType = op_Dot) then
+              begin
+                if (Tokenizer.Next() <> tk_Identifier) then
+                  LapeExceptionFmt(lpeExpected, [LapeTokenToString(tk_Identifier)], Tokenizer.DocPos);
+                Node.Right := TLapeTree_Field.Create(Tokenizer.TokString, Self, Tokenizer.DocPos);
+              end;
+              Tokenizer.Next();
+            end;
+
+          else
+            if (Tokenizer.Tok in OperandTokens) then
+              LapeException(lpeOperatorExpected, Tokenizer.DocPos);
+
+            Op := ParserTokenToOperator(Tokenizer.Tok);
+            if (Op = op_Unknown) or (Op in UnaryOperators) or
+               (OperatorPrecedence[Op] >= Limit + Ord(OperatorAssociative[Op] = assocRight)) then
+              Break;
+
+            Node := TLapeTree_Operator.Create(Op, Self, Tokenizer.DocPos);
+            Node.Left := Result;
+            Result := Node;
+
+            Tokenizer.Next();
+            Node.Right := ParseExpr(OperatorPrecedence[Op]);
+            if (Node.Right = nil) then
+              LapeException(lpeInvalidEvaluation, Node.DocPos);
+
+            if (Op in AssignOperators) then
+              Result := ResolveAssign(Node)
+            else
+            begin
+              Node.Left := AsValue(Node.Left);
+              Node.Right := AsValue(Node.Right);
+            end;
+        end;
+    except
+      Result.Free();
+      raise;
     end;
+  end;
 
-    while (OpStack.Cur >= 0) do
-    begin
-      if (OpStack.Top = TLapeTree_Operator(ParenthesisOpen)) then
-        LapeException(lpeClosingParenthesisExpected, Tokenizer.DocPos);
+var
+  Expr: TLapeTree_ExprBase;
+begin
+  Result := nil;
+  Depth := 0;
+  if FirstNext then
+    Tokenizer.Next();
 
-      PopOpNode();
-    end;
-
-    if (VarStack.Cur <> 0) then
-      if (VarStack.Cur < 0) and (Tokenizer.Tok in ReturnOn) then
+  Expr := ParseExpr(NoLimit);
+  try
+    if (Expr = nil) then
+      if (Tokenizer.Tok in ReturnOn) then
         Exit(nil)
       else
         LapeException(lpeInvalidEvaluation, Tokenizer.DocPos);
 
-    Result := TLapeTree_ExprBase(ResolveMethods(VarStack.Pop(), False));
-    if DoFold and (not TLapeTree_Base.isEmpty(Result)) then
-      Result := TLapeTree_ExprBase(Result.FoldConstants());
-  finally
-    if (Method <> nil) then
-      Method.Free();
-    while (VarStack.Cur >= 0) do
-      VarStack.Pop().Free();
-    while (OpStack.Cur >= 0) do
-      if (OpStack.Top = TLapeTree_Operator(ParenthesisOpen)) then
-        OpStack.Pop()
-      else
-        OpStack.Pop().Free();
-
-    VarStack.Free();
-    OpStack.Free();
+    if (not Ends()) then
+      if (Tokenizer.Tok = tk_sym_ParenthesisClose) then
+        LapeException(lpeLostClosingParenthesis, Tokenizer.DocPos)
+      else if (Tokenizer.Tok in ParserToken_Operators) then
+        LapeException(lpeInvalidEvaluation, Tokenizer.DocPos);
+  except
+    Expr.Free();
+    raise;
   end;
+
+  Result := AsValue(Expr).FoldConstants() as TLapeTree_ExprBase;
 end;
 
-function TLapeCompiler.ParseTypeExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True; DoFold: Boolean = True): TLapeTree_Base;
+function TLapeCompiler.ParseTypeExpression(ReturnOn: EParserTokenSet = []; FirstNext: Boolean = True): TLapeTree_Base;
 var
   ExprLo: TLapeTree_ExprBase;
   TypeHi: TLapeType;
@@ -3967,14 +3772,14 @@ begin
   Result := nil;
   TypeHi := nil;
 
-  ExprLo := ParseExpression(ReturnOn, FirstNext, DoFold);
+  ExprLo := ParseExpression(ReturnOn, FirstNext);
   if (Tokenizer.Tok <> tk_sym_DotDot) then
     Result := ExprLo
   else
   try
     Result := TLapeTree_Range.Create(Self, Tokenizer.DocPos);
     TLapeTree_Range(Result).Lo := ExprLo;
-    TLapeTree_Range(Result).Hi := ParseExpression(ReturnOn, True, DoFold);
+    TLapeTree_Range(Result).Hi := ParseExpression(ReturnOn, True);
 
     if (ExprLo <> nil) and (TLapeTree_Range(Result).Hi <> nil) then
       TypeHi := TLapeTree_Range(Result).Hi.resType();
@@ -3990,6 +3795,7 @@ end;
 function TLapeCompiler.ParseStatement(FirstNext: Boolean = True; ExprEnd: EParserTokenSet = ParserToken_ExpressionEnd): TLapeTree_Base;
 var
   AcceptTokens: EParserTokenSet;
+  Lbl: TLapeTree_Invoke;
 begin
   Result := nil;
   AcceptTokens := [tk_NULL, tk_kw_Begin, tk_kw_Case, tk_kw_For, tk_kw_If, tk_kw_Repeat, tk_kw_While, tk_kw_With, tk_kw_Try, tk_sym_SemiColon, tk_kw_Else];
@@ -4020,14 +3826,15 @@ begin
   else if (not (Tokenizer.Tok in ParserToken_BlockEnd)) then
   begin
     Result := ParseExpression(ExprEnd, False);
-    {$IFDEF Lape_PascalLabels}
-    if (Result is TLapeTree_InternalMethod_Label) then
+
+    if (Tokenizer.Tok = tk_sym_Colon) and (not (tk_sym_Colon in ExprEnd)) then
     begin
-      if (Tokenizer.LastTok <> tk_sym_Colon) then
-        LapeExceptionFmt(lpeExpectedOther, [LapeTokenToString(Tokenizer.LastTok), LapeTokenToString(tk_sym_Colon)], Tokenizer.DocPos);
+      Lbl := TLapeTree_InternalMethod_Label.Create(Self, Tokenizer.DocPos);
+      Lbl.addParam(TLapeTree_ExprBase(Result));
+      Result := Lbl;
+      Tokenizer.Next();
       Exit;
     end;
-    {$ENDIF}
 
     try
       Tokenizer.Expect(ExprEnd, False, True);
@@ -4442,7 +4249,6 @@ begin
   FInternalMethodMap['Inc'] := TLapeTree_InternalMethod_Inc;
   FInternalMethodMap['Dec'] := TLapeTree_InternalMethod_Dec;
 
-  FInternalMethodMap['label'] := TLapeTree_InternalMethod_Label;
   FInternalMethodMap['goto'] := TLapeTree_InternalMethod_GoTo;
 
   FInternalMethodMap['raise'] := TLapeTree_InternalMethod_Raise;

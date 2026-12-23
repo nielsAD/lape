@@ -343,12 +343,10 @@ type
 
   TLapeType_NilPointer = class(TLapeType_Pointer);
 
-  TLapeType_Label = class(TLapeType_Pointer)
+  TLapeType_Label = class(TLapeType)
   public
     constructor Create(ACompiler: TLapeCompilerBase; AName: lpString = ''); reintroduce; virtual;
     function EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType; override;
-    function EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar; override;
-    function Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar; override;
   end;
 
   TLapeType_Method = class(TLapeType)
@@ -609,7 +607,6 @@ type
 
     function getConstInt(Value: Int64; BaseType: ELapeBaseType = ltUnknown): TLapeGlobalVar; virtual;
     function getConstString(Value: lpString; BaseType: ELapeBaseType = ltString): TLapeGlobalVar; virtual;
-    function getLabel(CodePos: Integer): TLapeGlobalVar; virtual;
 
     function getTempVar(VarType: ELapeBaseType): TLapeTempVar; overload; virtual;
     function getTempVar(VarType: TLapeType): TLapeTempVar; overload; virtual;
@@ -2326,31 +2323,15 @@ end;
 
 constructor TLapeType_Label.Create(ACompiler: TLapeCompilerBase; AName: lpString = '');
 begin
-  inherited Create(ACompiler, nil, True, AName);
+  inherited Create(ltUnknown, ACompiler, AName);
+  FSize := SizeOf(TCodePos);
+  FAsString := 'label';
 end;
 
+// Only placed and jumped to
 function TLapeType_Label.EvalRes(Op: EOperator; Right: TLapeType = nil): TLapeType;
 begin
-  if (op in LabelOperators) then
-    Result := inherited
-  else
-    Result := nil;
-end;
-
-function TLapeType_Label.EvalConst(Op: EOperator; Left, Right: TLapeGlobalVar): TLapeGlobalVar;
-begin
-  if (op in LabelOperators) then
-    Result := inherited
-  else
-    LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), 'label']);
-end;
-
-function TLapeType_Label.Eval(Op: EOperator; Left, Right: TResVar; const Pos: TDocPos): TResVar;
-begin
-  if (op in LabelOperators) then
-    Result := inherited
-  else
-    LapeExceptionFmt(lpeIncompatibleOperator1, [LapeOperatorToString(op), 'label']);
+  Result := nil;
 end;
 
 procedure TLapeType_Method.setBaseType(ABaseType: ELapeBaseType);
@@ -3407,7 +3388,9 @@ begin
 
   LocalVar.Stack := FVars;
   Result := LocalVar;
-  addDeclaration(LocalVar);
+  // A temporary has no name to be found by, and a long method has thousands of them
+  if (not (LocalVar is TLapeTempVar)) then
+    addDeclaration(LocalVar);
 end;
 
 function TLapeScope.addVar(VarType: TLapeType; Name: lpString = ''): TLapeLocalVar;
@@ -4039,13 +4022,6 @@ begin
     ltWideString:    PWideString(Result.Ptr)^ := WideString(Value);
     ltUnicodeString: PUnicodeString(Result.Ptr)^ := UnicodeString(Value);
   end;
-end;
-
-function TLapeCompilerBase.getLabel(CodePos: Integer): TLapeGlobalVar;
-begin
-  Result := addManagedDecl(getGlobalType('!label').NewGlobalVarP(nil)) as TLapeGlobalVar;
-
-  PCodePos(Result.Ptr)^ := CodePos;
 end;
 
 function TLapeCompilerBase.getTempVar(VarType: ELapeBaseType): TLapeTempVar;

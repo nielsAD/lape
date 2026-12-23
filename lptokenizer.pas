@@ -47,7 +47,7 @@ type
     tk_kw_Forward,
     tk_kw_Function,
     tk_kw_If,
-    {$IFDEF Lape_PascalLabels}tk_kw_Label,{$ENDIF}
+    tk_kw_Label,
     tk_kw_Of,
     tk_kw_Object,
     tk_kw_Operator,
@@ -240,7 +240,7 @@ const
   ParserToken_Types = [tk_typ_Float..tk_typ_Char];
   ParserToken_Hints = [tk_kw_Deprecated, tk_kw_Experimental, tk_kw_UnImplemented];
 
-  Lape_Keywords: array[0..{$IFDEF Lape_PascalLabels}56{$ELSE}55{$ENDIF}] of TLapeKeyword = (
+  Lape_Keywords: array[0..56] of TLapeKeyword = (
     (Keyword: 'AND'; Token: tk_op_AND),
     (Keyword: 'ARRAY'; Token: tk_kw_Array),
     (Keyword: 'AT'; Token: tk_kw_At),
@@ -265,9 +265,7 @@ const
     (Keyword: 'IF'; Token: tk_kw_If),
     (Keyword: 'IN'; Token: tk_op_IN),
     (Keyword: 'IS'; Token: tk_op_IS),
-    {$IFDEF Lape_PascalLabels}
     (Keyword: 'LABEL'; Token: tk_kw_Label),
-    {$ENDIF}
     (Keyword: 'MOD'; Token: tk_op_MOD),
     (Keyword: 'NOT'; Token: tk_op_NOT),
     (Keyword: 'OBJECT'; Token: tk_kw_Object),
