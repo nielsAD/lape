@@ -2386,6 +2386,12 @@ begin
   IsInherited := (OfType <> nil) and (Decl <> nil) and (Decl.DeclarationList <> OfType.ManagedDeclarations);
   if IsInherited and (not (Decl is TLapeGlobalVar)) then
     Decl := nil;
+  // If a helper exists under this name dont generate it
+  if IsInherited and (Decl is TLapeGlobalVar) and (TLapeGlobalVar(Decl).VarType is TLapeType_Helper) then
+  begin
+    Decl := nil;
+    IsInherited := False;
+  end;
 
   DeclType := nil;
   if (Decl is TLapeGlobalVar) then
