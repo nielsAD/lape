@@ -12,7 +12,7 @@ unit lpffiwrappers;
 interface
 
 uses
-  SysUtils, ffi,
+  SysUtils, SyncObjs, ffi,
   lptypes, lpvartypes, lpcompiler, lpinterpreter;
 
 type
@@ -129,6 +129,7 @@ type
   TExportClosure = class(TLapeFFIClosure)
   protected
     FRunner: TLapeCodeRunner;
+    FLock: TCriticalSection;
     FOwnsRunner: Boolean;
     FCodePos: TCodePos;
     procedure Invoke(Res: Pointer; Args: PPointerArray); override;
@@ -831,7 +832,14 @@ end;
 
 procedure TExportClosure.Invoke(Res: Pointer; Args: PPointerArray);
 begin
-  FSignature.CallLape(FRunner, FCodePos, Args, Res);
+  FLock.Enter();
+  try
+    if (not FRunner.isStopped) then
+      LapeException('A callback cannot be called while it is still running');
+    FSignature.CallLape(FRunner, FCodePos, Args, Res);
+  finally
+    FLock.Leave();
+  end;
 end;
 
 constructor TExportClosure.Create(Emitter: TLapeCodeEmitter; ACodePos: TCodePos; ASignature: TLapeFFISignature);
@@ -841,6 +849,7 @@ begin
   FCodePos := ACodePos;
   FOwnsRunner := True;
   FRunner := TLapeCodeRunner.Create(Emitter, 256 * 1024, 8, 8);
+  FLock := TCriticalSection.Create();
 
   Prepare(FSignature.FCif);
 end;
@@ -852,6 +861,7 @@ begin
 
   FCodePos := ACodePos;
   FRunner := Template.FRunner;
+  FLock := Template.FLock;
 
   Prepare(FSignature.FCif);
 end;
@@ -859,7 +869,10 @@ end;
 destructor TExportClosure.Destroy;
 begin
   if FOwnsRunner then
+  begin
     FRunner.Free();
+    FLock.Free();
+  end;
   inherited;
 end;
 

@@ -30,6 +30,9 @@ function getEvalProc_Dec(Size: Integer; CountType: ELapeBaseType): TLapeEvalProc
 
 implementation
 
+{$RangeChecks Off}
+{$OverflowChecks Off}
+
 // Note: in dynarray headers FPC stores high and Delphi stores length
 
 procedure lpeDynArrayRangeCheck_WithInt8(const Dest, Left, Right: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
