@@ -201,18 +201,17 @@ function TLapeType_DynArray.VarToString(AVar: Pointer): lpString;
 var
   i: Integer;
   p: Pointer;
-  Builder: TLapeStringList;
 begin
   Result := '[';
   if (AVar <> nil) and HasType() then
-  try
+  begin
     p := PPointer(AVar)^;
-    Builder := TLapeStringList.Create('', dupAccept, True, False);
     for i := 0 to Length(PCodeArray(AVar)^) - 1 do
-      Builder.Add(FPType.VarToString(Pointer(PtrUInt(p) + PtrUInt(FPType.Size * i))));
-    Result := Result + Builder.Implode(', ');
-  finally
-    Builder.Free();
+    begin
+      if (i > 0) then
+        Result := Result + ', ';
+      Result := Result + FPType.VarToString(Pointer(PtrUInt(p) + PtrUInt(FPType.Size * i)));
+    end;
   end;
   Result := Result + ']';
 end;
@@ -982,17 +981,14 @@ end;
 function TLapeType_StaticArray.VarToString(AVar: Pointer): lpString;
 var
   i: Integer;
-  Builder: TLapeStringList;
 begin
   Result := '[';
   if (AVar <> nil) and HasType() then
-    try
-      Builder := TLapeStringList.Create('', dupAccept, True, False);
-      for i := 0 to FRange.Hi - FRange.Lo do
-        Builder.Add(FPType.VarToString(Pointer(PtrInt(AVar) + (FPType.Size * i))));
-      Result := Result + Builder.Implode(', ');
-    finally
-      Builder.Free();
+    for i := 0 to FRange.Hi - FRange.Lo do
+    begin
+      if (i > 0) then
+        Result := Result + ', ';
+      Result := Result + FPType.VarToString(Pointer(PtrInt(AVar) + (FPType.Size * i)));
     end;
   Result := Result + ']';
 end;

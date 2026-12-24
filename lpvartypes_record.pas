@@ -20,7 +20,7 @@ type
     Offset: Word;
     FieldType: TLapeType;
   end;
-  TRecordFieldMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TRecordField>;
+  TRecordFieldMap = {$IFDEF FPC}specialize{$ENDIF} TLapeDictionary<TRecordField>;
 
   TLapeType_Record = class(TLapeType)
   protected
@@ -118,7 +118,7 @@ begin
   FSize := 0;
   FreeFieldMap := (AFieldMap = nil);
   if (AFieldMap = nil) then
-    AFieldMap := TRecordFieldMap.Create(InvalidRec, dupError, False);
+    AFieldMap := TRecordFieldMap.Create(InvalidRec);
   FFieldMap := AFieldMap;
   FAlignment := 1;
 end;
@@ -245,11 +245,14 @@ end;
 function TLapeType_Record.CreateCopy(DeepCopy: Boolean = False): TLapeType;
 type
   TLapeClassType = class of TLapeType_Record;
+var
+  i: Integer;
 begin
   if DeepCopy then
   begin
     Result := TLapeClassType(Self.ClassType).Create(FCompiler, nil, Name);
-    TLapeType_Record(Result).FieldMap.ImportFromArrays(FFieldMap.ExportToArrays());
+    for i := 0 to FFieldMap.Count - 1 do
+      TLapeType_Record(Result).FieldMap.Add(FFieldMap.Key[i], FFieldMap.ItemsI[i]);
   end
   else
     Result := TLapeClassType(Self.ClassType).Create(FCompiler, FFieldMap, Name);

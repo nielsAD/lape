@@ -2408,7 +2408,7 @@ begin
 
   FreeParams := (AParams = nil);
   if (AParams = nil) then
-    AParams := TLapeParameterList.Create(NullParameter, dupAccept, False);
+    AParams := TLapeParameterList.Create(NullParameter, dupAccept);
   FParams := AParams;
   Res := ARes;
 end;
@@ -3287,8 +3287,8 @@ begin
 
   FCompiler := ACompiler;
   Outer := AOuter;
-  FVars := TLapeLocalVarList.Create(nil, dupAccept, False);
-  FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept, False);
+  FVars := TLapeLocalVarList.Create(nil, dupAccept);
+  FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept);
 end;
 
 destructor TLapeScope.Destroy;

@@ -637,7 +637,7 @@ begin
     LapeExceptionFmt(lpeWrongNumberParams, [1], DocPos);
 
   TempParams := FParams;
-  FParams := TLapeExpressionList.Create(nil, dupAccept, False);
+  FParams := TLapeExpressionList.Create(nil, dupAccept);
   FParams.Add(TempParams[0]);
   try
     for i := 0 to TempParams.Count - 1 do

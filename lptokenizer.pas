@@ -146,7 +146,6 @@ type
     Eval: Boolean;
     Pos: TDocPos;
   end;
-  TLapeConditionalStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeConditional>;
 
   // text being read
   TLapeTokenizerSource = record
@@ -175,7 +174,7 @@ type
     FDocPos: TDocPos;
 
     FLastTok: EParserToken;
-    FConditionals: TLapeConditionalStack;
+    FConditionals: array of TLapeConditional;
     FOnHandleDirective: TLapeHandleDirective;
 
     function Identify: EParserToken; virtual;
@@ -194,7 +193,6 @@ type
     function getDocPos: TDocPos; override;
   public
     constructor Create(OnHandleDirective: TLapeHandleDirective); reintroduce; virtual;
-    destructor Destroy; override;
 
     procedure Reset; virtual;
     function InIgnore: Boolean; virtual;
@@ -1057,16 +1055,8 @@ begin
   inherited Create();
 
   FOnHandleDirective := OnHandleDirective;
-  FConditionals := TLapeConditionalStack.Create(0);
 
   Reset();
-end;
-
-destructor TLapeTokenizer.Destroy;
-begin
-  FConditionals.Free();
-
-  inherited;
 end;
 
 procedure TLapeTokenizer.Reset;
@@ -1078,47 +1068,44 @@ begin
   FTokStart := 0;
   FTok := tk_NULL;
   FDocPos := NullDocPos;
-  FConditionals.Reset();
+  FConditionals := nil;
   FLastTok := tk_NULL;
 end;
 
 function TLapeTokenizer.InIgnore: Boolean;
 begin
-  Result := (FConditionals.Cur >= 0) and (not FConditionals.Top.Eval);
+  Result := (Length(FConditionals) > 0) and (not FConditionals[High(FConditionals)].Eval);
 end;
 
 procedure TLapeTokenizer.PushConditional(Eval: Boolean);
-var
-  Conditional: TLapeConditional;
 begin
-  Conditional.Eval := Eval;
-  Conditional.Pos := DocPos;
-  FConditionals.Push(Conditional);
+  SetLength(FConditionals, Length(FConditionals) + 1);
+  FConditionals[High(FConditionals)].Eval := Eval;
+  FConditionals[High(FConditionals)].Pos := DocPos;
 end;
 
 procedure TLapeTokenizer.PopConditional;
 begin
-  if (FConditionals.Cur < 0) then
+  if (Length(FConditionals) = 0) then
     LapeException(lpeLostConditional, DocPos);
-  FConditionals.Pop();
+  SetLength(FConditionals, Length(FConditionals) - 1);
 end;
 
 procedure TLapeTokenizer.SwitchConditional;
 var
-  Conditional: TLapeConditional;
+  Last: Integer;
 begin
-  if (FConditionals.Cur < 0) then
+  Last := High(FConditionals);
+  if (Last < 0) then
     LapeException(lpeLostConditional, DocPos);
 
-  Conditional := FConditionals.Pop();
-  Conditional.Eval := (not InIgnore()) and (not Conditional.Eval);
-  FConditionals.Push(Conditional);
+  FConditionals[Last].Eval := (not FConditionals[Last].Eval) and ((Last = 0) or FConditionals[Last - 1].Eval);
 end;
 
 procedure TLapeTokenizer.CheckConditionalsClosed;
 begin
-  if (FConditionals.Cur >= 0) then
-    LapeException(lpeConditionalNotClosed, FConditionals.Top.Pos);
+  if (Length(FConditionals) > 0) then
+    LapeException(lpeConditionalNotClosed, FConditionals[High(FConditionals)].Pos);
 end;
 
 procedure TLapeTokenizer.Push(const ADoc: lpString; const AFileName: lpString = '');

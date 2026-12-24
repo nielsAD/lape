@@ -231,40 +231,7 @@ type
   protected
     function getDocPos: TDocPos; virtual; abstract;
   public
-    Tag: Int64;
     property DocPos: TDocPos read getDocPos;
-  end;
-
-  {$IFDEF FPC}generic{$ENDIF} TLapeStack<_T> = class(TLapeBaseClass)
-  public type
-    TTArray = array of _T;
-  protected
-    FArr: TTArray;
-    FLen: Integer;
-    FCur: Integer;
-
-    procedure Grow(AGrowSize: Integer); virtual;
-    procedure CheckIndex(Index: Integer; GrowIfNeeded: Boolean = False); virtual;
-    function getItem(Index: Integer): _T; virtual;
-    function getCurItem: _T; virtual;
-    procedure setCurItem(Item: _T); virtual;
-    function getCount: Integer; virtual;
-  public
-    GrowSize: Word;
-
-    constructor Create(StartBufLen: Cardinal = 32); reintroduce; virtual;
-    procedure Reset; virtual;
-    function Pop: _T; virtual;
-    function Push(Item: _T): Integer; virtual;
-
-    procedure ImportFromArray(Arr: TTArray); virtual;
-    function ExportToArray: TTArray; virtual;
-
-    property Items[Index: Integer]: _T read getItem; default;
-    property Top: _T read getCurItem write setCurItem;
-    property Size: Integer read FLen;
-    property Count: Integer read getCount;
-    property Cur: Integer read FCur;
   end;
 
   {$IFDEF FPC}generic{$ENDIF} TLapeList<_T> = class(TLapeBaseClass)
@@ -272,19 +239,15 @@ type
     TTArray = {$IFDEF Delphi}TArray<_T>{$ELSE}array of _T{$ENDIF};
   protected
     FDuplicates: TDuplicates;
-    FSorted: Boolean;
     FItems: TTArray;
     FCount: Integer;
 
-    function getSorted: Boolean; virtual;
-    procedure setSorted(Sort: Boolean; DoUpdate: Boolean); overload; virtual;
-    procedure setSorted(Sort: Boolean); overload; virtual;
     function getItem(Index: Integer): _T; virtual;
     procedure setItem(Index: Integer; Item: _T); virtual;
   public
     InvalidVal: _T;
 
-    constructor Create(InvalidValue: _T; ADuplicates: TDuplicates; ASort: Boolean); reintroduce; virtual;
+    constructor Create(InvalidValue: _T; ADuplicates: TDuplicates); reintroduce; virtual;
     procedure Clear; virtual;
 
     function Add(Item: _T): Integer; virtual;
@@ -307,128 +270,36 @@ type
     property Items[Index: Integer]: _T read getItem write setItem; default;
     property Count: Integer read FCount;
     property Duplicates: TDuplicates read FDuplicates write FDuplicates;
-    property Sorted: Boolean read getSorted write setSorted;
   end;
 
-  TLapeList_String = {$IFDEF FPC}specialize{$ENDIF} TLapeList<lpString>;
-  TLapeList_UInt32 = {$IFDEF FPC}specialize{$ENDIF} TLapeList<UInt32>;
-
-  TLapeStringList = class(TLapeList_String)
-  protected
-    FHashList: TLapeList_UInt32;
-    FCaseSensitive: Boolean;
-
-    function getSorted: Boolean; override;
-    procedure setSorted(Sort: Boolean; DoUpdate: Boolean = True); override;
-    procedure setItem(Index: Integer; Item: lpString); override;
-  public
-    constructor Create(InvalidValue: lpString; ADuplicates: TDuplicates; ACaseSensitive, ASort: Boolean); reintroduce; virtual;
-    destructor Destroy; override;
-    procedure Clear; override;
-
-    function CaseSens(const Item: lpString): lpString; {$IFDEF Lape_Inline}inline;{$ENDIF}
-    function Add(Item: lpString): Integer; override;
-    function Delete(Index: Integer): lpString; override;
-
-    procedure MoveItem(AFrom, ATo: Integer); override;
-    procedure SwapItem(AFrom, ATo: Integer); override;
-
-    function IndexOf(Item: lpString; Lo, Hi: Integer): Integer; override;
-    procedure ImportFromArray(Arr: TLapeList_String.TTArray); override;
-
-    function Implode(ASep: lpString): lpString; virtual;
-
-    property CaseSensitive: Boolean read FCaseSensitive;
-  end;
-
-  {$IFDEF FPC}generic{$ENDIF} TLapeStringMap<_T> = class(TLapeBaseClass)
-  public type
-    TTItems = {$IFDEF FPC}specialize{$ENDIF} TLapeList<_T>;
-    TTArrays = record
-      Keys: {$IFDEF Delphi}TArray<lpString>{$ELSE}TLapeStringList.TTArray{$ENDIF};
-      Items: {$IFDEF Delphi}TTItems.TTArray{$ELSE}array of _T{$ENDIF};
+  // Keys are not case sensitive
+  {$IFDEF FPC}generic{$ENDIF} TLapeDictionary<_T> = class(TLapeBaseClass)
+  protected type
+    TItem = record
+      Key: lpString;
+      Hash: UInt32;
+      Value: _T;
     end;
   protected
-    FStringList: TLapeStringList;
-    FItems: TTItems;
+    FItems: array of TItem;
     FCount: Integer;
+    FInvalidVal: _T;
 
-    function getItem(Key: lpString): _T; virtual;
-    procedure setItem(Key: lpString; Item: _T); virtual;
-    function getItemI(Index: Integer): _T; virtual;
-    procedure setItemI(Index: Integer; Item: _T); virtual;
-    function getKey(Index: Integer): lpString; virtual;
-
-    function getSorted: Boolean; virtual;
-    procedure setSorted(Sort: Boolean); virtual;
+    function getItem(AKey: lpString): _T;
+    procedure setItem(AKey: lpString; Value: _T);
+    function getItemI(Index: Integer): _T;
+    function getKey(Index: Integer): lpString;
   public
-    constructor Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = False); reintroduce; virtual;
-    destructor Destroy; override;
-    procedure Clear; virtual;
+    constructor Create(InvalidVal: _T); reintroduce; virtual;
 
-    function Insert(Key: lpString; Item: _T; Index: Integer): Integer; virtual;
-    function Add(Key: lpString; Item: _T): Integer; virtual;
+    procedure Add(AKey: lpString; Value: _T); // Allows duplicates
+    function IndexOfKey(AKey: lpString): Integer;
+    function ExistsKey(AKey: lpString): Boolean;
 
-    function Delete(Key: lpString): _T; overload; virtual;
-    function Delete(Index: Integer): _T; overload; virtual;
-    function DeleteItem(Item: _T): _T; virtual;
-
-    function IndicesOfItemI(Item: _T): TIntegerArray; virtual;
-    function IndicesOfItem(Item: _T): TStringArray; virtual;
-    function IndicesOfKey(Key: lpString): TIntegerArray; virtual;
-
-    function IndexOfItemI(Item: _T): Integer; virtual;
-    function IndexOfItem(Item: _T): lpString; virtual;
-    function IndexOfKey(Key: lpString): Integer; virtual;
-    function ExistsItem(Item: _T): Boolean;
-    function ExistsKey(Key: lpString): Boolean;
-
-    procedure setKeyI(Index: Integer; NewKey: lpString); virtual;
-    procedure setKey(Item: _T; NewKey: lpString); virtual;
-
-    procedure ImportFromArrays(Arr: TTArrays); virtual;
-    function ExportToArrays: TTArrays; virtual;
-
-    property Items[Index: lpString]: _T read getItem write setItem; default;
-    property ItemsI[Index: Integer]: _T read getItemI write setItemI;
-    property Key[Index: Integer]: lpString read getKey write setKeyI;
+    property Items[AKey: lpString]: _T read getItem write setItem; default;
+    property ItemsI[Index: Integer]: _T read getItemI;
+    property Key[Index: Integer]: lpString read getKey;
     property Count: Integer read FCount;
-    property Sorted: Boolean read getSorted write setSorted;
-  end;
-
-  // Simple managed overallocated array type. Needs initializing because record.
-  {$IFDEF FPC}generic{$ENDIF} TLapeArrayBuffer<_T> = record
-  private type
-    TItemArray = {$IFDEF Delphi}TArray<_T>{$ELSE}array of _T{$ENDIF};
-  private
-    FCount: Integer;
-    FItems: TItemArray;
-
-    function getItem(Index: Integer): _T;
-    procedure setItem(Index: Integer; Value: _T);
-  public
-    procedure Add(Item: _T);
-    procedure Delete(Index: Integer);
-    procedure Clear;
-
-    property Count: Integer read FCount;
-    property Items[Index: Integer]: _T read getItem write setItem; default;
-  end;
-
-  {$IFDEF FPC}generic{$ENDIF} TLapeNotifier<_T> = class(TLapeBaseClass)
-  public type
-    TNotifyProc = procedure(Sender: _T);
-    TNotifiers = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TNotifyProc>;
-  protected
-    FNotifiers: TNotifiers;
-  public
-    constructor Create; reintroduce; virtual;
-    destructor Destroy; override;
-
-    procedure AddProc(const Proc: TNotifyProc); virtual;
-    procedure DeleteProc(const Proc: TNotifyProc); virtual;
-
-    procedure Notify(Sender: _T); virtual;
   end;
 
   {$IFDEF FPC}generic{$ENDIF} TLapeSorter<_T> = class
@@ -685,18 +556,6 @@ procedure Swap(var A, B: Pointer); overload; {$IFDEF Lape_Inline}inline;{$ENDIF}
 procedure Swap(var A, B: Boolean); overload; {$IFDEF Lape_Inline}inline;{$ENDIF}
 
 function _IndexPointer(const Buf; const Len: SizeInt; const p: Pointer): Integer; {$IFDEF Lape_Inline}inline;{$ENDIF}
-
-function _BCompare(Arr: PUInt8; const Item: PUInt8; const Size: Integer; const Lo, Hi: Integer): Integer; {$IFDEF Lape_Inline}inline;{$ENDIF}
-
-function _BSearch8(Arr: PUInt8; Item: UInt8; Lo, Hi: Integer): Integer;
-function _BSearch16(Arr: PUInt16; Item: UInt16; Lo, Hi: Integer): Integer;
-function _BSearch32(Arr: PUInt32; Item: UInt32; Lo, Hi: Integer): Integer;
-function _BSearch64(Arr: PUInt64; Item: UInt64; Lo, Hi: Integer): Integer;
-
-procedure _Insert8(Arr: PUInt8; var Index: Integer);
-procedure _Insert16(Arr: PUInt16; var Index: Integer);
-procedure _Insert32(Arr: PUInt32; var Index: Integer);
-procedure _Insert64(Arr: PUInt64; var Index: Integer);
 
 procedure _Reverse32(const Arr: PByte; const Len: SizeInt);
 procedure _Reverse64(const Arr: PByte; const Len: SizeInt);
@@ -979,189 +838,6 @@ begin
 end;
 {$ENDIF}
 
-function _BCompare(Arr: PUInt8; const Item: PUInt8; const Size: Integer; const Lo, Hi: Integer): Integer;
-var
-  i: Integer;
-begin
-  for i := Lo to Hi do
-  begin
-    if CompareMem(Arr, Item, Size) then
-      Exit(i);
-
-    Inc(Arr, Size);
-  end;
-
-  Result := -1;
-end;
-
-function _BSearch8(Arr: PUInt8; Item: UInt8; Lo, Hi: Integer): Integer;
-var
-  mVal: UInt8;
-  mIndex: Integer;
-begin
-  while (Lo <= Hi) do
-  begin
-    mIndex := (Lo + Hi) div 2;
-    mVal := Arr[mIndex];
-    if (Item = mVal) then
-    begin
-      while (mIndex > Lo) and (Arr[mIndex - 1] = Item) do
-        Dec(mIndex);
-      Exit(mIndex);
-    end
-    else if (Item < mVal) then
-      Hi := mIndex - 1
-    else
-      Lo := mIndex + 1;
-  end;
-  Result := -(Lo + 1);
-end;
-
-function _BSearch16(Arr: PUInt16; Item: UInt16; Lo, Hi: Integer): Integer;
-var
-  mVal: UInt16;
-  mIndex: Integer;
-begin
-  while (Lo <= Hi) do
-  begin
-    mIndex := (Lo + Hi) div 2;
-    mVal := Arr[mIndex];
-    if (Item = mVal) then
-    begin
-      while (mIndex > Lo) and (Arr[mIndex - 1] = Item) do
-        Dec(mIndex);
-      Exit(mIndex);
-    end
-    else if (Item < mVal) then
-      Hi := mIndex - 1
-    else
-      Lo := mIndex + 1;
-  end;
-  Result := -(Lo + 1);
-end;
-
-function _BSearch32(Arr: PUInt32; Item: UInt32; Lo, Hi: Integer): Integer;
-var
-  mVal: UInt32;
-  mIndex: Integer;
-begin
-  while (Lo <= Hi) do
-  begin
-    mIndex := (Lo + Hi) div 2;
-    mVal := Arr[mIndex];
-    if (Item = mVal) then
-    begin
-      while (mIndex > Lo) and (Arr[mIndex - 1] = Item) do
-        Dec(mIndex);
-      Exit(mIndex);
-    end
-    else if (Item < mVal) then
-      Hi := mIndex - 1
-    else
-      Lo := mIndex + 1;
-  end;
-  Result := -(Lo + 1);
-end;
-
-function _BSearch64(Arr: PUInt64; Item: UInt64; Lo, Hi: Integer): Integer;
-var
-  mVal: UInt64;
-  mIndex: Integer;
-begin
-  while (Lo <= Hi) do
-  begin
-    mIndex := (Lo + Hi) div 2;
-    mVal := Arr[mIndex];
-    if (Item = mVal) then
-    begin
-      while (mIndex > Lo) and (Arr[mIndex - 1] = Item) do
-        Dec(mIndex);
-      Exit(mIndex);
-    end
-    else if (Item < mVal) then
-      Hi := mIndex - 1
-    else
-      Lo := mIndex + 1;
-  end;
-  Result := -(Lo + 1);
-end;
-
-procedure _Insert8(Arr: PUInt8; var Index: Integer);
-var
-  Item: UInt8;
-  Hi: Integer;
-begin
-  Item := Arr[Index];
-  Hi := Index;
-
-  if (Index > 0) and (Item < Arr[Index - 1]) then
-  begin
-    Index := _BSearch8(Arr, Item, 0, Hi);
-    if (Index < 0) then
-      Index := -(Index + 1);
-
-    Move(Arr[Index], Arr[Index + 1], (Hi - Index) * SizeOf(UInt8));
-    Arr[Index] := Item;
-  end;
-end;
-
-procedure _Insert16(Arr: PUInt16; var Index: Integer);
-var
-  Item: UInt16;
-  Hi: Integer;
-begin
-  Item := Arr[Index];
-  Hi := Index;
-
-  if (Index > 0) and (Item < Arr[Index - 1]) then
-  begin
-    Index := _BSearch16(Arr, Item, 0, Hi);
-    if (Index < 0) then
-      Index := -(Index + 1);
-
-    Move(Arr[Index], Arr[Index + 1], (Hi - Index) * SizeOf(UInt16));
-    Arr[Index] := Item;
-  end;
-end;
-
-procedure _Insert32(Arr: PUInt32; var Index: Integer);
-var
-  Item: UInt32;
-  Hi: Integer;
-begin
-  Item := Arr[Index];
-  Hi := Index;
-
-  if (Index > 0) and (Item < Arr[Index - 1]) then
-  begin
-    Index := _BSearch32(Arr, Item, 0, Hi);
-    if (Index < 0) then
-      Index := -(Index + 1);
-
-    Move(Arr[Index], Arr[Index + 1], (Hi - Index) * SizeOf(UInt32));
-    Arr[Index] := Item;
-  end;
-end;
-
-procedure _Insert64(Arr: PUInt64; var Index: Integer);
-var
-  Item: UInt64;
-  Hi: Integer;
-begin
-  Item := Arr[Index];
-  Hi := Index;
-
-  if (Index > 0) and (Item < Arr[Index - 1]) then
-  begin
-    Index := _BSearch64(Arr, Item, 0, Hi);
-    if (Index < 0) then
-      Index := -(Index + 1);
-
-    Move(Arr[Index], Arr[Index + 1], (Hi - Index) * SizeOf(UInt64));
-    Arr[Index] := Item;
-  end;
-end;
-
 class procedure TLapeSorter{$IFNDEF FPC}<_T>{$ENDIF}.DoQuickSort(const Arr: PByte; const ElSize: SizeInt; var Weights: TWeightArr; iLo, iHi: SizeInt; const SortUp: Boolean);
 var
   Lo, Hi: SizeInt;
@@ -1349,134 +1025,6 @@ begin
   Result := Self;
 end;
 
-procedure TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.Grow(AGrowSize: Integer);
-begin
-  FLen := FLen + AGrowSize;
-  if (FLen < 0) then
-    FLen := 0;
-  SetLength(FArr, FLen);
-end;
-
-procedure TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.CheckIndex(Index: Integer; GrowIfNeeded: Boolean = False);
-var
-  NeedGrow: Boolean;
-begin
-  NeedGrow := (Index >= FLen);
-  if (NeedGrow and (not GrowIfNeeded)) or (Index < 0) then
-    LapeException(lpeOutOfStackRange)
-  else if NeedGrow then
-    Grow(GrowSize);
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.getItem(Index: Integer): _T;
-begin
-  CheckIndex(Index);
-  Result := FArr[Index];
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.getCurItem: _T;
-begin
-  if (FCur >= 0) then
-    Result := FArr[FCur]
-  else
-    CheckIndex(FCur);
-end;
-
-procedure TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.setCurItem(Item: _T);
-begin
-  if (FCur >= 0) then
-    FArr[FCur] := Item
-  else
-    CheckIndex(FCur);
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.getCount: Integer;
-begin
-  if (FCur < 0) then
-    Result := 0
-  else
-    Result := FCur + 1;
-end;
-
-constructor TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.Create(StartBufLen: Cardinal = 32);
-begin
-  inherited Create();
-
-  GrowSize := StartBufLen div 2;
-  if (GrowSize < 1) then
-    GrowSize := 1;
-
-  Reset();
-  Grow(StartBufLen);
-end;
-
-procedure TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.Reset;
-begin
-  FArr := nil;
-  FLen := 0;
-  FCur := -1;
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.Pop: _T;
-begin
-  Result := getCurItem;
-  Dec(FCur);
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.Push(Item: _T): Integer;
-begin
-  Inc(FCur);
-  CheckIndex(FCur, True);
-  FArr[FCur] := Item;
-  Result := FCur;
-end;
-
-procedure TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.ImportFromArray(Arr: TTArray);
-begin
-  FArr := Arr;
-  FLen := Length(Arr);
-  FCur := FLen - 1;
-end;
-
-function TLapeStack{$IFNDEF FPC}<_T>{$ENDIF}.ExportToArray: TTArray;
-var
-  i: Integer;
-begin
-  SetLength(Result, FCur + 1);
-  for i := 0 to FCur do
-    Result[i] := FArr[i];
-end;
-
-function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.getSorted: Boolean;
-begin
-  Result := FSorted;
-end;
-
-procedure TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.setSorted(Sort: Boolean; DoUpdate: Boolean);
-var
-  a: TTArray;
-  i: Integer;
-begin
-  Sort := Sort and (Byte(SizeOf(_T)) in [SizeOf(UInt8), SizeOf(UInt16), SizeOf(UInt32), SizeOf(UInt64)]);
-  if (FSorted <> Sort) then
-  begin
-    FSorted := Sort;
-
-    if DoUpdate and Sort and (FCount > 0) then
-    begin
-      a := ExportToArray();
-      Clear();
-      for i := 0 to High(a) do
-        Add(a[i]);
-    end;
-  end;
-end;
-
-procedure TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.setSorted(Sort: Boolean);
-begin
-  setSorted(Sort, True);
-end;
-
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.getItem(Index: Integer): _T;
 begin
   if (Index > -1) and (Index < FCount) then
@@ -1488,29 +1036,19 @@ end;
 procedure TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.setItem(Index: Integer; Item: _T);
 begin
   if (Index > -1) and (Index < FCount) then
-  begin
-    if (not FSorted) then
-      FItems[Index] := Item
-    else
-    begin
-      Delete(Index);
-      Add(Item);
-    end;
-  end
+    FItems[Index] := Item
   else
     LapeExceptionFmt(lpeInvalidIndex, [lpString(IntToStr(Index))]);
 end;
 
-constructor TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidValue: _T; ADuplicates: TDuplicates; ASort: Boolean);
+constructor TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidValue: _T; ADuplicates: TDuplicates);
 begin
   inherited Create();
 
   InvalidVal := InvalidValue;
   FDuplicates := ADuplicates;
-  FSorted := False;
 
   Clear();
-  Sorted := ASort;
 end;
 
 procedure TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.Clear;
@@ -1540,20 +1078,13 @@ begin
   end;
 
   FItems[Result] := Item;
-  if FSorted then
-    case SizeOf(_T) of
-      SizeOf(UInt8):  _Insert8 (@FItems[0], Result);
-      SizeOf(UInt16): _Insert16(@FItems[0], Result);
-      SizeOf(UInt32): _Insert32(@FItems[0], Result);
-      SizeOf(UInt64): _Insert64(@FItems[0], Result);
-    end;
 end;
 
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.Insert(Item: _T; Index: Integer): Integer;
 begin
   Result := Add(Item);
 
-  if (Result <> Index) and (Result > -1) and (not Sorted) then
+  if (Result <> Index) and (Result > -1) then
   begin
     MoveItem(Result, Index);
     Result := Index;
@@ -1561,22 +1092,13 @@ begin
 end;
 
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.Delete(Index: Integer): _T;
-var
-  Sort: Boolean;
 begin
   Result := InvalidVal;
   if (Index > -1) and (Index < FCount) then
   begin
     Result := FItems[Index];
-
-    Sort := Sorted;
-    try
-      setSorted(False, False);
-      MoveItem(Index, FCount - 1);
-    finally
-      setSorted(Sort, False);
-      Dec(FCount);
-    end;
+    MoveItem(Index, FCount - 1);
+    Dec(FCount);
   end
   else
     LapeExceptionFmt(lpeInvalidIndex, [lpString(IntToStr(Index))]);
@@ -1603,9 +1125,6 @@ begin
   then
     Exit;
 
-  if FSorted then
-    LapeException(lpeImpossible);
-
   Item := FItems[AFrom];
   if (ATo > AFrom) then
     Move(FItems[AFrom + 1], FItems[AFrom], (ATo - AFrom) * SizeOf(_T))
@@ -1623,9 +1142,6 @@ begin
      (AFrom < 0) or (AFrom >= FCount)
   then
     Exit;
-
-  if FSorted then
-    LapeException(lpeImpossible);
 
   c := FItems[AFrom];
   FItems[AFrom] := FItems[ATo];
@@ -1653,18 +1169,13 @@ end;
 
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.IndexOf(Item: _T; Lo, Hi: Integer): Integer;
 begin
-  if (Lo < 0) or (Lo > Hi) or (Hi >= FCount) then
+  if (Lo < 0) or (Hi >= FCount) then
     Exit(-1);
 
-  if FSorted then
-    case SizeOf(_T) of
-      SizeOf(UInt8) : Result := _BSearch8 (@FItems[0], PUInt8 (@Item)^, Lo, Hi);
-      SizeOf(UInt16): Result := _BSearch16(@FItems[0], PUInt16(@Item)^, Lo, Hi);
-      SizeOf(UInt32): Result := _BSearch32(@FItems[0], PUInt32(@Item)^, Lo, Hi);
-      SizeOf(UInt64): Result := _BSearch64(@FItems[0], PUInt64(@Item)^, Lo, Hi);
-    end
-  else
-    Result := _BCompare(@FItems[Lo], @Item, SizeOf(_T), Lo, Hi);
+  for Result := Lo to Hi do
+    if CompareMem(@FItems[Result], @Item, SizeOf(_T)) then
+      Exit;
+  Result := -1;
 end;
 
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.IndexOf(Item: _T): Integer;
@@ -1681,12 +1192,6 @@ procedure TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.ImportFromArray(Arr: TTArray);
 begin
   FItems := Arr;
   FCount := Length(Arr);
-
-  if Sorted then
-  begin
-    Sorted := False;
-    Sorted := True;
-  end;
 end;
 
 function TLapeList{$IFNDEF FPC}<_T>{$ENDIF}.ExportToArray: TTArray;
@@ -1698,411 +1203,67 @@ begin
     Result[i] := FItems[i];
 end;
 
-function TLapeStringList.getSorted: Boolean;
+function TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.getItem(AKey: lpString): _T;
 begin
-  Result := FHashList.Sorted;
+  Result := getItemI(IndexOfKey(AKey));
 end;
 
-procedure TLapeStringList.setSorted(Sort: Boolean; DoUpdate: Boolean = True);
-begin
-  FHashList.setSorted(Sort, DoUpdate);
-  inherited;
-  FSorted := False;
-end;
-
-procedure TLapeStringList.setItem(Index: Integer; Item: lpString);
-begin
-  if (Index > -1) and (Index < FCount) then
-  begin
-    Delete(Index);
-    Insert(Item, Index);
-  end
-  else
-    inherited;
-end;
-
-constructor TLapeStringList.Create(InvalidValue: lpString; ADuplicates: TDuplicates; ACaseSensitive, ASort: Boolean);
-begin
-  FHashList := TLapeList_UInt32.Create(0, dupAccept, ASort);
-  inherited Create(InvalidValue, ADuplicates, False);
-
-  FCaseSensitive := ACaseSensitive;
-  Sorted := ASort;
-end;
-
-destructor TLapeStringList.Destroy;
-begin
-  inherited;
-  FHashList.Free();
-end;
-
-procedure TLapeStringList.Clear;
-begin
-  inherited;
-  FHashList.Clear();
-end;
-
-function TLapeStringList.CaseSens(const Item: lpString): lpString;
-begin
-  if FCaseSensitive then
-    Result := Item
-  else
-    Result := UpperCase(Item);
-end;
-
-function TLapeStringList.Add(Item: lpString): Integer;
-var
-  dup: TDuplicates;
-begin
-  if (FDuplicates in [dupIgnore, dupError]) and ExistsItem(Item) then
-    if (FDuplicates = dupError) then
-      LapeExceptionFmt(lpeDuplicateDeclaration, [Item])
-    else
-      Exit(-1);
-
-  Assert(FHashList.Count = Count);
-
-  Item := CaseSens(Item);
-  Result := FHashList.Add(LapeHashAlpha(Item));
-
-  if (Result > -1) then
-  try
-    dup := FDuplicates;
-    FDuplicates := dupAccept;
-    inherited MoveItem(inherited Add(Item), Result);
-  finally
-    FDuplicates := dup;
-  end;
-end;
-
-function TLapeStringList.Delete(Index: Integer): lpString;
-begin
-  Result := inherited;
-  FHashList.Delete(FCount);
-  Assert(FHashList.Count = Count);
-end;
-
-procedure TLapeStringList.MoveItem(AFrom, ATo: Integer);
-begin
-  FHashList.MoveItem(AFrom, ATo);
-  inherited;
-end;
-
-procedure TLapeStringList.SwapItem(AFrom, ATo: Integer);
-begin
-  FHashList.SwapItem(AFrom, ATo);
-  inherited;
-end;
-
-function TLapeStringList.IndexOf(Item: lpString; Lo, Hi: Integer): Integer;
-begin
-  if (Lo < 0) or (Lo > Hi) or (Hi >= FCount) then
-    Exit(-1);
-
-  Item := CaseSens(Item);
-  Result := FHashList.IndexOf(LapeHashAlpha(Item), Lo, Hi);
-
-  if (Result > -1) and (FItems[Result] <> Item) then
-    Result := IndexOf(Item, Result + 1, Hi);
-end;
-
-procedure TLapeStringList.ImportFromArray(Arr: TLapeList_String.TTArray);
-var
-  i: Integer;
-begin
-  Clear();
-  for i := 0 to High(Arr) do
-    Add(Arr[i]);
-end;
-
-function TLapeStringList.Implode(ASep: lpString): lpString;
-var
-  i, Len: Integer;
-begin
-  Result := '';
-  if (FCount < 1) then
-    Exit;
-
-  Len := Length(ASep) * (FCount - 1);
-  for i := 0 to FCount - 1 do
-    Len := Len + Length(FItems[i]);
-
-  SetLength(Result, Len);
-  Len := 1;
-
-  for i := 0 to FCount - 1 do
-  begin
-    if (i > 0) and (ASep <> '') then
-    begin
-      Move(ASep[1], Result[Len], Length(ASep) * SizeOf(ASep[1]));
-      Len := Len + Length(ASep);
-    end;
-    if (FItems[i] <> '') then
-    begin
-      Move(FItems[i][1], Result[Len], Length(FItems[i]) * SizeOf(FItems[i][1]));
-      Len := Len + Length(FItems[i]);
-    end;
-  end;
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.getItem(Key: lpString): _T;
-begin
-  Result := FItems[IndexOfKey(Key)];
-end;
-
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.setItem(Key: lpString; Item: _T);
+procedure TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.setItem(AKey: lpString; Value: _T);
 var
   Index: Integer;
 begin
-  Index := IndexOfKey(Key);
-  if (Index > -1) and (Index < FCount) then
-    FItems[Index] := Item
+  Index := IndexOfKey(AKey);
+  if (Index > -1) then
+    FItems[Index].Value := Value
   else
-    Add(Key, Item);
+    Add(AKey, Value);
 end;
 
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.getItemI(Index: Integer): _T;
+function TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.getItemI(Index: Integer): _T;
 begin
-  Result := FItems[Index];
+  if (Index > -1) and (Index < FCount) then
+    Result := FItems[Index].Value
+  else
+    Result := FInvalidVal;
 end;
 
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.setItemI(Index: Integer; Item: _T);
+function TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.getKey(Index: Integer): lpString;
 begin
-  FItems[Index] := Item;
+  Result := FItems[Index].Key;
 end;
 
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.getKey(Index: Integer): lpString;
-begin
-  Result := FStringList[Index];
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.getSorted: Boolean;
-begin
-  Result := FStringList.Sorted;
-end;
-
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.setSorted(Sort: Boolean);
-begin
-  FStringList.Sorted := Sort;
-end;
-
-constructor TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidValue: _T; Duplicates: TDuplicates; Sort: Boolean; InvalidKey: lpString = ''; ACaseSensitive: Boolean = False);
+constructor TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.Create(InvalidVal: _T);
 begin
   inherited Create();
 
-  FStringList := TLapeStringList.Create(InvalidKey, Duplicates, ACaseSensitive, Sort);
-  FItems := TTItems.Create(InvalidValue, dupAccept, False);
-
-  Clear();
+  FInvalidVal := InvalidVal;
 end;
 
-destructor TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Destroy;
+procedure TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.Add(AKey: lpString; Value: _T);
 begin
-  FStringList.Free();
-  FItems.Free();
-  inherited;
-end;
+  if (FCount = Length(FItems)) then
+    SetLength(FItems, 4 + (FCount * 2));
 
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Clear;
-begin
-  FStringList.Clear();
-  FItems.Clear();
-  FCount := 0;
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Insert(Key: lpString; Item: _T; Index: Integer): Integer;
-begin
-  Result := FStringList.Insert(Key, Index);
-  if (Result > -1) then
-    if (FItems.Insert(Item, Result) = Result) then
-      Inc(FCount)
-    else
-      FStringList.Delete(Result);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Add(Key: lpString; Item: _T): Integer;
-begin
-  Result := Insert(Key, Item, FCount);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Delete(Key: lpString): _T;
-var
-  Index: Integer;
-begin
-  Index := IndexOfKey(Key);
-  if (Index > -1) then
-    Result := Delete(Index)
-  else
-    Result := FItems.InvalidVal;
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.Delete(Index: Integer): _T;
-begin
-  Result := FItems.Delete(Index);
-  FStringList.Delete(Index);
-  Dec(FCount);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.DeleteItem(Item: _T): _T;
-var
-  Index: Integer;
-begin
-  Index := IndexOfItemI(Item);
-  if (Index > -1) then
-    Result := Delete(Index)
-  else
-    Result := FItems.InvalidVal;
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndicesOfItemI(Item: _T): TIntegerArray;
-begin
-  Result := FItems.IndicesOf(Item);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndicesOfItem(Item: _T): TStringArray;
-var
-  Indices: TIntegerArray;
-  i: Integer;
-begin
-  Indices := IndicesOfItemI(Item);
-
-  SetLength(Result, Length(Indices));
-  for i := 0 to High(Indices) do
-    Result[i] := FStringList[Indices[i]];
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndicesOfKey(Key: lpString): TIntegerArray;
-begin
-  Result := FStringList.IndicesOf(Key);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndexOfItemI(Item: _T): Integer;
-begin
-  Result := FItems.IndexOf(Item);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndexOfItem(Item: _T): lpString;
-begin
-  Result := FStringList[IndexOfItemI(Item)];
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.IndexOfKey(Key: lpString): Integer;
-begin
-  Result := FStringList.IndexOf(Key);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.ExistsItem(Item: _T): Boolean;
-begin
-  Result := FItems.ExistsItem(Item);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.ExistsKey(Key: lpString): Boolean;
-begin
-  Result := FStringList.ExistsItem(Key);
-end;
-
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.setKeyI(Index: Integer; NewKey: lpString);
-begin
-  if (Index > -1) and (Index < FCount) then
-    Insert(NewKey, Delete(Index), Index);
-end;
-
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.setKey(Item: _T; NewKey: lpString);
-begin
-  setKeyI(IndexOfItemI(Item), NewKey);
-end;
-
-procedure TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.ImportFromArrays(Arr: TTArrays);
-begin
-  FStringList.ImportFromArray(Arr.Keys);
-  FItems.ImportFromArray(Arr.Items);
-
-  FCount := FItems.Count;
-  Assert(FStringList.Count = FCount);
-end;
-
-function TLapeStringMap{$IFNDEF FPC}<_T>{$ENDIF}.ExportToArrays: TTArrays;
-begin
-  Result.Keys := FStringList.ExportToArray();
-  Result.Items := FItems.ExportToArray;
-end;
-
-function TLapeArrayBuffer{$IFNDEF FPC}<_T>{$ENDIF}.getItem(Index: Integer): _T;
-begin
-  if (Index < 0) or (Index >= FCount) then
-    LapeExceptionFmt(lpeIndexOutOfRange, [Index, Low(FItems), High(FItems)]);
-
-  Result := FItems[Index];
-end;
-
-procedure TLapeArrayBuffer{$IFNDEF FPC}<_T>{$ENDIF}.setItem(Index: Integer; Value: _T);
-begin
-  if (Index < 0) or (Index >= FCount) then
-    LapeExceptionFmt(lpeIndexOutOfRange, [Index, Low(FItems), High(FItems)]);
-
-  FItems[Index] := Value;
-end;
-
-procedure TLapeArrayBuffer{$IFNDEF FPC}<_T>{$ENDIF}.Add(Item: _T);
-begin
-  if (FCount >= Length(FItems)) then
-    SetLength(FItems, 4 + (Length(FItems) * 2));
-
-  FItems[FCount] := Item;
+  FItems[FCount].Key := UpperCase(AKey);
+  FItems[FCount].Hash := LapeHashAlpha(AKey);
+  FItems[FCount].Value := Value;
   Inc(FCount);
 end;
 
-procedure TLapeArrayBuffer{$IFNDEF FPC}<_T>{$ENDIF}.Delete(Index: Integer);
-begin
-  if (Index < 0) or (Index >= FCount) then
-    LapeExceptionFmt(lpeIndexOutOfRange, [Index, Low(FItems), High(FItems)]);
-
-  Dec(FCount);
-  if (Index < FCount) then
-    Move(FItems[Index + 1], FItems[Index], (FCount - Index) * SizeOf(_T));
-end;
-
-procedure TLapeArrayBuffer{$IFNDEF FPC}<_T>{$ENDIF}.Clear;
-begin
-  FCount := 0;
-end;
-
-constructor TLapeNotifier{$IFNDEF FPC}<_T>{$ENDIF}.Create;
-begin
-  inherited;
-
-  FNotifiers := TNotifiers.Create(nil, dupIgnore, False);
-end;
-
-destructor TLapeNotifier{$IFNDEF FPC}<_T>{$ENDIF}.Destroy;
-begin
-  FNotifiers.Free();
-
-  inherited;
-end;
-
-procedure TLapeNotifier{$IFNDEF FPC}<_T>{$ENDIF}.AddProc(const Proc: TNotifyProc);
-begin
-  FNotifiers.Add(Proc);
-end;
-
-procedure TLapeNotifier{$IFNDEF FPC}<_T>{$ENDIF}.DeleteProc(const Proc: TNotifyProc);
+function TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.IndexOfKey(AKey: lpString): Integer;
 var
-  p: TNotifyProc;
+  Hash: UInt32;
 begin
-  p := FNotifiers.DeleteItem(Proc);
+  Hash := LapeHashAlpha(AKey);
+  for Result := 0 to FCount - 1 do
+    if (FItems[Result].Hash = Hash) and LapeSameString(FItems[Result].Key, AKey) then
+      Exit;
+  Result := -1;
 end;
 
-procedure TLapeNotifier{$IFNDEF FPC}<_T>{$ENDIF}.Notify(Sender: _T);
-var
-  i: Integer;
-  p: TNotifyProc;
+function TLapeDictionary{$IFNDEF FPC}<_T>{$ENDIF}.ExistsKey(AKey: lpString): Boolean;
 begin
-  for i := FNotifiers.Count - 1 downto 0 do
-  begin
-    p := FNotifiers[i];
-    p(Sender);
-  end;
+  Result := IndexOfKey(AKey) > -1;
 end;
 
 procedure TLapeDeclarationList.AddToChain(Index: Integer);

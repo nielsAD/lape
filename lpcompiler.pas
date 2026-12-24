@@ -20,11 +20,9 @@ const
   ParserToken_BlockEnd = [tk_kw_End, tk_kw_Finally, tk_kw_Except, tk_kw_Until];
 
 type
-  TLapeInternalMethodMap = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeTree_InternalMethodClass>;
-  TLapeTypeForwards = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapeType>;
+  TLapeInternalMethodMap = {$IFDEF FPC}specialize{$ENDIF} TLapeDictionary<TLapeTree_InternalMethodClass>;
+  TLapeTypeForwards = {$IFDEF FPC}specialize{$ENDIF} TLapeDictionary<TLapeType>;
   TLapeFuncForwards = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeGlobalVar>;
-  TLapeTree_NodeStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeTree_ExprBase>;
-  TLapeTree_OpStack = {$IFDEF FPC}specialize{$ENDIF} TLapeStack<TLapeTree_Operator>;
 
   TLapeCompiler = class;
   TLapeHandleDirective = function(Sender: TLapeCompiler; Directive, Argument: lpString; InIgnore: Boolean): Boolean of object;
@@ -32,11 +30,10 @@ type
   TLapeFindFile = procedure(Sender: TLapeCompiler; var FileName: lpString) of object;
 
   TLapePreprocessorFunc = function(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean of object;
-  TLapePreprocessorFuncs = {$IFDEF FPC}specialize{$ENDIF} TLapeStringMap<TLapePreprocessorFunc>;
+  TLapePreprocessorFuncs = {$IFDEF FPC}specialize{$ENDIF} TLapeDictionary<TLapePreprocessorFunc>;
 
   TLapeDefine = record Name, Value: lpString; end;
-  TLapeDefines = {$IFDEF FPC}specialize{$ENDIF} TLapeArrayBuffer<TLapeDefine>;
-
+  TLapeDefines = array of TLapeDefine;
 
   TLapeParseState = record
     Scope: TLapeScope;
@@ -1560,12 +1557,16 @@ end;
 
 procedure TLapeCompiler.addPreprocessorFunc(Name: lpString; Func: TLapePreprocessorFunc);
 begin
-  FPreprocessorFuncs.Add(UpperCase(Name), Func);
+  if FPreprocessorFuncs.ExistsKey(Name) then
+    LapeExceptionFmt(lpeDuplicateDeclaration, [Name]);
+  FPreprocessorFuncs.Add(Name, Func);
 end;
 
 procedure TLapeCompiler.addPreprocessorMacro(Name: lpString; Func: TLapePreprocessorFunc);
 begin
-  FPreprocessorMacros.Add(UpperCase(Name), Func);
+  if FPreprocessorMacros.ExistsKey(Name) then
+    LapeExceptionFmt(lpeDuplicateDeclaration, [Name]);
+  FPreprocessorMacros.Add(Name, Func);
 end;
 
 function TLapeCompiler.HandlePreprocessorFunc(Sender: TLapeCompiler; Name, Argument: lpString; out Value: lpString): Boolean;
@@ -1731,7 +1732,7 @@ begin
       Exit;
     end;
 
-    for i := 0 to FDefines.Count - 1 do
+    for i := 0 to High(FDefines) do
       if (FDefines[i].Name = Argument) then
       begin
         Tokenizer.PushMacro(FDefines[i].Value);
@@ -1840,9 +1841,9 @@ function TLapeCompiler.HandleDirective(Sender: TLapeTokenizer; Directive, Argume
     if (Directive = 'undef') then
     begin
       Name := UpperCase(Argument);
-      for i := FDefines.Count - 1 downto 0 do
+      for i := High(FDefines) downto 0 do
         if (FDefines[i].Name = Name) then
-          FDefines.Delete(i);
+          Delete(FDefines, i, 1);
     end;
   end;
 
@@ -3128,8 +3129,10 @@ var
   TypeForwards: TLapeTypeForwards;
   Typ: TLapeType;
   Name: lpString;
+  Resolved, i: Integer;
 begin
-  TypeForwards := TLapeTypeForwards.Create(nil, dupAccept, False);
+  Resolved := 0;
+  TypeForwards := TLapeTypeForwards.Create(nil);
   try
 
     Tokenizer.Next();
@@ -3141,7 +3144,7 @@ begin
       Tokenizer.Expect(tk_sym_Equals, True, False);
 
       Typ := ParseType(TypeForwards, False);
-      if ((Typ.DeclarationList <> nil) or (Typ.Name <> '')) and (not TypeForwards.ExistsItem(Typ)) then
+      if (Typ.DeclarationList <> nil) or (Typ.Name <> '') then
         Typ := Typ.CreateCopy();
       Typ.Name := Name;
       addLocalDecl(Typ);
@@ -3149,17 +3152,17 @@ begin
       Tokenizer.Expect(tk_sym_SemiColon, False, False);
     until (Tokenizer.Next() <> tk_Identifier);
 
-    while (TypeForwards.Count > 0) do
-      with __LapeType_Pointer(TypeForwards.ItemsI[0]) do
+    while (Resolved < TypeForwards.Count) do
+      with __LapeType_Pointer(TypeForwards.ItemsI[Resolved]) do
       begin
-        FPType := TLapeType(getDeclarationNoWith(TypeForwards.Key[0]));
+        FPType := TLapeType(getDeclarationNoWith(TypeForwards.Key[Resolved]));
         if (not HasType()) then
-          LapeExceptionFmt(lpeInvalidForward, [TypeForwards.Key[0]], DocPos);
-        TypeForwards.Delete(0);
+          LapeExceptionFmt(lpeInvalidForward, [TypeForwards.Key[Resolved]], DocPos);
+        Inc(Resolved);
       end;
   finally
-    while (TypeForwards.Count > 0) do
-      TypeForwards.Delete(0).Free();
+    for i := Resolved to TypeForwards.Count - 1 do
+      TypeForwards.ItemsI[i].Free();
     TypeForwards.Free();
   end;
 end;
@@ -4168,13 +4171,13 @@ begin
   FOnHandleExternal := nil;
   FOnFindFile := nil;
 
-  FPreprocessorFuncs := TLapePreprocessorFuncs.Create(nil, dupError, False);
+  FPreprocessorFuncs := TLapePreprocessorFuncs.Create(nil);
   FPreprocessorFuncs.Add('DEFINED', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorFunc);
   FPreprocessorFuncs.Add('DECLARED', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorFunc);
   FPreprocessorFuncs.Add('FILEEXISTS', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorFunc);
   FPreprocessorFuncs.Add('INCLUDED', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorFunc);
 
-  FPreprocessorMacros := TLapePreprocessorFuncs.Create(nil, dupError, False);
+  FPreprocessorMacros := TLapePreprocessorFuncs.Create(nil);
   FPreprocessorMacros.Add('FILE', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
   FPreprocessorMacros.Add('DIR', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
   FPreprocessorMacros.Add('ENV', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
@@ -4185,8 +4188,8 @@ begin
   FPreprocessorMacros.Add('NOW', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
   FPreprocessorMacros.Add('FUNC', {$IFDEF FPC}@{$ENDIF}HandlePreprocessorMacro);
 
-  FInternalMethodMap := TLapeInternalMethodMap.Create(nil, dupIgnore, True, '', False);
-  FForwards := TLapeFuncForwards.Create(nil, dupError, True);
+  FInternalMethodMap := TLapeInternalMethodMap.Create(nil);
+  FForwards := TLapeFuncForwards.Create(nil, dupError);
   FInternalMethodMap['Write'] := TLapeTree_InternalMethod_Write;
   FInternalMethodMap['WriteLn'] := TLapeTree_InternalMethod_WriteLn;
   FInternalMethodMap['ToStr'] := TLapeTree_InternalMethod_ToStr;
@@ -4543,7 +4546,7 @@ var
   i: Integer;
 begin
   S := UpperCase(AName);
-  for i := 0 to FBaseDefines.Count - 1 do
+  for i := 0 to High(FBaseDefines) do
     if (FBaseDefines[i].Name = S) then
       Exit(True);
 
@@ -4556,7 +4559,7 @@ var
   i: Integer;
 begin
   S := UpperCase(AName);
-  for i := 0 to FDefines.Count - 1 do
+  for i := 0 to High(FDefines) do
     if (FDefines[I].Name = S) then
       Exit(True);
 
@@ -4576,12 +4579,11 @@ begin
   // modify value if already exists
   if (AValue <> '') then
   begin
-    for i := 0 to FDefines.Count - 1 do
+    for i := 0 to High(FDefines) do
       if (FDefines[i].Name = S) then
       begin
-        Def.Name  := S;
-        Def.Value := AValue;
-        FDefines[I] := Def;
+        FDefines := Copy(FDefines); // Can be FBaseDefines
+        FDefines[i].Value := AValue;
 
         Exit;
       end;
@@ -4590,7 +4592,7 @@ begin
   Def.Name  := S;
   Def.Value := AValue;
 
-  FDefines.Add(Def);
+  Insert(Def, FDefines, Length(FDefines));
 end;
 
 procedure TLapeCompiler.addBaseDefine(AName: lpString; AValue: lpString);
@@ -4602,7 +4604,7 @@ begin
     Def.Name  := UpperCase(AName);
     Def.Value := AValue;
 
-    FBaseDefines.Add(Def);
+    Insert(Def, FBaseDefines, Length(FBaseDefines));
   end;
 end;
 

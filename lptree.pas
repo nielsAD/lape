@@ -895,7 +895,7 @@ constructor TLapeTree_OpenArray.Create(ACompiler: TLapeCompilerBase; const ADocP
 begin
   inherited Create(ACompiler, ADocPos);
   FType := nil;
-  FValues := TLapeStatementList.Create(nil, dupAccept, False);
+  FValues := TLapeStatementList.Create(nil, dupAccept);
   FInvalidCastIndex := -1;
 end;
 
@@ -2092,7 +2092,7 @@ begin
   inherited Create(ACompiler, ADocPos);
 
   setExpr(Ident);
-  FParams := TLapeExpressionList.Create(nil, dupAccept, False);
+  FParams := TLapeExpressionList.Create(nil, dupAccept);
   FConstant := bFalse;
 end;
 
@@ -3053,7 +3053,7 @@ end;
 constructor TLapeTree_StatementList.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
-  FStatements := TLapeStatementList.Create(nil, dupAccept, False);
+  FStatements := TLapeStatementList.Create(nil, dupAccept);
 end;
 
 destructor TLapeTree_StatementList.Destroy;
@@ -3119,7 +3119,7 @@ begin
   Method := AMethod;
   SelfVar := NullResVar;
   FScope := AScope;
-  FExitStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
+  FExitStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
 end;
 
 destructor TLapeTree_Method.Destroy;
@@ -3286,7 +3286,7 @@ constructor TLapeTree_With.Create(ACompiler: TLapeCompilerBase; const ADocPos: T
 begin
   inherited;
   FBody := nil;
-  FWithList := TLapeExpressionList.Create(nil, dupAccept, False);
+  FWithList := TLapeExpressionList.Create(nil, dupAccept);
 end;
 
 destructor TLapeTree_With.Destroy;
@@ -3529,8 +3529,8 @@ constructor TLapeTree_CaseBranch.Create(ACompiler: TLapeCompilerBase; const ADoc
 begin
   inherited Create(ACompiler, ADocPos);
 
-  FValues := TLapeStatementList.Create(nil, dupAccept, False);
-  FFallThroughStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, False);
+  FValues := TLapeStatementList.Create(nil, dupAccept);
+  FFallThroughStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
 end;
 
 destructor TLapeTree_CaseBranch.Destroy;
@@ -3680,7 +3680,7 @@ begin
   inherited;
   FCondition := nil;
   FElse := nil;
-  FBranches := TCaseBranches.Create(nil, dupAccept, False);
+  FBranches := TCaseBranches.Create(nil, dupAccept);
 end;
 
 destructor TLapeTree_Case.Destroy;
@@ -3763,8 +3763,8 @@ end;
 constructor TLapeTree_While.Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited;
-  FBreakStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
-  FContinueStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
+  FBreakStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
+  FContinueStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
 end;
 
 destructor TLapeTree_While.Destroy;
@@ -3814,8 +3814,8 @@ constructor TLapeTree_Repeat.Create(ACompiler: TLapeCompilerBase; const ADocPos:
 begin
   inherited;
 
-  FBreakStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
-  FContinueStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept, True);
+  FBreakStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
+  FContinueStatements := TLapeFlowStatementList.Create(NullFlowStatement, dupAccept);
 end;
 
 destructor TLapeTree_Repeat.Destroy;
