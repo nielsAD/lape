@@ -89,7 +89,16 @@ begin
   Assert(good(a.Intersection(b), [[1,1,1,1],[2,2,2,2]]));
 end;
 
+procedure TestRepeated();
+var a,b: TIntegerArray;
 begin
+  a := [2,2,3];
+  b := [2];
+  Assert(ArrayIntersection(a, b).Equals([2,2]));
+end;
+
+begin
+  TestRepeated();
   TestIntegerArray();
   TestPointArray();
   TestBoxArray();

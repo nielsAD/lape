@@ -4,8 +4,23 @@ const
   a: array[0..3] of Int32 = [1, 2, 3, 4];
 var
   b: array[0..3] of Int64;
+  c, d: array[1..4] of Int32;
+  e: array[-1..2] of Int64;
+  f, g: array[0..3] of Byte;
 begin
   b := a;
   Assert(b[0] = 1, 'b[0] <> 1');
   Assert(b[3] = 4, 'b[3] <> 4');
+
+  // different lower bounds
+  c := a;
+  Assert((c[1] = 1) and (c[4] = 4));
+  e := c;
+  Assert((e[-1] = 1) and (e[2] = 4));
+
+  // 4 and 16 bytes
+  f := g := [1, 2, 3, 4];
+  Assert((f[3] = 4) and (g[3] = 4));
+  d := c := a;
+  Assert(d[4] = 4);
 end;

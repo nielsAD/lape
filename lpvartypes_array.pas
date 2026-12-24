@@ -1135,6 +1135,11 @@ begin
     Result.CopyFlags(Left);
   end
   else if (op = op_Assign) and (BaseType = ltStaticArray) and CompatibleWith(Right.VarType) then
+  begin
+    // Same length but other indexes: use ours for both
+    if (TLapeType_StaticArray(Right.VarType).Range.Lo <> FRange.Lo) then
+      Right.VarType := FCompiler.addManagedType(TLapeType_StaticArray.Create(FRange, TLapeType_StaticArray(Right.VarType).PType, FCompiler));
+
     if (not NeedInitialization) and Equals(Right.VarType) and (Size > 0) then
     begin
       Left.VarType := FCompiler.getBaseType(DetermineIntType(Size, False));
@@ -1143,6 +1148,7 @@ begin
       begin
         Right.VarType := Left.VarType;
         Result := Left.VarType.Eval(op_Assign, Left, Right, Pos);
+        Result.VarType := Self;
       end
       else
       begin
@@ -1187,7 +1193,8 @@ begin
       end;
 
       Result := Left;
-    end
+    end;
+  end
   else
     Result := inherited;
 end;

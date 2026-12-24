@@ -489,37 +489,46 @@ var
   _LapeArraySlice: lpString =
     'procedure _ArraySlice(p: Pointer; ElSize, Len: SizeInt;'                         + LineEnding +
     '                      Start, Stop, Step: SizeInt;'                               + LineEnding +
-    '                      Copy: private procedure(constref Src; var Dst);' + LineEnding +
+    '                      Copy: private procedure(constref Src; var Dst);'           + LineEnding +
     '                      out Result: Pointer);'                                     + LineEnding +
     'var'                                                                             + LineEnding +
-    '  i, PtrInc: SizeInt;'                                                           + LineEnding +
+    '  Count: SizeInt = 0;'                                                           + LineEnding +
+    '  PtrInc: SizeInt;'                                                              + LineEnding +
     '  Upper: PtrUInt;'                                                               + LineEnding +
     '  Src, Dest: Pointer;'                                                           + LineEnding +
     'begin'                                                                           + LineEnding +
-    '  if (Len = 0) then'                                                             + LineEnding +
-    '    Exit;'                                                                       + LineEnding +
+    '  if (Step = 0) then'                                                            + LineEnding +
+    '    raise "Slice step cannot be zero";'                                          + LineEnding +
     ''                                                                                + LineEnding +
-    '  if (Step > 0) and (Stop >= Len)  then'                                         + LineEnding +
-    '    Stop  := Len;   // not inclusive'                                            + LineEnding +
-    '  if (Step < 0) and (Start >= Len) then'                                         + LineEnding +
-    '    Start := Len-1; // inclusive'                                                + LineEnding +
-    '  if ((Stop  < 0) and ((Abs(Stop) > Abs(Start)) or (Step > 0))) then'            + LineEnding +
-    '    Stop  := Len+Stop;'                                                          + LineEnding +
     '  if (Start < 0) then'                                                           + LineEnding +
-    '    Start := Len+Start;'                                                         + LineEnding +
+    '    Start := Start + Len;'                                                       + LineEnding +
+    '  if (Stop < 0) then'                                                            + LineEnding +
+    '    Stop := Stop + Len;'                                                         + LineEnding +
     ''                                                                                + LineEnding +
-    '  Len := Max(0, Ceil((Stop-Start) / Step));'                                     + LineEnding +
-    '  if (Len = 0) then'                                                             + LineEnding +
+    '  // Stop is not inclusive'                                                      + LineEnding +
+    '  if (Step > 0) then'                                                            + LineEnding +
+    '  begin'                                                                         + LineEnding +
+    '    Start := Max(Start, 0);'                                                     + LineEnding +
+    '    Stop := Min(Stop, Len);'                                                     + LineEnding +
+    '    if (Start < Stop) then'                                                      + LineEnding +
+    '      Count := (Stop - Start - 1) div Step + 1;'                                 + LineEnding +
+    '  end else'                                                                      + LineEnding +
+    '  begin'                                                                         + LineEnding +
+    '    Start := Min(Start, Len - 1);'                                               + LineEnding +
+    '    Stop := Max(Stop, -1);'                                                      + LineEnding +
+    '    if (Start > Stop) then'                                                      + LineEnding +
+    '      Count := (Stop - Start + 1) div Step + 1;'                                 + LineEnding +
+    '  end;'                                                                          + LineEnding +
+    ''                                                                                + LineEnding +
+    '  if (Count = 0) then'                                                           + LineEnding +
     '    Exit;'                                                                       + LineEnding +
     ''                                                                                + LineEnding +
-    '  _ArraySetLength(Result, Len, ElSize, nil, nil);'                               + LineEnding +
+    '  _ArraySetLength(Result, Count, ElSize, nil, nil);'                             + LineEnding +
     ''                                                                                + LineEnding +
     '  Src := p[Start * ElSize];'                                                     + LineEnding +
     '  Dest := Result;'                                                               + LineEnding +
-    '  Upper := PtrUInt(Result[(Len - 1) * ElSize]);'                                 + LineEnding +
-    '  PtrInc := ElSize * Abs(Step);'                                                 + LineEnding +
-    '  if (Step < 0) then'                                                            + LineEnding +
-    '    PtrInc := -PtrInc;'                                                          + LineEnding +
+    '  Upper := PtrUInt(Result[(Count - 1) * ElSize]);'                               + LineEnding +
+    '  PtrInc := ElSize * Step;'                                                      + LineEnding +
     ''                                                                                + LineEnding +
     '  if (Pointer(Copy) = nil) then'                                                 + LineEnding +
     '  begin'                                                                         + LineEnding +

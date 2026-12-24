@@ -568,9 +568,10 @@ end;
 
 function TLapeTree_InternalMethod_Slice.Compile: TResVar;
 var
-  ArrayVar: TResVar;
+  ArrayVar, ArrayPtr: TResVar;
   ArrayType: TLapeType;
   Len: TLapeTree_InternalMethod_Length;
+  WasWriteable: Boolean;
 begin
   Result := NullResVar;
 
@@ -587,6 +588,15 @@ begin
 
   Len := TLapeTree_InternalMethod_Length.Create(Self);
   Len.addParam(TLapeTree_ResVar.Create(ArrayVar, Self));
+
+  if (ArrayVar.VarType.BaseType = ltStaticArray) then
+  begin
+    WasWriteable := ArrayVar.Writeable;
+    ArrayVar.Writeable := True; // otherwise a function result has no address
+    ArrayPtr := ArrayVar.VarType.Eval(op_Addr, ArrayVar, NullResVar, DocPos);
+    ArrayVar.Writeable := WasWriteable;
+    ArrayVar := ArrayPtr;
+  end;
 
   ArrayVar.VarType := FCompiler.getBaseType(ltPointer);
   Result.VarType := FCompiler.getBaseType(ltPointer);
@@ -1763,7 +1773,7 @@ begin
               end;
             end
             else if (i <> 1) then
-              Params.Add(Self.FParams[i]);
+              addParam(TLapeTree_ResVar.Create(Self.FParams[i].Compile(), Self.FParams[i])); // once, before the loop
         Compile();
       finally
         Free();

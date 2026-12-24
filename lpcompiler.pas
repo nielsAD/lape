@@ -609,10 +609,10 @@ begin
     'begin                                           ' + LineEnding +
     '  case _ArrayRange(Param0, Ptr, Upper) of       ' + LineEnding +
     '    0: Result := Default(TType);                ' + LineEnding +
-    '    1: Result := Param0[0];                     ' + LineEnding +
+    '    1: Result := Ptr^;                          ' + LineEnding +
     '    else                                        ' + LineEnding +
     '    begin                                       ' + LineEnding +
-    '      Result := Param0[0];                      ' + LineEnding +
+    '      Result := Ptr^;                           ' + LineEnding +
     '      while (PtrUInt(Ptr) <= PtrUInt(Upper)) do ' + LineEnding +
     '      begin                                     ' + LineEnding +
     '        if (Ptr^ < Result) then                 ' + LineEnding +
@@ -648,10 +648,10 @@ begin
     'begin                                           ' + LineEnding +
     '  case _ArrayRange(Param0, Ptr, Upper) of       ' + LineEnding +
     '    0: Result := Default(TType);                ' + LineEnding +
-    '    1: Result := Param0[0];                     ' + LineEnding +
+    '    1: Result := Ptr^;                          ' + LineEnding +
     '    else                                        ' + LineEnding +
     '    begin                                       ' + LineEnding +
-    '      Result := Param0[0];                      ' + LineEnding +
+    '      Result := Ptr^;                           ' + LineEnding +
     '      while (PtrUInt(Ptr) <= PtrUInt(Upper)) do ' + LineEnding +
     '      begin                                     ' + LineEnding +
     '        if (Ptr^ > Result) then                 ' + LineEnding +
@@ -1080,7 +1080,7 @@ begin
     '  Val: PType(Param0);                                     ' + LineEnding +
     '  Count: Int32 = 0;                                       ' + LineEnding +
     'begin                                                     ' + LineEnding +
-    '  SetLength(Result, Min(Length(Param0), Length(Param1))); ' + LineEnding +
+    '  SetLength(Result, Length(Param0));                      ' + LineEnding +
     '  for Val in Param0 do                                    ' + LineEnding +
     '    if IndexOf(Val, Param1) > -1 then                     ' + LineEnding +
     '    begin                                                 ' + LineEnding +
@@ -1109,7 +1109,7 @@ function TLapeCompiler.GetMethod_ArrayEquals(Sender: TLapeType_OverloadedMethod;
     ElementType: TLapeType;
   begin
     Result := False;
-    if (AParams[0].ClassType = TLapeType_DynArray) then
+    if (AParams[0].ClassType = TLapeType_DynArray) and AParams[0].Equals(AParams[1]) then
     begin
       ElementType := TLapeType_DynArray(AParams[0]).PType;
       if (ElementType <> nil) and (not ElementType.NeedInitialization) then

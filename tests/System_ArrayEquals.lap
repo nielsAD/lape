@@ -28,6 +28,8 @@ var padded1,padded2: TPaddedArray;
 var init1,init2: TInitArray;
 var atpa1,atpa2: T2DPointArray;
 var str1,str2: TStringArray;
+var i64: array of Int64;
+var stat: array[5..7] of Int32 = [1,2,3];
 begin
   // tia, will use CompareMem
   Assert(ArrayEquals(tia1,tia2));
@@ -106,4 +108,13 @@ begin
   str1 := ['hello', 'world'];
   str2 := ['world', 'hello'];
   Assert(not ArrayEquals(str1, str2));
+
+  // different types
+  tia1 := [1,2,3];
+  i64 := [1,2,3];
+  Assert(ArrayEquals(tia1, i64));
+  Assert(ArrayEquals(i64, tia1));
+  Assert(ArrayEquals(tia1, stat));
+  i64[2] := 4;
+  Assert(not ArrayEquals(tia1, i64));
 end;
