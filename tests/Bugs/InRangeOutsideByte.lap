@@ -1,0 +1,5 @@
+var
+  i: Int32 = 2;
+begin
+  WriteLn(i in [-5..5]);
+end.

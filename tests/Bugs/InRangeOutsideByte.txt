@@ -1,0 +1,1 @@
+Invalid constant (Byte) set at line 4, column 13 in file "InRangeOutsideByte.lap"

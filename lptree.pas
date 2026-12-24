@@ -127,9 +127,8 @@ type
     function Evaluate: TLapeGlobalVar; override;
     function Compile: TResVar; override;
 
-    function toByteSet: Boolean;
-    function toCharSet: Boolean;
-    function toSet: Boolean;
+    function toSet: Boolean; overload;
+    function toSet(BaseType: ELapeBaseType): Boolean; overload;
 
     property ToType: TLapeType read FType write setType;
     property Values: TLapeStatementList read FValues;
@@ -1463,148 +1462,60 @@ begin
   Result.isConstant := True;
 end;
 
-function TLapeTree_OpenArray.toByteSet: Boolean;
+// BaseType is ltUInt8 or ltAnsiChar
+function TLapeTree_OpenArray.toSet(BaseType: ELapeBaseType): Boolean;
+const
+  SetRange: TLapeRange = (Lo: 0; Hi: 255);
 var
-  NeedRebuild: Boolean;
+  ValidTypes: set of ELapeBaseType;
 
-  function isIntegerConst(Expr: TLapeTree_ExprBase): Boolean;
+  function isValid(Expr: TLapeTree_ExprBase): Boolean;
   begin
-    if (Expr is TLapeTree_ExprBase) and Expr.isConstant and (Expr.resType.BaseType in LapeIntegerTypes) and
-       (Expr.Evaluate.AsInteger >= 0) and (Expr.Evaluate.AsInteger <= 255) then
-    begin
-      Result := True;
-      if not NeedRebuild then
-        NeedRebuild := (Expr.resType.BaseType <> ltUInt8);
-    end else
-      Result := False;
+    Result := (Expr <> nil) and Expr.isConstant() and (Expr.resType().BaseType in ValidTypes) and
+      (Expr.Evaluate().AsInteger >= SetRange.Lo) and (Expr.Evaluate().AsInteger <= SetRange.Hi);
   end;
 
-  procedure Add(Expr: TLapeTree_ExprBase);
-  begin
-    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Expr.Evaluate.AsInteger, ltUInt8), Self));
-  end;
-
-  procedure AddRange(Expr: TLapeTree_Range);
+  procedure AddRange(Lo, Hi: TLapeTree_ExprBase);
   var
     i: Integer;
   begin
-    for i := Expr.Lo.Evaluate.AsInteger to Expr.Hi.Evaluate.AsInteger do
-      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(i, ltUInt8), Self));
+    for i := Lo.Evaluate().AsInteger to Hi.Evaluate().AsInteger do
+      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(i, BaseType), Self));
   end;
 
-const
-  UInt8Range: TLapeRange = (Lo: Low(UInt8); Hi: High(UInt8));
-var
-  OldCount, i: Integer;
-begin
-  Result := True;
-  if (FValues.Count = 0) or (FValues.Count > 256) then
-    Exit(False);
-
-  NeedRebuild := False;
-  for i := 0 to FValues.Count - 1 do
-  begin
-    if ((FValues[i] is TLapeTree_ExprBase) and isIntegerConst(TLapeTree_ExprBase(FValues[i]))) or
-       ((FValues[i] is TLapeTree_Range)    and isIntegerConst(TLapeTree_Range(FValues[i]).Lo)) or
-       ((FValues[i] is TLapeTree_Range)    and isIntegerConst(TLapeTree_Range(FValues[i]).Hi)) then
-      Continue;
-
-    Exit(False);
-  end;
-
-  ToType := FCompiler.addManagedType(TLapeType_Set.Create(
-    TLapeType_SubRange(FCompiler.addManagedType(TLapeType_SubRange.Create(UInt8Range, FCompiler, FCompiler.getBaseType(ltUInt8)))), FCompiler));
-
-  if NeedRebuild then
-  begin
-    // create new uint8 consts
-    OldCount := FValues.Count;
-    for i := 0 to FValues.Count - 1 do
-      if (FValues[i] is TLapeTree_ExprBase) then
-        Add(TLapeTree_ExprBase(FValues[i]))
-      else if (FValues[i] is TLapeTree_Range) then
-        AddRange(TLapeTree_Range(FValues[i]));
-
-    // delete old values
-    for i := 0 to OldCount - 1 do
-      FValues[0].Free();
-  end;
-
-  Assert(canCast);
-  Assert(isConstant);
-  Assert((FValues.Count > 0) and (FValues.Count <= 256));
-end;
-
-function TLapeTree_OpenArray.toCharSet: Boolean;
-var
-  NeedRebuild: Boolean;
-
-  function isCharConst(Expr: TLapeTree_ExprBase): Boolean;
-  begin
-    if (Expr is TLapeTree_ExprBase) and Expr.isConstant and (Expr.resType.BaseType in LapeCharTypes) and
-       (Expr.Evaluate.AsInteger >= 0) and (Expr.Evaluate.AsInteger <= 255) then
-    begin
-      Result := True;
-      if not NeedRebuild then
-        NeedRebuild := (Expr.resType.BaseType <> ltAnsiChar);
-    end else
-      Result := False;
-  end;
-
-  procedure Add(Expr: TLapeTree_ExprBase);
-  begin
-    addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(Expr.Evaluate.AsInteger, ltAnsiChar), Self));
-  end;
-
-  procedure AddRange(Expr: TLapeTree_Range);
-  var
-    i: Integer;
-  begin
-    for i := Expr.Lo.Evaluate.AsInteger to Expr.Hi.Evaluate.AsInteger do
-      addValue(TLapeTree_GlobalVar.Create(FCompiler.getConstInt(i, ltAnsiChar), Self));
-  end;
-
-const
-  CharRange: TLapeRange = (Lo: Ord(Low(AnsiChar)); Hi: Ord(High(AnsiChar)));
 var
   i, OldCount: Integer;
 begin
-  Result := True;
-  if (FValues.Count = 0) or (FValues.Count > 256) then
+  if (BaseType = ltAnsiChar) then
+    ValidTypes := LapeCharTypes
+  else
+    ValidTypes := LapeIntegerTypes;
+
+  OldCount := FValues.Count;
+  if (OldCount = 0) or (OldCount > 256) then
     Exit(False);
 
-  NeedRebuild := False;
-  for i := 0 to FValues.Count - 1 do
-  begin
-    if ((FValues[i] is TLapeTree_ExprBase) and isCharConst(TLapeTree_ExprBase(FValues[i]))) or
-       ((FValues[i] is TLapeTree_Range)    and isCharConst(TLapeTree_Range(FValues[i]).Lo)) or
-       ((FValues[i] is TLapeTree_Range)    and isCharConst(TLapeTree_Range(FValues[i]).Hi)) then
-      Continue;
+  for i := 0 to OldCount - 1 do
+    if (FValues[i] is TLapeTree_Range) then
+    begin
+      if (not isValid(TLapeTree_Range(FValues[i]).Lo)) or (not isValid(TLapeTree_Range(FValues[i]).Hi)) then
+        Exit(False);
+    end
+    else if (not (FValues[i] is TLapeTree_ExprBase)) or (not isValid(TLapeTree_ExprBase(FValues[i]))) then
+      Exit(False);
 
-    Exit(False);
-  end;
+  // Replace everything with constants of BaseType
+  for i := 0 to OldCount - 1 do
+    if (FValues[i] is TLapeTree_Range) then
+      AddRange(TLapeTree_Range(FValues[i]).Lo, TLapeTree_Range(FValues[i]).Hi)
+    else
+      AddRange(TLapeTree_ExprBase(FValues[i]), TLapeTree_ExprBase(FValues[i]));
+  for i := 0 to OldCount - 1 do
+    FValues[0].Free();
 
   ToType := FCompiler.addManagedType(TLapeType_Set.Create(
-    TLapeType_SubRange(FCompiler.addManagedType(TLapeType_SubRange.Create(CharRange, FCompiler, FCompiler.getBaseType(ltAnsiChar)))), FCompiler));
-
-  if NeedRebuild then
-  begin
-    // create new ansichar consts
-    OldCount := FValues.Count;
-    for i := 0 to FValues.Count - 1 do
-      if (FValues[i] is TLapeTree_ExprBase) then
-        Add(TLapeTree_ExprBase(FValues[i]))
-      else if (FValues[i] is TLapeTree_Range) then
-        AddRange(TLapeTree_Range(FValues[i]));
-
-    // delete old values
-    for i := 0 to OldCount - 1 do
-      FValues[0].Free();
-  end;
-
-  Assert(canCast);
-  Assert(isConstant);
-  Assert((FValues.Count > 0) and (FValues.Count <= 256));
+    TLapeType_SubRange(FCompiler.addManagedType(TLapeType_SubRange.Create(SetRange, FCompiler, FCompiler.getBaseType(BaseType)))), FCompiler));
+  Result := canCast() and isConstant();
 end;
 
 function TLapeTree_OpenArray.toSet: Boolean;
@@ -2722,10 +2633,10 @@ begin
               if not TLapeTree_OpenArray(Right).toSet() then
                 LapeException(lpeInvalidConstSet, DocPos);
             ltUInt8..ltInt64:
-              if not TLapeTree_OpenArray(Right).toByteSet() then
+              if not TLapeTree_OpenArray(Right).toSet(ltUInt8) then
                 LapeException(lpeInvalidConstByteSet, DocPos);
             ltAnsiChar:
-              if not TLapeTree_OpenArray(Right).toCharSet() then
+              if not TLapeTree_OpenArray(Right).toSet(ltAnsiChar) then
                 LapeException(lpeInvalidConstCharSet, DocPos);
             else
               LapeException(lpeInvalidSet, DocPos);
