@@ -640,7 +640,7 @@ end;
 procedure _LapeAtomicInc(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
   {$IFDEF FPC}
-  PPtrInt(Result)^ := {$IFDEF CPU64}InterLockedIncrement64{$ELSE}InterLockedIncrement{$ENDIF}(PPtrInt(Params^[0])^);
+  PPointer(Result)^ := InterLockedIncrement(PPointer(Params^[0])^);
   {$ELSE}
   PInt32(Result)^ := AtomicIncrement(PInt32(Params^[0])^);
   {$ENDIF}
@@ -649,7 +649,7 @@ end;
 procedure _LapeAtomicDec(const Params: PParamArray; const Result: Pointer); {$IFDEF Lape_CDECL}cdecl;{$ENDIF}
 begin
   {$IFDEF FPC}
-  PPtrInt(Result)^ := {$IFDEF CPU64}InterLockedDecrement64{$ELSE}InterLockedDecrement{$ENDIF}(PPtrInt(Params^[0])^);
+  PPointer(Result)^ := InterLockedDecrement(PPointer(Params^[0])^);
   {$ELSE}
   PInt32(Result)^ := AtomicDecrement(PInt32(Params^[0])^);
   {$ENDIF}

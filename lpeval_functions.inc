@@ -3399,9 +3399,9 @@ begin
     PPointer(Dest)^ := PPointer(Left)^;
     if (PPointer(Dest)^ <> nil) then
       {$IFDEF FPC}
-      Inc(PtrInt(Pointer(PtrInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(PtrInt))^));
+      InterLockedIncrement(PPointer(PtrUInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(Pointer))^);
       {$ELSE}
-      Inc(PInt32(PtrUInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(Int32))^);
+      AtomicIncrement(PInt32(PtrUInt(PPointer(Dest)^) - SizeOf(SizeInt) - SizeOf(Int32))^);
       {$ENDIF}
   end;
 end;
