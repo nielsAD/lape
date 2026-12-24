@@ -160,6 +160,8 @@ type
   protected
     FExpr: TLapeTree_ExprBase;
     FRealIdent: TLapeTree_ExprBase;
+    FRealIdentType: TLapeType;
+    FRealIdentCount: Integer;
     FParams: TLapeExpressionList;
 
     procedure CheckHints(VarType: TLapeType; const Pos: TDocPos);
@@ -1962,6 +1964,9 @@ begin
   Result := MethodIndex > -1;
   if Result then
   begin
+    FRealIdentType := ExpectType;
+    FRealIdentCount := Overloaded.ManagedDeclarations.Count;
+
     IndexOp := TLapeTree_Operator.Create(op_Index, FExpr);
     IndexOp.Left := FExpr;
     IndexOp.Right := TLapeTree_Integer.Create(MethodIndex, Self);
@@ -2146,10 +2151,13 @@ end;
 
 function TLapeTree_Invoke.setExpectedType(ExpectType: TLapeType): TLapeTree_Base;
 begin
+  Result := Self;
+  if (FRealIdent <> nil) and (ExpectType = FRealIdentType) and (FExpr.resType().ManagedDeclarations.Count = FRealIdentCount) then
+    Exit;
+
   if (ExpectType <> nil) then
     setRealIdent(nil);
   getRealIdent(ExpectType);
-  Result := Self;
 end;
 
 function TLapeTree_Invoke.resType: TLapeType;

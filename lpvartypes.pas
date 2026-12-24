@@ -432,6 +432,9 @@ type
     FOfType: TInitBool;
 
     function getAsString: lpString; override;
+    // Lowest is the best match, -1 = no match
+    function ParamCost(const Param: TLapeParameter; Arg: TLapeType): SizeInt;
+    function MethodCost(Method: TLapeType_Method; const AParams: TLapeTypeArray; AResult: TLapeType): SizeInt;
   public
     OnFunctionNotFound: TLapeGetOverloadedMethod;
     NeedFullMatch: Boolean;
@@ -3001,113 +3004,130 @@ begin
     Result := -1;
 end;
 
-function TLapeType_OverloadedMethod.getMethodIndex(AParams: TLapeTypeArray; AResult: TLapeType; AObjectType: TLapeType): Integer;
-
-  function SizeWeight(a, b: TLapeType): SizeInt; {$IFDEF Lape_Inline}inline;{$ENDIF}
-  begin
-    Result := Abs(a.Size - b.Size);
-    if (a.BaseType <> b.BaseType) then
-      Result := Result + 1;
-
-    if (a.BaseType in LapeRealTypes) and (b.BaseType in LapeRealTypes+LapeIntegerTypes) then
-      if (a.BaseType >= b.BaseType) then
-        if (b.BaseType in LapeIntegerTypes) then
-          Result := (Ord(a.BaseType) - Ord(b.BaseType)) + 12
-        else
-          Result := Ord(a.BaseType) - Ord(b.BaseType)
-      else
-        Result := (Ord(b.BaseType) - Ord(a.BaseType)) + 4
-    else if (a.BaseType in LapeBoolTypes) and (b.BaseType in LapeBoolTypes) then
-      Result := Ord(a.BaseType) - Ord(b.BaseType)
-    else if (a.BaseType in LapeStringTypes) and (b.BaseType in LapeStringTypes) then
-      if (a.BaseType >= b.BaseType) then
-        Result := Ord(a.BaseType) - Ord(b.BaseType)
-      else
-        Result := (Ord(b.BaseType) - Ord(a.BaseType)) * 4
-    else if (a.BaseType in LapeArrayTypes) and (b.BaseType in LapeArrayTypes) then
-      {nothing}
-    else if (a.BaseType in LapePointerTypes) and (b.BaseType in LapePointerTypes) then
-      if (TLapeType_Pointer(a).PConst <> TLapeType_Pointer(b).PConst) then
-        Result := Result + 1
-      else
-        {nothing}
-    else if (a.BaseType in LapeOrdinalTypes) and (b.BaseType in LapeOrdinalTypes) then
-    begin
-      if (a.VarLo().AsInteger <= b.VarLo().AsInteger) and (UInt64(a.VarHi().AsInteger) >= UInt64(b.VarHi().AsInteger)) then
-          Result := Result - 1
-      else if (a.Size < b.Size) then
-        Result := Result + 24;
-      if ((a.BaseIntType in LapeSignedIntegerTypes) = (b.BaseIntType in LapeSignedIntegerTypes)) then
-        Result := Result - 1;
-    end
-    else
-    begin
-      Result := Result * 2;
-      if (a.Size < b.Size) then
-        Result := Result * 2;
-    end;
-  end;
-
+function ConversionCost(ToType, FromType: TLapeType): SizeInt;
 var
-  MethodIndex, ParamsCount, AIndx, i: Integer;
-  Weight, MinWeight: SizeInt;
-  Match: Boolean;
+  Steps: Integer;
+begin
+  Steps := Ord(ToType.BaseType) - Ord(FromType.BaseType);
+  Result := Abs(ToType.Size - FromType.Size);
+  if (Steps <> 0) then
+    Result := Result + 1;
+
+  if (ToType.BaseType in LapeRealTypes) and (FromType.BaseType in LapeIntegerTypes) then
+    Result := Steps + 12
+  else if (ToType.BaseType in LapeRealTypes) and (FromType.BaseType in LapeRealTypes) then
+    if (Steps >= 0) then
+      Result := Steps
+    else
+      Result := 4 - Steps
+  else if (ToType.BaseType in LapeBoolTypes) and (FromType.BaseType in LapeBoolTypes) then
+    Result := Steps
+  else if (ToType.BaseType in LapeStringTypes) and (FromType.BaseType in LapeStringTypes) then
+    if (Steps >= 0) then
+      Result := Steps
+    else
+      Result := -Steps * 4
+  else if (ToType.BaseType in LapeArrayTypes) and (FromType.BaseType in LapeArrayTypes) then
+    {nothing}
+  else if (ToType.BaseType in LapePointerTypes) and (FromType.BaseType in LapePointerTypes) then
+  begin
+    if (ToType is TLapeType_Pointer) and (FromType is TLapeType_Pointer) and
+       (TLapeType_Pointer(ToType).PConst <> TLapeType_Pointer(FromType).PConst)
+    then
+      Result := Result + 1;
+  end
+  else if (ToType.BaseType in LapeOrdinalTypes) and (FromType.BaseType in LapeOrdinalTypes) then
+  begin
+    if (ToType.VarLo().AsInteger <= FromType.VarLo().AsInteger) and (UInt64(ToType.VarHi().AsInteger) >= UInt64(FromType.VarHi().AsInteger)) then
+      Result := Result - 1
+    else if (ToType.Size < FromType.Size) then
+      Result := Result + 24;
+    if ((ToType.BaseIntType in LapeSignedIntegerTypes) = (FromType.BaseIntType in LapeSignedIntegerTypes)) then
+      Result := Result - 1;
+  end
+  else if (ToType.Size < FromType.Size) then
+    Result := Result * 4
+  else
+    Result := Result * 2;
+
+  Result := Result + 4;
+end;
+
+function TLapeType_OverloadedMethod.ParamCost(const Param: TLapeParameter; Arg: TLapeType): SizeInt;
 begin
   Result := -1;
-  MinWeight := High(Integer);
+  if (Arg = nil) then
+  begin
+    if (Param.Default <> nil) then
+      Result := 0;
+  end
+  else if (Param.VarType = nil) then
+    if NeedFullMatch then
+      Result := 3
+    else
+      Result := 1
+  else if (not Param.VarType.Equals(Arg)) then
+  begin
+    if (not NeedFullMatch) and (Param.ParType in Lape_ValParams) and Param.VarType.CompatibleWith(Arg) then
+      Result := ConversionCost(Param.VarType, Arg);
+  end
+  else if Param.VarType.Equals(Arg, False) then
+    Result := 0
+  else if (not NeedFullMatch) then
+    Result := 1;
+end;
 
-  for MethodIndex := 0 to FManagedDecls.Count - 1 do
-    with TLapeType_Method(TLapeGlobalVar(FManagedDecls[MethodIndex]).VarType) do
+function TLapeType_OverloadedMethod.MethodCost(Method: TLapeType_Method; const AParams: TLapeTypeArray; AResult: TLapeType): SizeInt;
+var
+  i, ParamsCount: Integer;
+  Arg: TLapeType;
+  Cost: SizeInt;
+begin
+  ParamsCount := Method.Params.Count - Method.ImplicitParams;
+  if (Length(AParams) > ParamsCount) or ((AResult <> nil) and (Method.Res = nil)) then
+    Exit(-1);
+
+  if (AResult = nil) or AResult.Equals(Method.Res, False) then
+    Result := 0
+  else if AResult.Equals(Method.Res) then
+    Result := 3
+  else if AResult.CompatibleWith(Method.Res) then
+    Result := ConversionCost(AResult, Method.Res)
+  else
+    Exit(-1);
+
+  for i := 0 to ParamsCount - 1 do
+  begin
+    Arg := nil;
+    if (i < Length(AParams)) then
+      Arg := AParams[i];
+
+    Cost := ParamCost(Method.Params[Method.ImplicitParams + i], Arg);
+    if (Cost < 0) then
+      Exit(-1);
+    Result := Result + Cost;
+  end;
+end;
+
+function TLapeType_OverloadedMethod.getMethodIndex(AParams: TLapeTypeArray; AResult: TLapeType; AObjectType: TLapeType): Integer;
+var
+  i: Integer;
+  Cost, Least: SizeInt;
+begin
+  Result := -1;
+  Least := High(SizeInt);
+
+  for i := 0 to FManagedDecls.Count - 1 do
+  begin
+    Cost := MethodCost(TLapeType_Method(TLapeGlobalVar(FManagedDecls[i]).VarType), AParams, AResult);
+    if (Cost = Least) then
+      Result := -1 // Ambiguous
+    else if (Cost >= 0) and (Cost < Least) then
     begin
-      ParamsCount := Params.Count - ImplicitParams;
-      if (Length(AParams) > ParamsCount) or ((AResult <> nil) and (Res = nil)) then
-        Continue;
-
-      if (AResult = nil) or AResult.Equals(Res, False) then
-        Weight := (ParamsCount * 4)
-      else if AResult.Equals(Res) then
-        Weight := (ParamsCount * 4) + 3
-      else if (not AResult.CompatibleWith(Res)) then
-        Continue
-      else
-        Weight := SizeWeight(AResult, Res) + (ParamsCount + 1) * 4;
-
-      Match := True;
-      for i := ImplicitParams to Params.Count - 1 do
-      begin
-        AIndx := i - ImplicitParams;
-        Match := False;
-
-        if ((AIndx >= Length(AParams)) or (AParams[AIndx] = nil)) and (Params[i].Default = nil) then
-          Break
-        else if (AIndx >= Length(AParams)) or (AParams[AIndx] = nil) or (Params[i].VarType = nil) or Params[i].VarType.Equals(AParams[AIndx]) then
-          if (AIndx >= Length(AParams)) or (AParams[AIndx] = nil) or ((Params[i].VarType <> nil) and Params[i].VarType.Equals(AParams[AIndx], False)) then
-            Weight := Weight - 4
-          else if NeedFullMatch then
-            if (Params[i].VarType = nil) then
-              Weight := Weight - 1
-            else
-              Break
-          else
-            Weight := Weight - 3
-        else if (not (Params[i].ParType in Lape_ValParams)) or NeedFullMatch then
-          Break
-        else if (not Params[i].VarType.CompatibleWith(AParams[AIndx])) then
-          Break
-        else
-          Weight := Weight + SizeWeight(Params[i].VarType, AParams[AIndx]);
-        Match := True;
-      end;
-
-      if Match then
-        if (Weight = MinWeight) then
-          Result := -1
-        else if (Weight < MinWeight) then
-        begin
-          Result := MethodIndex;
-          MinWeight := Weight;
-        end;
+      Result := i;
+      Least := Cost;
     end;
+  end;
 
   if (Result < 0) and ({$IFNDEF FPC}@{$ENDIF}OnFunctionNotFound <> nil) then
     Result := FManagedDecls.IndexOf(OnFunctionNotFound(Self, AObjectType, AParams, AResult));
