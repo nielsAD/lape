@@ -1,0 +1,7 @@
+type
+  PMissing = ^TMissing;
+  TRec = record
+    const C: PMissing = nil;
+  end;
+begin
+end.

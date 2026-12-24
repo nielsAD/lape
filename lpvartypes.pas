@@ -3777,6 +3777,9 @@ end;
 
 procedure TLapeCompilerBase.setEmitter(AEmitter: TLapeCodeEmitter);
 begin
+  if (AEmitter = FEmitter) then
+    Exit;
+
   FEmitter.Free();
   FEmitter := AEmitter;
   if (FEmitter <> nil) then
@@ -3852,8 +3855,11 @@ begin
   FGlobalDeclarations.ClearByClass(TLapeType_OverloadedMethod);
   FManagedDeclarations.ClearByClass(TLapeVar);
   FManagedDeclarations.ClearByClass(TLapeType_OverloadedMethod);
-  FGlobalDeclarations.Clear();
-  FManagedDeclarations.Clear();
+  // Types use each other across both lists, so the members of all of them go before any type is freed
+  FGlobalDeclarations.ClearSubDeclarations();
+  FManagedDeclarations.ClearSubDeclarations();
+  FGlobalDeclarations.ClearByClass(TLapeDeclaration);
+  FManagedDeclarations.ClearByClass(TLapeDeclaration);
   for BaseType in LapeBaseTypes do
     FreeAndNil(FBaseTypes[BaseType]);
 

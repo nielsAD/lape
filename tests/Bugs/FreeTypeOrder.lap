@@ -1,0 +1,27 @@
+type
+  TRec = record s: String; end;
+  TEnum = (e1, e2);
+
+const
+  Rec: TRec = ['abc'];
+
+procedure Test;
+type
+  TLocal = record
+    const C: TRec = ['def'];
+  end;
+begin
+  Assert(TLocal.C.s = 'def');
+end;
+
+var
+  x: record
+    const C: TRec = Rec;
+    const E: TEnum = e2;
+    i: Int32;
+  end;
+begin
+  Assert(x.C.s = 'abc');
+  Assert(x.E = e2);
+  Test();
+end.

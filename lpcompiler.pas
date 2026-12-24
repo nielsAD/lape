@@ -3113,7 +3113,7 @@ begin
       if (TypeForwards <> nil) and (Tokenizer.Tok in ParserToken_Hints) then
         ParseDeclHint(Result);
   except
-    if (Result <> nil) then
+    if (Result <> nil) and (Result.DeclarationList = nil) then
       FreeAndNil(Result);
     raise;
   end;
@@ -3126,7 +3126,7 @@ var
   TypeForwards: TLapeTypeForwards;
   Typ: TLapeType;
   Name: lpString;
-  Resolved, i: Integer;
+  Resolved: Integer;
 begin
   Resolved := 0;
   TypeForwards := TLapeTypeForwards.Create(nil);
@@ -3158,8 +3158,6 @@ begin
         Inc(Resolved);
       end;
   finally
-    for i := Resolved to TypeForwards.Count - 1 do
-      TypeForwards.ItemsI[i].Free();
     TypeForwards.Free();
   end;
 end;
@@ -4267,13 +4265,7 @@ begin
 end;
 
 destructor TLapeCompiler.Destroy;
-var
-  i: Integer;
 begin
-  for i := 0 to High(FNodes) do
-    FNodes[i].Free();
-  for i := 0 to High(FDelayedNodes) do
-    FDelayedNodes[i].Free();
   FreeAndNil(FPreprocessorFuncs);
   FreeAndNil(FPreprocessorMacros);
   FreeAndNil(FIncludes);
@@ -4285,7 +4277,17 @@ begin
 end;
 
 procedure TLapeCompiler.Clear;
+var
+  i: Integer;
 begin
+  // Nodes use the types and variables, so they go first
+  for i := 0 to High(FNodes) do
+    FNodes[i].Free();
+  FNodes := nil;
+  for i := 0 to High(FDelayedNodes) do
+    FDelayedNodes[i].Free();
+  FDelayedNodes := nil;
+
   inherited;
   FTypeID := TypeID_User;
 end;

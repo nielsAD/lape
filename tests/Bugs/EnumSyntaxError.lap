@@ -1,0 +1,4 @@
+type
+  TEnum = (e1, e2, 5);
+begin
+end.

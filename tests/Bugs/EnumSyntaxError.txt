@@ -1,0 +1,1 @@
+Found unexpected token "5", expected "Identifier" at line 2, column 20 in file "EnumSyntaxError.lap"

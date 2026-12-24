@@ -1,0 +1,7 @@
+procedure Test;
+begin
+end;
+
+begin
+  Test() * Test();
+end.

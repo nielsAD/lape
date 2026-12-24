@@ -2618,6 +2618,9 @@ begin
     else
       LeftVar := FLeft.Compile();
 
+  if (not LeftVar.HasType()) then
+    LapeException(lpeInvalidEvaluation, DocPos);
+
   if (FOperatorType in AssignOperators) and (not LeftVar.Writeable) then
     LapeException(lpeCannotAssign, [FLeft, Self]);
 
