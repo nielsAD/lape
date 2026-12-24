@@ -421,9 +421,6 @@ type
   end;
 
 const
-  op_Invoke = op_Index;
-  op_Label = op_Addr;
-
   {$IFNDEF FPC}
   LineEnding = {$IFDEF MSWINDOWS}#13#10{$ELSE}#10{$ENDIF};
   DirectorySeparator = PathDelim;

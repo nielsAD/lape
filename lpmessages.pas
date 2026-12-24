@@ -42,7 +42,6 @@ const
   lpeCannotBreak = 'Cannot break out of this statement';
   lpeCannotContinue = 'Cannot use continue in this context';
   lpeCannotEvalConst = 'Cannot be evaluated as constant';
-  lpeCannotEvalConstProc = 'Procedures cannot be used for constant evaluation';
   lpeCannotEvalRunTime = 'Cannot be evaluated at runtime';
   lpeCannotFallthrough = 'Cannot use fallthrough in this context';
   lpeCannotInvoke = 'Cannot invoke identifier';
@@ -65,7 +64,6 @@ const
   lpeDefaultParamInProperties = 'Properties do not support default parameters';
   lpeDefaultToMoreThanOne = 'Runtime default value can only be assigned to one variable';
   lpeDuplicateDeclaration = 'Duplicate declaration "%s"';
-  lpeDuplicateHashBucket = 'Duplicate hash bucket with "%s" and "%s"';
   lpeErrorScanningString = '%s while scanning string literal';
   lpeExceptionAt = '%s at line %d, column %d';
   lpeExceptionIn = '%s in "%s"';
@@ -73,7 +71,6 @@ const
   lpeExpected = '%s expected';
   lpeExpectedAssignOperator = 'Expected assign operator';
   lpeExpectedArray = 'Array expected';
-  lpeExpectedArrayOfType = 'Array expected of type "%s"';
   lpeExpectedBoolExpression = 'Boolean expression expected';
   lpeExpectedDynamicArray = 'Dynamic array expected';
   lpeExpectedNormalMethod = 'Normal method expected';
@@ -81,7 +78,6 @@ const
   lpeExpectedIndexValue = 'Expected at least one index value';
   lpeExpectedOther = 'Found unexpected token "%s", expected "%s"';
   lpeExpressionExpected = 'Expression expected';
-  lpeExpectedEnum = 'Enum expected';
   lpeFileNotFound = 'File "%s" not found';
   lpeImpossible = 'It''s impossible!';
   lpeIncompatibleAssignment = 'Can''t assign "%s" to "%s"';
@@ -111,17 +107,14 @@ const
   lpeInvalidOperator = 'Operator "%s" expects %d parameters';
   lpeInvalidRange = 'Expression is not a valid range';
   lpeInvalidUnionType = 'Invalid union type';
-  lpeInvalidValueForType = 'Invalid value for type "%s"';
   lpeInvalidWithReference = 'Invalid with-reference';
   lpeInvalidSet = 'Invalid set';
   lpeJumpInTry = 'Cannot use goto or labels in a try';
   lpeJumpOutOfFinally = 'Cannot Break, Continue, Exit or fall through out of a finally block';
   lpeLostClosingParenthesis = 'Found closing parenthesis without matching opening parenthesis';
   lpeLostConditional = 'Found conditional without matching opening statement';
-  lpeMethodOfObjectExpected = 'Expected method of object';
   lpeNoDefaultForParam = 'No default value for parameter %d found';
   lpeNoForwardMatch = 'Forwarded declaration doesn''t match';
-  lpeNoMatchingProperty = 'No matching property found';
   lpeNoProperty = 'Don''t know which property to call with params (%s)';
   lpeNoOverloadedMethod = 'Don''t know which overloaded method to call with params (%s)';
   lpeOperatorExpected = 'Operator expected';
@@ -129,7 +122,6 @@ const
   lpeOutOfStackRange = 'Out of stack range';
   lpeOutOfTypeRange  = 'Out of type range';
   lpeOutOfTypeRange1 = 'Out of type range (value:%d, low:%d, high:%d)';
-  lpeOutOfTypeRangeLow  = 'Out of type range (value:%d, low:%d)';
   lpeOutOfTypeRangeHigh = 'Out of type range (value:%d, high:%d)';
   lpeOutsideExceptBlock = 'Can only be used in an except block';
   lpeIndexOutOfRange = 'Index out of range (index:%d, low:%d, high:%d)';

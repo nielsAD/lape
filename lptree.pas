@@ -294,16 +294,13 @@ type
 
   TLapeTree_WithVar = class(TLapeTree_ExprBase)
   protected
-    FWithDeclRec: TLapeWithDeclRec;
+    FWithDecl: TLapeWithDeclaration;
   public
-    constructor Create(AWithDeclRec: TLapeWithDeclRec; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; overload; virtual;
-    constructor Create(AWithDeclRec: TLapeWithDeclRec; ASource: TLapeTree_Base); overload; virtual;
+    constructor Create(AWithDecl: TLapeWithDeclaration; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); reintroduce; virtual;
 
     function isConstant: Boolean; override;
     function Evaluate: TLapeGlobalVar; override;
     function Compile: TResVar; override;
-
-    property WithDeclRec: TLapeWithDeclRec read FWithDeclRec;
   end;
 
   TLapeTree_VarType = class(TLapeTree_GlobalVar)
@@ -446,14 +443,14 @@ type
   TLapeTree_With = class(TLapeTree_Base)
   protected
     FWithList: TLapeExpressionList;
-    FVarList: array[0..7] of TResVar;
+    FWithDecls: array of TLapeWithDeclaration;
     FBody: TLapeTree_Base;
     procedure setBody(Node: TLapeTree_Base); virtual;
   public
     constructor Create(ACompiler: TLapeCompilerBase; const ADocPos: TDocPos); override;
     destructor Destroy; override;
 
-    function addWith(AWith: TLapeTree_ExprBase): TLapeWithDeclRec; virtual;
+    function addWith(AWith: TLapeTree_ExprBase): TLapeWithDeclaration; virtual;
     function Compile: TResVar; override;
 
     property WithList: TLapeExpressionList read FWithList;
@@ -621,7 +618,6 @@ type
   end;
 
 function getFlowStatement(Offset: Integer; const Pos: TDocPos): TLapeFlowStatement; {$IFDEF Lape_Inline}inline;{$ENDIF}
-function EnsureCompound(Compiler: TLapeCompilerBase; Statement: TLapeTree_Base; AllowNil: Boolean = True): TLapeTree_StatementList;
 function GetMagicMethodOrNil(Compiler: TLapeCompilerBase; AName: lpString; AParams: array of TLapeType; AResult: TLapeType = nil): TResVar;
 function HasMagicMethod(Compiler: TLapeCompilerBase; AName: lpString; AParams: array of TLapeType; ARes: TLapeType): Boolean;
 
@@ -640,23 +636,6 @@ begin
   Result := NullFlowStatement;
   Result.CodeOffset := Offset;
   Result.DocPos := Pos;
-end;
-
-function EnsureCompound(Compiler: TLapeCompilerBase; Statement: TLapeTree_Base; AllowNil: Boolean = True): TLapeTree_StatementList;
-begin
-  if (Statement = nil) then
-    if AllowNil then
-      Result := nil
-    else
-      Result := TLapeTree_StatementList.Create(Compiler, NullDocPos)
-  else if (Statement is TLapeTree_StatementList) then
-    Result := TLapeTree_StatementList(Statement)
-  else
-  begin
-    Result := TLapeTree_StatementList.Create(Statement);
-    Result.Parent := Statement.Parent;
-    Result.addStatement(Statement);
-  end;
 end;
 
 function GetMagicMethodOrNil(Compiler: TLapeCompilerBase; AName: lpString; AParams: array of TLapeType; AResult: TLapeType = nil): TResVar;
@@ -2251,7 +2230,7 @@ var
           LapeExceptionFmt(lpeNoDefaultForParam, [Arg + 1], [FParams[Arg], Self]);
 
         Param.Default.Used := duTrue;
-        Result[i] := _ResVar.New(Param.Default).InScope(FCompiler.Scope, Self.DocPos);
+        Result[i] := FCompiler.Scope.getInheritedVar(_ResVar.New(Param.Default), DocPos);
       end else
       begin
         FParams[Arg] := FParams[Arg].setExpectedType(Param.VarType) as TLapeTree_ExprBase;
@@ -2871,41 +2850,32 @@ begin
   Result := _ResVar.New(FGlobalVar);
 end;
 
-constructor TLapeTree_WithVar.Create(AWithDeclRec: TLapeWithDeclRec; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
+constructor TLapeTree_WithVar.Create(AWithDecl: TLapeWithDeclaration; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
 begin
   inherited Create(ACompiler, ADocPos);
-  FWithDeclRec := AWithDeclRec;
-  FResType := FWithDeclRec.WithType;
-end;
-
-constructor TLapeTree_WithVar.Create(AWithDeclRec: TLapeWithDeclRec; ASource: TLapeTree_Base);
-begin
-  Assert(ASource <> nil);
-  Create(AWithDeclRec, ASource.Compiler, ASource.DocPos);
-  FCompilerOptions := ASource.CompilerOptions;
+  FWithDecl := AWithDecl;
+  FResType := FWithDecl.WithType;
 end;
 
 function TLapeTree_WithVar.isConstant: Boolean;
 begin
-  Result := (FWithDeclRec.WithVar <> nil) and
-    (FWithDeclRec.WithVar^.VarPos.MemPos = mpGlobal) and
-    (FWithDeclRec.WithVar^.VarPos.GlobalVar <> nil) and
-    FWithDeclRec.WithVar^.VarPos.GlobalVar.Readable;
+  with FWithDecl.WithVar.VarPos do
+    Result := (MemPos = mpGlobal) and (GlobalVar <> nil) and GlobalVar.Readable;
 end;
 
 function TLapeTree_WithVar.Evaluate: TLapeGlobalVar;
 begin
   if isConstant() then
-    Result := FWithDeclRec.WithVar^.VarPos.GlobalVar
+    Result := FWithDecl.WithVar.VarPos.GlobalVar
   else
     Result := nil;
 end;
 
 function TLapeTree_WithVar.Compile: TResVar;
 begin
-  if (FWithDeclRec.WithVar = nil) or (FWithDeclRec.WithVar^.VarPos.MemPos = NullResVar.VarPos.MemPos) then
+  if (FWithDecl.WithVar.VarPos.MemPos = mpNone) then
     LapeException(lpeInvalidWithReference, DocPos);
-  Result := FWithDeclRec.WithVar^.InScope(FCompiler.Scope, DocPos);
+  Result := FCompiler.Scope.getInheritedVar(FWithDecl.WithVar, DocPos);
 end;
 
 constructor TLapeTree_VarType.Create(AVarType: TLapeType; ACompiler: TLapeCompilerBase; const ADocPos: TDocPos);
@@ -3302,29 +3272,24 @@ begin
   inherited;
 end;
 
-function TLapeTree_With.addWith(AWith: TLapeTree_ExprBase): TLapeWithDeclRec;
+function TLapeTree_With.addWith(AWith: TLapeTree_ExprBase): TLapeWithDeclaration;
 var
-  i: Integer;
+  WithVar: TResVar;
 begin
-  Result := NullWithDecl;
-  if (FWithList.Count = Length(FVarList)) then
+  if (AWith = nil) then
+    LapeException(lpeInvalidWithReference, DocPos);
+  AWith.Parent := Self;
+  FWithList.Add(AWith);
+  if (AWith.resType() = nil) or (not AWith.resType().CanHaveChild()) then
     LapeException(lpeInvalidWithReference, [AWith, Self]);
 
-  i := FWithList.Add(AWith);
-  if (AWith <> nil) and (i > -1) then
-  begin
-    AWith.Parent := Self;
-    if (AWith is TLapeTree_GlobalVar) and TLapeTree_GlobalVar(AWith).isConstant then
-      FVarList[i] := _ResVar.New(TLapeTree_GlobalVar(AWith).GlobalVar)
-    else
-      FVarList[i] := NullResVar;
+  WithVar := NullResVar;
+  if (AWith is TLapeTree_GlobalVar) and AWith.isConstant() then
+    WithVar := _ResVar.New(TLapeTree_GlobalVar(AWith).GlobalVar);
 
-    Result.WithVar := @FVarList[i];
-    Result.WithType := AWith.resType();
-  end;
-
-  if (Result.WithType = nil) or (not Result.WithType.CanHaveChild()) then
-    LapeException(lpeInvalidWithReference, [AWith, Self])
+  Result := FCompiler.addManagedDecl(TLapeWithDeclaration.Create(WithVar, AWith.resType())) as TLapeWithDeclaration;
+  SetLength(FWithDecls, FWithList.Count);
+  FWithDecls[High(FWithDecls)] := Result;
 end;
 
 function TLapeTree_With.Compile: TResVar;
@@ -3336,19 +3301,16 @@ begin
   if (FCompiler.Scope = nil) then
     LapeException(lpeStatementNotAllowed, DocPos);
 
-  for i := 0 to FWithList.Count - 1 do
-  begin
-    if (FVarList[i].VarPos.MemPos = NullResVar.VarPos.MemPos) then
+  for i := 0 to High(FWithDecls) do
+    if (FWithDecls[i].WithVar.VarPos.MemPos = mpNone) then
     begin
-      FVarList[i] := FWithList[i].Compile();
-      if (not FVarList[i].HasType()) or (FVarList[i].VarPos.MemPos = mpNone) then
+      FWithDecls[i].WithVar := FWithList[i].Compile();
+      if (not FWithDecls[i].WithVar.HasType()) or (FWithDecls[i].WithVar.VarPos.MemPos = mpNone) then
         LapeException(lpeInvalidCondition, FWithList[i].DocPos);
     end;
-  end;
 
   if (FBody <> nil) then
     Result := FBody.Compile();
-
 end;
 
 procedure TLapeTree_If.setCondition(Node: TLapeTree_ExprBase);

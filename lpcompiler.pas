@@ -2472,7 +2472,6 @@ var
   InheritedVar: TLapeGlobalVar;
   Param: TLapeParameter;
   SelfScope: TLapeScope;
-  SelfWith: TLapeWithDeclRec;
 
   procedure AddVar(ParType: ELapeParameterType; VarType: TLapeType; Name: lpString; const DocPos: TDocPos);
   var
@@ -2530,10 +2529,8 @@ begin
   SelfScope := nil;
   if (OfType <> nil) and (not (lcoExplicitSelf in FOptions)) then
   begin
-    SelfWith.WithType := Method.SelfVar.VarType;
-    SelfWith.WithVar := @Method.SelfVar;
     SelfScope := TLapeScope.Create(Self, FScope.Outer);
-    SelfScope.addWith(SelfWith);
+    SelfScope.addWith(addManagedDecl(TLapeWithDeclaration.Create(Method.SelfVar, Method.SelfVar.VarType)) as TLapeWithDeclaration);
     FScope.Outer := SelfScope;
   end;
 
@@ -4127,29 +4124,20 @@ end;
 
 function TLapeCompiler.ParseWith(ExprEnd: EParserTokenSet = ParserToken_ExpressionEnd): TLapeTree_With;
 var
-  Count: Integer;
+  OldCount: Integer;
 begin
   Result := TLapeTree_With.Create(Self, Tokenizer.DocPos);
-  Count := 0;
-
+  OldCount := FScope.WithStack.Count;
   try
-
     repeat
-      if (Tokenizer.Tok in [tk_kw_With, tk_sym_Comma]) then
-      begin
-        FScope.addWith(Result.addWith(ParseExpression([tk_sym_Comma])));
-        Inc(Count);
-      end
-      else
-      begin
-        Tokenizer.Expect(tk_kw_Do, False, False);
-        Break;
-      end;
-    until False;
+      FScope.addWith(Result.addWith(ParseExpression([tk_sym_Comma])));
+    until (Tokenizer.Tok <> tk_sym_Comma);
+    Tokenizer.Expect(tk_kw_Do, False, False);
 
     Result.Body := ParseStatement(True, ExprEnd);
-    FScope.delWith(Count);
-
+    // Names are looked up in the with stack while parsing, so code after this statement must not see its items.
+    // Only delete what was added here, an outer with still needs its own.
+    FScope.delWith(FScope.WithStack.Count - OldCount);
   except
     Result.Free();
     raise;
@@ -4476,10 +4464,9 @@ begin
   if (Result is TLapeWithDeclaration) then
     with TLapeWithDeclaration(Result), TLapeTree_Operator.Create(op_Dot, Self, NullDocPos) do
     try
-      Left := TLapeTree_VarType.Create(WithDeclRec.WithType, Self, NullDocPos);
+      Left := TLapeTree_VarType.Create(WithType, Self, NullDocPos);
       Right := TLapeTree_Field.Create(AName, Self, NullDocPos);
 
-      Result.Free();
       if isConstant() then
         Result := Evaluate()
       else
@@ -4514,15 +4501,12 @@ begin
       TLapeVar(Decl).WriteHints({$IFDEF FPC}@{$ENDIF}Hint, Tokenizer.DocPos);
 
     if (Decl is TLapeWithDeclaration) then
-      with TLapeWithDeclaration(Decl) do
-      try
-        Result := TLapeTree_Operator.Create(op_Dot, Self, Pos);
-        TLapeTree_Operator(Result).Left := TLapeTree_WithVar.Create(WithDeclRec, Self, Pos);
-        TLapeTree_Operator(Result).Right := TLapeTree_Field.Create(AName, Self, Pos);
-        Result := Result.FoldConstants() as TLapeTree_ExprBase;
-      finally
-        Free();
-      end
+    begin
+      Result := TLapeTree_Operator.Create(op_Dot, Self, Pos);
+      TLapeTree_Operator(Result).Left := TLapeTree_WithVar.Create(TLapeWithDeclaration(Decl), Self, Pos);
+      TLapeTree_Operator(Result).Right := TLapeTree_Field.Create(AName, Self, Pos);
+      Result := Result.FoldConstants() as TLapeTree_ExprBase;
+    end
     else if (Decl is TLapeGlobalVar) then
       Result := TLapeTree_GlobalVar.Create(TLapeGlobalVar(Decl), Self, Pos)
     else if (Decl is TLapeVar) then

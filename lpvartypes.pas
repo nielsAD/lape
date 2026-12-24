@@ -59,7 +59,6 @@ type
       mpGlobal: (GlobalVar: TLapeGlobalVar);
   end;
 
-  PResVar = ^TResVar;
   TResVar = record
   private
     function getReadable: Boolean;
@@ -72,11 +71,9 @@ type
     class function New(AVar: TLapeVar): TResVar; static;
     function HasType: Boolean;
 
-    function InScope(AScope: TLapeScope; const Pos: TDocPos): TResVar;
 
     procedure IncOffset(Offset: Integer);
     procedure DecOffset(Offset: Integer);
-    procedure setOffset(Offset: Integer);
 
     procedure setReadable(AReadable: Boolean);
     procedure setWriteable(AWriteable: Boolean);
@@ -464,19 +461,13 @@ type
     property MethodsOfType: TInitBool read FOfType;
   end;
 
-  TLapeWithDeclRec = record
-    WithVar: PResVar;
-    WithType: TLapeType;
-  end;
-  TLapeWithDeclarationList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeWithDeclRec>;
-
   TLapeWithDeclaration = class(TLapeDeclaration)
-  protected
-    FWithDeclRec: TLapeWithDeclRec;
   public
-    constructor Create(AWithDeclRec: TLapeWithDeclRec); reintroduce; virtual;
-    property WithDeclRec: TLapeWithDeclRec read FWithDeclRec;
+    WithVar: TResVar;
+    WithType: TLapeType;
+    constructor Create(AWithVar: TResVar; AWithType: TLapeType); reintroduce; virtual;
   end;
+  TLapeWithDeclarationList = {$IFDEF FPC}specialize{$ENDIF} TLapeList<TLapeWithDeclaration>;
 
   // The declarations of one scope, in the order they were added. A scope does not own them.
   // Parent is searched after the scope.
@@ -516,9 +507,10 @@ type
     function addSelfVar(ParType: ELapeParameterType; VarType: TLapeType): TLapeLocalVar; virtual;
 
     function inheritVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
-    function getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar; virtual;
+    function getInheritedVar(LocalVar: TLapeLocalVar): TLapeLocalVar; overload; virtual;
+    function getInheritedVar(const AVar: TResVar; const Pos: TDocPos): TResVar; overload; virtual;
 
-    function addWith(AWith: TLapeWithDeclRec): Integer; virtual;
+    function addWith(AWith: TLapeWithDeclaration): Integer; virtual;
     procedure delWith(ACount: Integer); virtual;
 
     procedure FinalizeVars(const Pos: TDocPos); virtual;
@@ -666,7 +658,6 @@ const
   NullResVar:  TResVar = (VarType: nil; VarPos: (Offset: 0; MemPos: mpNone;  GlobalVar: nil));
 
   NullParameter: TLapeParameter = (ParType: lptNormal; VarType: nil; Default: nil; Name: ''; DocPos: (Line: 0; Col: 0; FileName: ''));
-  NullWithDecl: TLapeWithDeclRec = (WithVar: nil; WithType: nil);
 
   Lape_RefParams   = [lptConstRef, lptOut, lptVar];
   Lape_ConstParams = [lptConst, lptConstRef];
@@ -927,21 +918,6 @@ begin
   Result := VarType <> nil;
 end;
 
-function TResVar.InScope(AScope: TLapeScope; const Pos: TDocPos): TResVar;
-begin
-  Result := Self;
-  if (VarPos.MemPos in [mpVar, mpPVar]) and (AScope <> nil) and (VarPos.LocalVar.Stack <> AScope.Vars) then
-  begin
-    Result.VarPos.LocalVar := AScope.getInheritedVar(VarPos.LocalVar);
-    Result.VarPos.MemPos := mpPVar;
-    if (Result.VarPos.LocalVar = nil) then
-      if (not Pos.isEmpty()) then
-        LapeException(lpeParentOutOfScope, Pos)
-      else
-        LapeException(lpeParentOutOfScope, VarPos.LocalVar.DocPos);
-  end;
-end;
-
 procedure TResVar.IncOffset(Offset: Integer);
 begin
   Assert((VarPos.MemPos = mpPVar) or ((VarPos.MemPos = mpVar) and (VarPos.LocalVar <> nil)));
@@ -951,12 +927,6 @@ end;
 procedure TResVar.DecOffset(Offset: Integer);
 begin
   IncOffset(-Offset);
-end;
-
-procedure TResVar.setOffset(Offset: Integer);
-begin
-  VarPos.Offset := 0;
-  IncOffset(Offset);
 end;
 
 procedure TResVar.setReadable(AReadable: Boolean);
@@ -3231,10 +3201,11 @@ begin
     Result := inherited;
 end;
 
-constructor TLapeWithDeclaration.Create(AWithDeclRec: TLapeWithDeclRec);
+constructor TLapeWithDeclaration.Create(AWithVar: TResVar; AWithType: TLapeType);
 begin
   inherited Create('');
-  FWithDeclRec := AWithDeclRec;
+  WithVar := AWithVar;
+  WithType := AWithType;
 end;
 
 function TLapeScope.Find(const Name: lpString): TLapeDeclaration;
@@ -3288,7 +3259,7 @@ begin
   FCompiler := ACompiler;
   Outer := AOuter;
   FVars := TLapeLocalVarList.Create(nil, dupAccept);
-  FWithStack := TLapeWithDeclarationList.Create(NullWithDecl, dupAccept);
+  FWithStack := TLapeWithDeclarationList.Create(nil, dupAccept);
 end;
 
 destructor TLapeScope.Destroy;
@@ -3309,8 +3280,8 @@ var
 begin
   if CheckWith then
     for i := FWithStack.Count - 1 downto 0 do
-      if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Name) then
-        Exit(TLapeWithDeclaration.Create(FWithStack[i]));
+      if FWithStack[i].WithType.hasChild(Name) then
+        Exit(FWithStack[i]);
 
   Result := Find(Name);
   if (Result = nil) and (Parent <> nil) then
@@ -3327,7 +3298,7 @@ var
 begin
   if CheckWith then
     for i := FWithStack.Count - 1 downto 0 do
-      if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Name) then
+      if FWithStack[i].WithType.hasChild(Name) then
         Exit(True);
 
   Result := (Find(Name) <> nil);
@@ -3344,7 +3315,7 @@ var
 begin
   if CheckWith then
     for i := FWithStack.Count - 1 downto 0 do
-      if (FWithStack[i].WithType <> nil) and FWithStack[i].WithType.hasChild(Decl) then
+      if FWithStack[i].WithType.hasChild(Decl) then
         Exit(True);
 
   Result := (IndexOf(Decl) > -1);
@@ -3455,7 +3426,19 @@ begin
   Result := nil;
 end;
 
-function TLapeScope.addWith(AWith: TLapeWithDeclRec): Integer;
+function TLapeScope.getInheritedVar(const AVar: TResVar; const Pos: TDocPos): TResVar;
+begin
+  Result := AVar;
+  if (AVar.VarPos.MemPos in [mpVar, mpPVar]) and (AVar.VarPos.LocalVar.Stack <> Vars) then
+  begin
+    Result.VarPos.MemPos := mpPVar;
+    Result.VarPos.LocalVar := getInheritedVar(AVar.VarPos.LocalVar);
+    if (Result.VarPos.LocalVar = nil) then
+      LapeException(lpeParentOutOfScope, Pos);
+  end;
+end;
+
+function TLapeScope.addWith(AWith: TLapeWithDeclaration): Integer;
 begin
   Result := FWithStack.Add(AWith);
 end;
