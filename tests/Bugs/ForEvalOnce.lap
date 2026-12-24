@@ -1,0 +1,76 @@
+{$assertions on}
+
+type
+  TLimit = record
+    Value: Int32;
+  end;
+
+var
+  Calls: Int32;
+
+function Next(Value: Int32): Int32;
+begin
+  Inc(Calls);
+  Result := Value;
+end;
+
+procedure TestLocal(Limit: Int32);
+var
+  i, Count: Int32;
+begin
+  for i := 0 to Limit do
+  begin
+    Inc(Count);
+    Limit := 6;
+  end;
+  Assert(Count = 4);
+end;
+
+var
+  i, n, Count: Int32;
+  r: TLimit;
+begin
+  TestLocal(3);
+
+  n := 3;
+  for i := 0 to n do
+  begin
+    Inc(Count);
+    n := 6;
+  end;
+  Assert(Count = 4);
+
+  Count := 0;
+  n := 0;
+  for i := 5 downto n do
+  begin
+    Inc(Count);
+    n := 4;
+  end;
+  Assert(Count = 6);
+
+  Count := 0;
+  r.Value := 3;
+  for i := 0 to r.Value do
+  begin
+    Inc(Count);
+    r.Value := 6;
+  end;
+  Assert(Count = 4);
+
+  // step
+  Count := 0;
+  n := 2;
+  for i := 0 to 7 with n do
+  begin
+    Inc(Count);
+    n := 1;
+  end;
+  Assert(Count = 4);
+
+  Count := 0;
+  for i := Next(0) to Next(7) with Next(2) do
+    Inc(Count);
+  Assert(Count = 4);
+  Assert(Calls = 3);
+end;

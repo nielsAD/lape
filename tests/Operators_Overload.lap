@@ -27,9 +27,22 @@ begin
   Result.y := (Left.y xor Right.y);
 end;
 
+operator / (Left:TPoint; Right:Double): String;
+begin
+  Result := 'Double';
+end;
+
+operator / (Left:TPoint; Right:Int32): TPoint;
+begin
+  Result.x := (Left.x div Right);
+  Result.y := (Left.y div Right);
+end;
+
 var
   a,b:TPoint;
   str:String;
+  i:Int32 = 3;
+  d:Double = 3;
 begin
   a := [9,9];
   b := [2,2];
@@ -40,4 +53,7 @@ begin
 
   str := 'xx' * 3;
   Assert(str = 'xx'+'xx'+'xx');
+
+  Assert((a / i).x = 3);
+  Assert(a / d = 'Double');
 end;

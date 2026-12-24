@@ -1,0 +1,18 @@
+{$assertions on}
+
+var
+  Count: Int32;
+
+function Len: Int32;
+begin
+  Inc(Count);
+  Result := 2;
+end;
+
+var
+  a: array of array of Int32;
+begin
+  SetLength(a, 3, Len());
+  Assert(Count = 1);
+  Assert((Length(a) = 3) and (Length(a[2]) = 2));
+end;

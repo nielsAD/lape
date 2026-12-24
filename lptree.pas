@@ -3795,12 +3795,19 @@ function TLapeTree_For.CompileBody: TResVar;
 var
   i: Integer;
   IncDec: TLapeTree_InternalMethod;
+  StepVar: TResVar;
   tmpBody: TLapeTree_Base;
   tmpContinueStatements: TLapeFlowStatementList;
 begin
   Assert((FCondition <> nil) and (FCondition is TLapeTree_Operator));
   Assert((TLapeTree_Operator(FCondition).Right <> nil) and (TLapeTree_Operator(FCondition).Right is TLapeTree_ResVar));
 
+  if (FStep <> nil) then
+  begin
+    StepVar := FStep.Compile();
+    if StepVar.Writeable then // the body can change it
+      StepVar := StepVar.VarType.Eval(op_Assign, _ResVar.New(FCompiler.getTempVar(StepVar.VarType)), StepVar, FStep.DocPos);
+  end;
   FStartBodyOffset := FCompiler.Emitter.CodeLen;
 
   if (LoopType = loopOver) then
@@ -3823,13 +3830,8 @@ begin
   try
     IncDec.addParam(TLapeTree_ResVar.Create(TLapeTree_Operator(FCondition).Left.Compile(), FCondition));
     if (FStep <> nil) then
-    begin
-      IncDec.addParam(FStep);
-      IncDec.Compile();
-      Step := IncDec.Params.Delete(1);
-    end
-    else
-      IncDec.Compile();
+      IncDec.addParam(TLapeTree_ResVar.Create(StepVar, FStep));
+    IncDec.Compile();
   finally
     IncDec.Free();
   end;
@@ -3922,6 +3924,8 @@ begin
     Lim := FLimit.Compile();
     if (not Lim.HasType()) or (not Lim.VarType.IsOrdinal(True)) then
       LapeException(lpeInvalidEvaluation, FLimit.DocPos);
+    if Lim.Writeable then // the body can change it
+      Lim := Lim.VarType.Eval(op_Assign, _ResVar.New(FCompiler.getTempVar(Lim.VarType)), Lim, FLimit.DocPos);
 
     if Count.HasType() and (not Count.Writeable) then
     begin

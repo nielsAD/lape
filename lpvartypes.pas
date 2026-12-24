@@ -674,7 +674,6 @@ uses
   lpvartypes_ord, lpvartypes_array, lpvartypes_object, lptree, lpinternalmethods,
   lpmessages, lpeval, lpinterpreter_types, lpeval_extra;
 
-// I think doing a simple check rather than overload.getMethodIndex should be fine for op overloads
 function HasOperatorOverload(Compiler: TLapeCompilerBase; op: EOperator; LeftType, RightType: TLapeType; out Res: TLapeType): Boolean;
 
   function CompatibleParam(L, R: TLapeType): Boolean;
@@ -700,6 +699,16 @@ begin
   if (Ovl is TLapeGlobalVar) and (Ovl.VarType is TLapeType_OverloadedMethod) then
   begin
     Decls := TLapeType_OverloadedMethod(Ovl.VarType).ManagedDeclarations;
+
+    // The overload that will be called
+    Ovl := TLapeType_OverloadedMethod(Ovl.VarType).getMethod(getTypeArray([LeftType, RightType]));
+    if (Ovl <> nil) then
+    begin
+      Res := TLapeType_Method(Ovl.VarType).Res;
+      Exit(Res <> nil);
+    end;
+
+    // Open arrays only match once they are casted
     for i := 0 to Decls.Count - 1 do
     begin
       Method := TLapeType_Method(TLapeGlobalVar(Decls[i]).VarType);
@@ -1282,7 +1291,7 @@ begin
   if (not Result) and (Int = -1) and HasType() then
   begin
     Item := Ptr;
-    for i := 0 to Size do
+    for i := 0 to Size - 1 do
       if (Item^[i] <> 0) then
         Exit(False);
 
